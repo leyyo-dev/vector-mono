@@ -1,0 +1,555 @@
+import { BaseError, DeveloperError } from '@leyyo/core';
+import {
+  VectorAuthenticationError,
+  VectorDatabaseError,
+  VectorQueryError,
+  VectorQuotaError,
+  VectorUnavailableError,
+  type VectorErrorClass,
+} from './errors.ts';
+import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
+import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
+import { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
+
+/** A value of a metadata field. */
+export type VectorScalar = string | number | boolean;
+
+/** The metadata of a record: field names and their values. */
+export type VectorMetadata = Readonly<Record<string, VectorScalar>>;
+
+/** A record of a collection: its id, its vector and its metadata. */
+export interface VectorRecord {
+  /** The id, unique in the collection. */
+  readonly id: string;
+  /** The vector, of the collection's dimension. */
+  readonly vector: readonly number[];
+  /** The metadata; `{}` when it has none. */
+  readonly metadata?: VectorMetadata;
+}
+
+/** How a collection is made. */
+export interface VectorCollectionSpec {
+  /** The number of values in every vector. */
+  readonly dimension: number;
+  /** How closeness is measured; `cosine` when not given. */
+  readonly metric?: VectorMetric;
+  /**
+   * The metadata fields filters use, with their types. Stores that index filter fields up front
+   * (Redis, MongoDB, LanceDB) filter on these only; the memory store refuses any other.
+   */
+  readonly fields?: Readonly<Record<string, VectorFieldType>>;
+}
+
+/**
+ * One condition of a filter: `{ name: 'lang', op: 'in', values: ['en', 'tr'] }`. Records without
+ * the field match `not-eq` and `not-in` in some stores and not in others.
+ */
+export interface VectorCondition {
+  /** The metadata field, one of the collection's `fields`. */
+  readonly name: string;
+  /** The operator. */
+  readonly op: VectorFilterOp;
+  /** The values: one for `eq` to `lte`, one or more for `in` and `not-in`. */
+  readonly values: readonly VectorScalar[];
+}
+
+/** The conditions of a query, joined with AND. */
+export type VectorFilter = readonly VectorCondition[];
+
+/** What `query` searches for. */
+export interface VectorQuery {
+  /** The vector to compare with, of the collection's dimension. */
+  readonly vector: readonly number[];
+  /** How many records at most; 1 to 1000. */
+  readonly limit: number;
+  /** Only records that match every condition. */
+  readonly filter?: VectorFilter;
+  /** Whether the matches carry their vectors; `false` by default. */
+  readonly includeVectors?: boolean;
+}
+
+/** A record `query` found, the closest first. */
+export interface VectorMatch {
+  /** The id of the record. */
+  readonly id: string;
+  /** How far it is from the query, lower is closer, in the form of the metric (`VectorMetric`). */
+  readonly distance: number;
+  /** The metadata of the record; `{}` when it has none. */
+  readonly metadata: VectorMetadata;
+  /** The vector, only when `includeVectors` was asked. */
+  readonly vector?: readonly number[];
+}
+
+/** A collection spec as drivers receive it: the metric and the fields filled in. */
+export interface VectorCollectionShape {
+  /** The number of values in every vector. */
+  readonly dimension: number;
+  /** How closeness is measured. */
+  readonly metric: VectorMetric;
+  /** The metadata fields filters use; `{}` when none. */
+  readonly fields: Readonly<Record<string, VectorFieldType>>;
+}
+
+/** A query as drivers receive it: the defaults filled in. */
+export interface VectorSearch {
+  /** The vector to compare with. */
+  readonly vector: readonly number[];
+  /** How many records at most. */
+  readonly limit: number;
+  /** The conditions, joined with AND; empty for none. */
+  readonly filter: VectorFilter;
+  /** Whether the matches carry their vectors. */
+  readonly includeVectors: boolean;
+}
+
+const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const COLLECTION = /^[a-z][a-z0-9_]{2,44}$/;
+const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const MAX_ID = 200;
+const MAX_LIMIT = 1000;
+const ONE_VALUE: readonly VectorFilterOp[] = ['eq', 'not-eq', 'gt', 'gte', 'lt', 'lte'];
+const NUMBER_ONLY: readonly VectorFilterOp[] = ['gt', 'gte', 'lt', 'lte'];
+
+/** The error classes of the package; an error of them is never mapped again. */
+const OWN_ERRORS: readonly VectorErrorClass[] = [
+  VectorUnavailableError,
+  VectorAuthenticationError,
+  VectorQuotaError,
+  VectorQueryError,
+  VectorDatabaseError,
+];
+
+/**
+ * A named connection to a vector database. Drivers extend it; the lifecycle opens it at bootstrap
+ * and closes it at shutdown. The base checks every argument before the driver sees it.
+ */
+export abstract class VectorStore<N = unknown> {
+  /** The name of the connection, unique among the vector stores of the process. */
+  readonly name: string;
+  /** The driver, e.g. `qdrant`. */
+  readonly tech: string;
+  private _native: N | undefined;
+  private readonly _timeoutMs: number | undefined;
+
+  /**
+   * Takes the driver, the name and how long a call may take.
+   * @throws {DeveloperError} `leyyo.vector.invalid-name`.
+   */
+  protected constructor(tech: string, name: string | undefined, timeoutMs?: number) {
+    const given = name ?? 'default';
+    if (!NAME.test(given)) {
+      throw new DeveloperError('leyyo.vector.invalid-name', 'A vector store name is kebab-case', {
+        name: given,
+      });
+    }
+    this.tech = tech;
+    this.name = given;
+    this._timeoutMs = timeoutMs;
+  }
+
+  /** Whether queries take a filter; a driver whose store cannot filter sets `false`. */
+  readonly hasFilter: boolean = true;
+
+  /**
+   * The client of the driver's library, for what Leyyo does not offer.
+   * @throws {DeveloperError} `leyyo.vector.not-connected` before `connect`.
+   */
+  get native(): N {
+    if (this._native === undefined) {
+      throw new DeveloperError(
+        'leyyo.vector.not-connected',
+        'The native client exists once the connection is open',
+        { store: this.name },
+      );
+    }
+    return this._native;
+  }
+
+  /** Whether the connection is open. */
+  get isConnected(): boolean {
+    return this._native !== undefined;
+  }
+
+  /**
+   * Opens the connection; the lifecycle calls it at bootstrap. Does nothing when it is open.
+   * @throws {VectorUnavailableError} and the other error classes, mapped from the library's error.
+   */
+  async connect(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    try {
+      this._native = await this._withTimeout('connect', () => this.open());
+    } catch (e) {
+      throw this.mapError(e, 'connect');
+    }
+  }
+
+  /**
+   * Closes the connection; the lifecycle calls it at shutdown. Does nothing when it is closed.
+   * @throws {VectorDatabaseError} and the other error classes, mapped from the library's error.
+   */
+  async close(): Promise<void> {
+    const native = this._native;
+    if (native === undefined) {
+      return;
+    }
+    this._native = undefined;
+    try {
+      await this.shut(native);
+    } catch (e) {
+      throw this.mapError(e, 'close');
+    }
+  }
+
+  /**
+   * The health check of the store: one cheap call that needs the store to answer.
+   * @throws {VectorUnavailableError} when the connection is not open, and the other error classes.
+   */
+  async ping(): Promise<void> {
+    await this._call('ping', (n) => this.check(n));
+  }
+
+  /**
+   * Whether the collection exists.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
+   */
+  async hasCollection(collection: string): Promise<boolean> {
+    this._assertCollection(collection);
+    return this._call('has-collection', (n) => this.existsCollection(n, collection));
+  }
+
+  /**
+   * Creates the collection; does nothing when it exists, whatever its spec.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-spec`.
+   */
+  async createCollection(collection: string, spec: VectorCollectionSpec): Promise<void> {
+    this._assertCollection(collection);
+    const shape = this._shapeOf(collection, spec);
+    await this._call('create-collection', async (n) => {
+      if (!(await this.existsCollection(n, collection))) {
+        await this.makeCollection(n, collection, shape);
+      }
+    });
+  }
+
+  /**
+   * Drops the collection with its records; does nothing when it does not exist.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
+   */
+  async dropCollection(collection: string): Promise<void> {
+    this._assertCollection(collection);
+    await this._call('drop-collection', async (n) => {
+      if (await this.existsCollection(n, collection)) {
+        await this.removeCollection(n, collection);
+      }
+    });
+  }
+
+  /**
+   * Writes records: a new id is added, a known one replaced with its vector and metadata. Nothing
+   * for no records.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-record`.
+   * @throws {VectorQueryError} for an unknown collection or a vector of another dimension.
+   */
+  async upsert(collection: string, records: readonly VectorRecord[]): Promise<void> {
+    this._assertCollection(collection);
+    const ids = new Set<string>();
+    for (const record of records) {
+      this._assertRecord(record);
+      if (ids.has(record.id)) {
+        throw new DeveloperError('leyyo.vector.invalid-record', 'A record id is given twice', {
+          id: record.id,
+        });
+      }
+      ids.add(record.id);
+    }
+    if (records.length > 0) {
+      await this._call('upsert', (n) => this.upsertRecords(n, collection, records));
+    }
+  }
+
+  /**
+   * The records of the ids, with their vectors and metadata, in the order of the ids; an unknown
+   * id is left out.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-id`.
+   */
+  async get(collection: string, ids: readonly string[]): Promise<VectorRecord[]> {
+    this._assertCollection(collection);
+    this._assertIds(ids);
+    if (ids.length === 0) {
+      return [];
+    }
+    const unique = [...new Set(ids)];
+    const found = await this._call('get', (n) => this.fetchRecords(n, collection, unique));
+    const byId = new Map(found.map((r) => [r.id, r]));
+    return unique.flatMap((i) => byId.get(i) ?? []);
+  }
+
+  /**
+   * Deletes the records of the ids; an unknown id is skipped.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-id`.
+   */
+  async delete(collection: string, ids: readonly string[]): Promise<void> {
+    this._assertCollection(collection);
+    this._assertIds(ids);
+    if (ids.length > 0) {
+      await this._call('delete', (n) => this.deleteRecords(n, collection, [...new Set(ids)]));
+    }
+  }
+
+  /**
+   * The records closest to a vector, the closest first.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-query`,
+   * `leyyo.vector.no-filter` when the store cannot filter.
+   * @throws {VectorQueryError} for an unknown collection or a vector of another dimension.
+   */
+  async query(collection: string, query: VectorQuery): Promise<VectorMatch[]> {
+    this._assertCollection(collection);
+    const search = this._searchOf(query);
+    const matches = await this._call('query', (n) => this.searchRecords(n, collection, search));
+    return matches.sort((a, b) => a.distance - b.distance).slice(0, search.limit);
+  }
+
+  /**
+   * The number of records of the collection.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
+   * @throws {VectorQueryError} for an unknown collection.
+   */
+  async count(collection: string): Promise<number> {
+    this._assertCollection(collection);
+    return this._call('count', (n) => this.countRecords(n, collection));
+  }
+
+  /**
+   * Turns an error of the library into an error class of the package, the original as its cause.
+   * An error of the package and an error of the platform that the driver does not map (a
+   * `DeveloperError`) come back as they are.
+   */
+  mapError(e: unknown, op = 'query'): BaseError {
+    if (OWN_ERRORS.some((c) => e instanceof c)) {
+      return e as BaseError;
+    }
+    const cls = this.errorClassOf(e);
+    if (cls !== undefined) {
+      return cls.from(e, { store: this.name, op });
+    }
+    return e instanceof BaseError ? e : VectorDatabaseError.from(e, { store: this.name, op });
+  }
+
+  /** Creates the client of the library and checks that the store answers. */
+  protected abstract open(): Promise<N>;
+  /** Closes the client of the library. */
+  protected abstract shut(native: N): Promise<void>;
+  /** One cheap call that needs the store to answer. */
+  protected abstract check(native: N): Promise<void>;
+  /** Whether the collection exists. */
+  protected abstract existsCollection(native: N, collection: string): Promise<boolean>;
+  /** Creates a collection that does not exist. */
+  protected abstract makeCollection(
+    native: N,
+    collection: string,
+    shape: VectorCollectionShape,
+  ): Promise<void>;
+  /** Drops a collection that exists. */
+  protected abstract removeCollection(native: N, collection: string): Promise<void>;
+  /** Writes records; never called with none, never with an id twice. */
+  protected abstract upsertRecords(
+    native: N,
+    collection: string,
+    records: readonly VectorRecord[],
+  ): Promise<void>;
+  /** The records of the ids that exist, in any order; never called with none. */
+  protected abstract fetchRecords(
+    native: N,
+    collection: string,
+    ids: readonly string[],
+  ): Promise<VectorRecord[]>;
+  /** Deletes the records of the ids; never called with none, never with an id twice. */
+  protected abstract deleteRecords(
+    native: N,
+    collection: string,
+    ids: readonly string[],
+  ): Promise<void>;
+  /** The closest records, at most `limit`, in any order; the distance in the form of the metric. */
+  protected abstract searchRecords(
+    native: N,
+    collection: string,
+    search: VectorSearch,
+  ): Promise<VectorMatch[]>;
+  /** The number of records of the collection. */
+  protected abstract countRecords(native: N, collection: string): Promise<number>;
+  /** The error class of a library error; `undefined` for `VectorDatabaseError`. */
+  protected abstract errorClassOf(e: unknown): VectorErrorClass | undefined;
+
+  /**
+   * Runs a call of the driver on the open client, within the timeout, mapping its errors.
+   * @throws {VectorUnavailableError} when the connection is not open or the call timed out.
+   */
+  private async _call<T>(op: string, call: (native: N) => Promise<T>): Promise<T> {
+    const native = this._native;
+    if (native === undefined) {
+      throw new VectorUnavailableError({ store: this.name, op });
+    }
+    try {
+      return await this._withTimeout(op, () => call(native));
+    } catch (e) {
+      throw this.mapError(e, op);
+    }
+  }
+
+  /** Runs a call, failing with `VectorUnavailableError` when it takes longer than the timeout. */
+  private async _withTimeout<T>(op: string, call: () => Promise<T>): Promise<T> {
+    if (this._timeoutMs === undefined) {
+      return call();
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new VectorUnavailableError({ store: this.name, op, timeoutMs: this._timeoutMs }));
+      }, this._timeoutMs);
+    });
+    try {
+      return await Promise.race([call(), expired]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** @throws {DeveloperError} `leyyo.vector.invalid-collection`. */
+  private _assertCollection(collection: string): void {
+    if (!COLLECTION.test(collection)) {
+      throw new DeveloperError(
+        'leyyo.vector.invalid-collection',
+        'A collection name is snake_case, 3 to 45 characters',
+        { store: this.name, collection },
+      );
+    }
+  }
+
+  /** @throws {DeveloperError} `leyyo.vector.invalid-spec`. */
+  private _shapeOf(collection: string, spec: VectorCollectionSpec): VectorCollectionShape {
+    const invalid = (reason: string): DeveloperError =>
+      new DeveloperError('leyyo.vector.invalid-spec', `Invalid collection spec: ${reason}`, {
+        store: this.name,
+        collection,
+      });
+    if (!Number.isInteger(spec.dimension) || spec.dimension < 1) {
+      throw invalid('the dimension is a positive integer');
+    }
+    const metric = spec.metric ?? 'cosine';
+    if (!(VectorMetricItems as readonly string[]).includes(metric)) {
+      throw invalid(`unknown metric ${metric}`);
+    }
+    const fields = spec.fields ?? {};
+    for (const [field, type] of Object.entries(fields)) {
+      if (!FIELD.test(field)) {
+        throw invalid(`the field name ${field} is not a letter followed by letters, digits or _`);
+      }
+      if (!(VectorFieldTypeItems as readonly string[]).includes(type)) {
+        throw invalid(`unknown type ${type} of the field ${field}`);
+      }
+    }
+    return { dimension: spec.dimension, metric, fields };
+  }
+
+  /** @throws {DeveloperError} `leyyo.vector.invalid-record`. */
+  private _assertRecord(record: VectorRecord): void {
+    const invalid = (reason: string): DeveloperError =>
+      new DeveloperError('leyyo.vector.invalid-record', `Invalid record: ${reason}`, {
+        store: this.name,
+        id: record.id,
+      });
+    if (!this._isId(record.id)) {
+      throw invalid(`the id is a text of 1 to ${String(MAX_ID)} characters`);
+    }
+    if (!this._isVector(record.vector)) {
+      throw invalid('the vector is a non-empty array of finite numbers');
+    }
+    for (const [field, value] of Object.entries(record.metadata ?? {})) {
+      if (!FIELD.test(field)) {
+        throw invalid(`the field name ${field} is not a letter followed by letters, digits or _`);
+      }
+      if (!this._isScalar(value)) {
+        throw invalid(`the value of ${field} is not a text, a finite number or a boolean`);
+      }
+    }
+  }
+
+  /** @throws {DeveloperError} `leyyo.vector.invalid-id`. */
+  private _assertIds(ids: readonly string[]): void {
+    const wrong = ids.find((i) => !this._isId(i));
+    if (wrong !== undefined) {
+      throw new DeveloperError(
+        'leyyo.vector.invalid-id',
+        `An id is a text of 1 to ${String(MAX_ID)} characters`,
+        { store: this.name, id: wrong },
+      );
+    }
+  }
+
+  /** @throws {DeveloperError} `leyyo.vector.invalid-query`, `leyyo.vector.no-filter`. */
+  private _searchOf(query: VectorQuery): VectorSearch {
+    const invalid = (reason: string): DeveloperError =>
+      new DeveloperError('leyyo.vector.invalid-query', `Invalid query: ${reason}`, {
+        store: this.name,
+      });
+    if (!this._isVector(query.vector)) {
+      throw invalid('the vector is a non-empty array of finite numbers');
+    }
+    if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > MAX_LIMIT) {
+      throw invalid(`the limit is an integer from 1 to ${String(MAX_LIMIT)}`);
+    }
+    const filter = query.filter ?? [];
+    if (filter.length > 0 && !this.hasFilter) {
+      throw new DeveloperError('leyyo.vector.no-filter', 'This vector store cannot filter', {
+        store: this.name,
+        tech: this.tech,
+      });
+    }
+    for (const condition of filter) {
+      const { name, op, values } = condition;
+      if (!FIELD.test(name)) {
+        throw invalid(`the field name ${name} is not a letter followed by letters, digits or _`);
+      }
+      if (!(VectorFilterOpItems as readonly string[]).includes(op)) {
+        throw invalid(`unknown operator ${op}`);
+      }
+      if (ONE_VALUE.includes(op) ? values.length !== 1 : values.length === 0) {
+        throw invalid(`wrong number of values for ${op} on ${name}`);
+      }
+      if (!values.every((v) => this._isScalar(v))) {
+        throw invalid(`a value for ${name} is not a text, a finite number or a boolean`);
+      }
+      if (NUMBER_ONLY.includes(op) && typeof values[0] !== 'number') {
+        throw invalid(`${op} on ${name} takes a number`);
+      }
+    }
+    return {
+      vector: query.vector,
+      limit: query.limit,
+      filter,
+      includeVectors: query.includeVectors ?? false,
+    };
+  }
+
+  private _isId(id: unknown): boolean {
+    return typeof id === 'string' && id.length > 0 && id.length <= MAX_ID;
+  }
+
+  private _isVector(vector: unknown): boolean {
+    return (
+      Array.isArray(vector) &&
+      vector.length > 0 &&
+      vector.every((v) => typeof v === 'number' && Number.isFinite(v))
+    );
+  }
+
+  private _isScalar(value: unknown): value is VectorScalar {
+    return (
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+    );
+  }
+}

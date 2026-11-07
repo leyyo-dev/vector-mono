@@ -1,0 +1,29 @@
+{
+  "leyyo.vector.VectorMetric": {
+    "cosine": "Cosine",
+    "euclidean": "Euclidean",
+    "dot": "Dot product"
+  },
+  "leyyo.vector.VectorFieldType": {
+    "string": "Text",
+    "number": "Number",
+    "boolean": "Yes / no"
+  },
+  "leyyo.vector.VectorFilterOp": {
+    "eq": "Equals",
+    "not-eq": "Not equal",
+    "gt": "Greater than",
+    "gte": "Greater than or equal",
+    "lt": "Less than",
+    "lte": "Less than or equal",
+    "in": "One of",
+    "not-in": "None of"
+  },
+  "leyyo.vector.error": {
+    "VectorUnavailableError": "Vector store {{store}} is unavailable ({{op}})",
+    "VectorAuthenticationError": "Vector store {{store}} refused the credentials ({{op}})",
+    "VectorQuotaError": "Vector store {{store}} refused the call: a limit was reached ({{op}})",
+    "VectorQueryError": "Vector store {{store}} could not run the call ({{op}})",
+    "VectorDatabaseError": "Vector store {{store}} failed ({{op}})"
+  }
+}

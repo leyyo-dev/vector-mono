@@ -1,0 +1,61 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { DeveloperError } from '@leyyo/core';
+import { VectorQueryError, vectors } from '@leyyo/vector';
+import { vectorSuite } from '@leyyo/vector/testing';
+import { FaissVectorStore } from '@leyyo/vector-faiss';
+
+// Faiss runs in the process, so the shared suite always runs, in memory.
+vectorSuite(2, {
+  attach: (name) => FaissVectorStore.create(name).faiss({}).attach(),
+  gaps: {
+    '3.3': 'Faiss has no filters',
+    '3.4': 'Faiss has no filters',
+    '3.5': 'Faiss has no filters',
+  },
+});
+
+describe('[3.1] Faiss', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'leyyo-faiss-'));
+
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  afterAll(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('[3.1.1] refuses filters', async () => {
+    const store = FaissVectorStore.create('plain').faiss({}).attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await expect(
+      store.query('docs', {
+        vector: [1, 0],
+        limit: 1,
+        filter: [{ name: 'a', op: 'eq', values: [1] }],
+      }),
+    ).rejects.toThrow(DeveloperError);
+    await store.close();
+  });
+
+  it('[3.1.2] keeps the collections in its folder between close and connect', async () => {
+    const store = FaissVectorStore.create('kept').faiss({ folder }).attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2, metric: 'euclidean' });
+    await store.upsert('docs', [{ id: 'a', vector: [3, 4], metadata: { lang: 'en' } }]);
+    await store.close();
+    await store.connect();
+    const [match] = await store.query('docs', { vector: [0, 0], limit: 1 });
+    expect(match).toEqual({ id: 'a', distance: 5, metadata: { lang: 'en' } });
+    await store.dropCollection('docs');
+    await store.close();
+    await store.connect();
+    expect(await store.hasCollection('docs')).toBe(false);
+    await expect(store.count('docs')).rejects.toThrow(VectorQueryError);
+    await store.close();
+  });
+});

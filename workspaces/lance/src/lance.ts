@@ -1,0 +1,320 @@
+import { connect, type Connection, type ConnectionOptions, type Table } from '@lancedb/lancedb';
+import { Bool, Field, FixedSizeList, Float32, Float64, Schema, Utf8 } from 'apache-arrow';
+import {
+  VectorAuthenticationError,
+  VectorQueryError,
+  VectorSetup,
+  VectorStore,
+  VectorUnavailableError,
+  type VectorCollectionShape,
+  type VectorCondition,
+  type VectorErrorClass,
+  type VectorFieldType,
+  type VectorMatch,
+  type VectorMetadata,
+  type VectorMetric,
+  type VectorRecord,
+  type VectorScalar,
+  type VectorSearch,
+  type VectorSetupOptions,
+} from '@leyyo/vector';
+
+/** The options of `.lance(...)`. */
+export interface LanceVectorOptions extends Partial<ConnectionOptions> {
+  /** Where the database is: a folder, `memory://`, `s3://...` or `db://...` for LanceDB Cloud. */
+  readonly uri: string;
+}
+
+/** Options a LanceDB setup collects, by setup method. */
+export interface LanceVectorSetupOptions extends VectorSetupOptions {
+  readonly lance?: LanceVectorOptions;
+}
+
+/** The setup of `LanceVectorStore`: `.vector(...)`, `.lance({ uri })`, `.attach()`. */
+export class LanceVectorSetup extends VectorSetup<LanceVectorStore, LanceVectorSetupOptions> {
+  /** Where the database is, and the options of LanceDB's `connect`; required. */
+  lance(options: LanceVectorOptions): this {
+    return this.set('lance', options);
+  }
+}
+
+/** The distance types of LanceDB. */
+type LanceDistance = 'cosine' | 'l2' | 'dot';
+
+const DISTANCES: Readonly<Record<VectorMetric, LanceDistance>> = {
+  cosine: 'cosine',
+  euclidean: 'l2',
+  dot: 'dot',
+};
+
+const COMPARISONS = { eq: '=', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
+
+/** The key of the schema metadata that keeps the metric of a table. */
+const METRIC_KEY = 'leyyo.vector.metric';
+
+/** A row of a table. */
+interface Row {
+  readonly id: string;
+  readonly vector?: ArrayLike<number> | null;
+  readonly metadata?: string | null;
+  readonly _distance?: number;
+}
+
+/**
+ * A LanceDB store, in the process, on a folder, in memory or in object storage:
+ * `LanceVectorStore.create('docs').lance({ uri: './data/vectors' }).attach()`. A collection is a
+ * table (`id`, `vector`, `metadata` as JSON, a column per declared field, which filters use); its
+ * schema keeps the metric.
+ */
+export class LanceVectorStore extends VectorStore<Connection> {
+  private readonly _options: LanceVectorOptions;
+  private readonly _distances = new Map<string, LanceDistance>();
+
+  /** The setup of a LanceDB store. */
+  static create(name?: string): LanceVectorSetup {
+    return new LanceVectorSetup(name, (o, n) => new LanceVectorStore(n, o), ['lance']);
+  }
+
+  protected constructor(name: string | undefined, options: Readonly<LanceVectorSetupOptions>) {
+    super('lance', name, options.vector?.timeoutMs);
+    // attach() checks that .lance(...) was called.
+    this._options = options.lance ?? { uri: 'memory://' };
+  }
+
+  protected async open(): Promise<Connection> {
+    const { uri, ...options } = this._options;
+    const connection = await connect(uri, options);
+    await this._tablesOf(connection);
+    return connection;
+  }
+
+  protected shut(native: Connection): Promise<void> {
+    this._distances.clear();
+    native.close();
+    return Promise.resolve();
+  }
+
+  protected async check(native: Connection): Promise<void> {
+    await this._tablesOf(native);
+  }
+
+  protected async existsCollection(native: Connection, collection: string): Promise<boolean> {
+    return (await this._tablesOf(native)).includes(collection);
+  }
+
+  protected async makeCollection(
+    native: Connection,
+    collection: string,
+    shape: VectorCollectionShape,
+  ): Promise<void> {
+    const schema = new Schema(
+      [
+        new Field('id', new Utf8(), false),
+        new Field(
+          'vector',
+          new FixedSizeList(shape.dimension, new Field('item', new Float32(), true)),
+          false,
+        ),
+        new Field('metadata', new Utf8(), false),
+        ...Object.entries(shape.fields).map(
+          ([name, type]) => new Field(name, this._arrowTypeOf(type), true),
+        ),
+      ],
+      new Map([[METRIC_KEY, DISTANCES[shape.metric]]]),
+    );
+    await native.createEmptyTable(collection, schema);
+    this._distances.set(collection, DISTANCES[shape.metric]);
+  }
+
+  protected async removeCollection(native: Connection, collection: string): Promise<void> {
+    this._distances.delete(collection);
+    await native.dropTable(collection);
+  }
+
+  protected async upsertRecords(
+    native: Connection,
+    collection: string,
+    records: readonly VectorRecord[],
+  ): Promise<void> {
+    const table = await native.openTable(collection);
+    const fields = (await table.schema()).fields
+      .map((f) => f.name)
+      .filter((f) => f !== 'id' && f !== 'vector' && f !== 'metadata');
+    const dimension = this._dimensionOf(await table.schema());
+    const wrong = records.find((r) => r.vector.length !== dimension);
+    if (wrong !== undefined) {
+      throw new VectorQueryError({
+        store: this.name,
+        op: 'upsert',
+        collection,
+        dimension: wrong.vector.length,
+        reason: 'wrong-dimension',
+      });
+    }
+    const rows = records.map((r) => ({
+      id: r.id,
+      vector: [...r.vector],
+      metadata: JSON.stringify(r.metadata ?? {}),
+      ...Object.fromEntries(fields.map((f) => [f, r.metadata?.[f] ?? null])),
+    }));
+    await table.mergeInsert('id').whenMatchedUpdateAll().whenNotMatchedInsertAll().execute(rows);
+  }
+
+  protected async fetchRecords(
+    native: Connection,
+    collection: string,
+    ids: readonly string[],
+  ): Promise<VectorRecord[]> {
+    const table = await native.openTable(collection);
+    const rows = (await table
+      .query()
+      .where(`id IN (${ids.map((i) => this._literalOf(i)).join(', ')})`)
+      .select(['id', 'vector', 'metadata'])
+      .toArray()) as Row[];
+    return rows.map((r) => this._recordOf(r));
+  }
+
+  protected async deleteRecords(
+    native: Connection,
+    collection: string,
+    ids: readonly string[],
+  ): Promise<void> {
+    const table = await native.openTable(collection);
+    await table.delete(`id IN (${ids.map((i) => this._literalOf(i)).join(', ')})`);
+  }
+
+  protected async searchRecords(
+    native: Connection,
+    collection: string,
+    search: VectorSearch,
+  ): Promise<VectorMatch[]> {
+    const table = await native.openTable(collection);
+    const distance = await this._distanceTypeOf(table, collection);
+    let query = table
+      .vectorSearch([...search.vector])
+      .distanceType(distance)
+      .limit(search.limit)
+      .select(search.includeVectors ? ['id', 'metadata', 'vector'] : ['id', 'metadata']);
+    if (search.filter.length > 0) {
+      query = query.where(search.filter.map((c) => this._conditionOf(c)).join(' AND '));
+    }
+    const rows = (await query.toArray()) as Row[];
+    return rows.map((r) => {
+      const { id, vector, metadata } = this._recordOf(r);
+      return {
+        id,
+        distance: this._distanceOf(distance, r._distance ?? 0),
+        metadata: metadata ?? {},
+        ...(search.includeVectors ? { vector } : {}),
+      };
+    });
+  }
+
+  protected async countRecords(native: Connection, collection: string): Promise<number> {
+    return (await native.openTable(collection)).countRows();
+  }
+
+  protected errorClassOf(e: unknown): VectorErrorClass | undefined {
+    if (!(e instanceof Error)) {
+      return undefined;
+    }
+    if (
+      /not found|does not exist|No field named|Schema error|Invalid|dimension|parse/i.test(
+        e.message,
+      )
+    ) {
+      return VectorQueryError;
+    }
+    if (/permission|access denied|unauthori[sz]ed|forbidden/i.test(e.message)) {
+      return VectorAuthenticationError;
+    }
+    return /connect|timed? ?out|unavailable|No such file|IO error/i.test(e.message)
+      ? VectorUnavailableError
+      : undefined;
+  }
+
+  /** The names of every table, all pages of the listing. */
+  private async _tablesOf(native: Connection): Promise<string[]> {
+    const names: string[] = [];
+    for await (const name of native.listTables()) {
+      names.push(name);
+    }
+    return names;
+  }
+
+  private _arrowTypeOf(type: VectorFieldType): Utf8 | Float64 | Bool {
+    switch (type) {
+      case 'string':
+        return new Utf8();
+      case 'number':
+        return new Float64();
+      case 'boolean':
+        return new Bool();
+    }
+  }
+
+  /** The dimension of a table's vector column. */
+  private _dimensionOf(schema: Schema): number {
+    const type = schema.fields.find((f) => f.name === 'vector')?.type as FixedSizeList | undefined;
+    return type?.listSize ?? 0;
+  }
+
+  /** The distance type of a table, from its schema. */
+  private async _distanceTypeOf(table: Table, collection: string): Promise<LanceDistance> {
+    const known = this._distances.get(collection);
+    if (known !== undefined) {
+      return known;
+    }
+    const found = ((await table.schema()).metadata.get(METRIC_KEY) ?? 'l2') as LanceDistance;
+    this._distances.set(collection, found);
+    return found;
+  }
+
+  /** A record of a row. */
+  private _recordOf(row: Row): VectorRecord {
+    return {
+      id: row.id,
+      vector: row.vector === null || row.vector === undefined ? [] : Array.from(row.vector),
+      metadata: JSON.parse(row.metadata ?? '{}') as VectorMetadata,
+    };
+  }
+
+  /** A value as an SQL literal of DataFusion. */
+  private _literalOf(value: VectorScalar): string {
+    return typeof value === 'string' ? `'${value.replaceAll("'", "''")}'` : String(value);
+  }
+
+  /** One condition on a declared column, in DataFusion's SQL. */
+  private _conditionOf(condition: VectorCondition): string {
+    const { name, op, values } = condition;
+    const column = `\`${name}\``;
+    const list = values.map((v) => this._literalOf(v)).join(', ');
+    const first = this._literalOf(values[0] ?? '');
+    switch (op) {
+      case 'not-eq':
+        return `(${column} IS NULL OR ${column} <> ${first})`;
+      case 'in':
+        return `${column} IN (${list})`;
+      case 'not-in':
+        return `(${column} IS NULL OR ${column} NOT IN (${list}))`;
+      case 'eq':
+      case 'gt':
+      case 'gte':
+      case 'lt':
+      case 'lte':
+        return `${column} ${COMPARISONS[op]} ${first}`;
+    }
+  }
+
+  /** The distance in the form of the metric: LanceDB gives the squared L2 and `1 - dot`. */
+  private _distanceOf(distance: LanceDistance, value: number): number {
+    switch (distance) {
+      case 'cosine':
+        return value;
+      case 'l2':
+        return Math.sqrt(Math.max(value, 0));
+      case 'dot':
+        return value - 1;
+    }
+  }
+}

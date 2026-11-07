@@ -1,0 +1,327 @@
+import weaviate, {
+  Filters,
+  generateUuid5,
+  type Collection,
+  type ConnectToCustomOptions,
+  type FilterValue,
+  type WeaviateClient,
+} from 'weaviate-client';
+import {
+  VectorAuthenticationError,
+  VectorQueryError,
+  VectorQuotaError,
+  VectorSetup,
+  VectorStore,
+  VectorUnavailableError,
+  type VectorCollectionShape,
+  type VectorCondition,
+  type VectorErrorClass,
+  type VectorMatch,
+  type VectorMetadata,
+  type VectorMetric,
+  type VectorRecord,
+  type VectorScalar,
+  type VectorSearch,
+  type VectorSetupOptions,
+} from '@leyyo/vector';
+
+/** Options a Weaviate setup collects, by setup method. */
+export interface WeaviateVectorSetupOptions extends VectorSetupOptions {
+  readonly weaviate?: ConnectToCustomOptions;
+}
+
+/**
+ * The setup of `WeaviateVectorStore`: `.vector(...)`, `.weaviate({ httpHost, grpcHost })`,
+ * `.attach()`.
+ */
+export class WeaviateVectorSetup extends VectorSetup<
+  WeaviateVectorStore,
+  WeaviateVectorSetupOptions
+> {
+  /** The options of Weaviate's `connectToCustom`, passed through; required. */
+  weaviate(options: ConnectToCustomOptions): this {
+    return this.set('weaviate', options);
+  }
+}
+
+/** The property that keeps the id of a record; a metadata field never starts with `_`. */
+const ID_KEY = '_leyyoId';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The distance metrics of Weaviate. */
+type WeaviateDistance = 'cosine' | 'l2-squared' | 'dot';
+
+const DISTANCES: Readonly<Record<VectorMetric, WeaviateDistance>> = {
+  cosine: 'cosine',
+  euclidean: 'l2-squared',
+  dot: 'dot',
+};
+
+const DATA_TYPES = { string: 'text', number: 'number', boolean: 'boolean' } as const;
+
+const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
+  WeaviateGRPCUnavailableError: VectorUnavailableError,
+  WeaviateRequestTimeoutError: VectorUnavailableError,
+  WeaviateStartUpError: VectorUnavailableError,
+  WeaviateUnauthenticatedError: VectorAuthenticationError,
+  WeaviateInsufficientPermissionsError: VectorAuthenticationError,
+  WeaviateInvalidInputError: VectorQueryError,
+  WeaviateQueryError: VectorQueryError,
+  WeaviateDeleteManyError: VectorQueryError,
+  WeaviateBatchError: VectorQueryError,
+};
+
+/** A record as Weaviate gives it. */
+interface WeaviateObject {
+  readonly properties: Record<string, unknown>;
+  readonly vectors: Record<string, number[] | number[][] | undefined>;
+  readonly metadata?: { readonly distance?: number | undefined } | undefined;
+}
+
+/**
+ * A Weaviate store: `WeaviateVectorStore.create('docs').weaviate({ httpHost, grpcHost }).attach()`.
+ * A collection is a Weaviate collection with a self-provided vector (its name starts with a capital
+ * letter there: `docs` is `Docs`); the declared fields become properties. Weaviate takes UUIDs as
+ * ids, so another id becomes a UUID v5 of it and is kept in the property `_leyyoId`.
+ */
+export class WeaviateVectorStore extends VectorStore<WeaviateClient> {
+  private readonly _options: ConnectToCustomOptions;
+
+  /** The setup of a Weaviate store. */
+  static create(name?: string): WeaviateVectorSetup {
+    return new WeaviateVectorSetup(name, (o, n) => new WeaviateVectorStore(n, o), ['weaviate']);
+  }
+
+  protected constructor(name: string | undefined, options: Readonly<WeaviateVectorSetupOptions>) {
+    super('weaviate', name, options.vector?.timeoutMs);
+    // attach() checks that .weaviate(...) was called.
+    this._options = options.weaviate ?? {};
+  }
+
+  protected async open(): Promise<WeaviateClient> {
+    const client = await weaviate.connectToCustom(this._options);
+    try {
+      await client.getMeta();
+      return client;
+    } catch (e) {
+      await client.close();
+      throw e;
+    }
+  }
+
+  protected async shut(native: WeaviateClient): Promise<void> {
+    await native.close();
+  }
+
+  protected async check(native: WeaviateClient): Promise<void> {
+    await native.getMeta();
+  }
+
+  protected async existsCollection(native: WeaviateClient, collection: string): Promise<boolean> {
+    return native.collections.exists(this._classOf(collection));
+  }
+
+  protected async makeCollection(
+    native: WeaviateClient,
+    collection: string,
+    shape: VectorCollectionShape,
+  ): Promise<void> {
+    await native.collections.create({
+      name: this._classOf(collection),
+      vectorizers: weaviate.configure.vectors.selfProvided({
+        vectorIndexConfig: weaviate.configure.vectorIndex.hnsw({
+          distanceMetric: DISTANCES[shape.metric],
+        }),
+      }),
+      properties: [
+        { name: ID_KEY, dataType: 'text' },
+        ...Object.entries(shape.fields).map(([name, type]) => ({
+          name,
+          dataType: DATA_TYPES[type],
+        })),
+      ],
+    });
+  }
+
+  protected async removeCollection(native: WeaviateClient, collection: string): Promise<void> {
+    await native.collections.delete(this._classOf(collection));
+  }
+
+  protected async upsertRecords(
+    native: WeaviateClient,
+    collection: string,
+    records: readonly VectorRecord[],
+  ): Promise<void> {
+    const target = await this._collectionOf(native, collection, 'upsert');
+    // A batch replaces an object of the same UUID.
+    const result = await target.data.insertMany(
+      records.map((r) => ({
+        id: this._uuidOf(r.id),
+        properties: { ...r.metadata, [ID_KEY]: r.id },
+        vectors: [...r.vector],
+      })),
+    );
+    if (result.hasErrors) {
+      const [first] = Object.values(result.errors);
+      throw new VectorQueryError({
+        store: this.name,
+        op: 'upsert',
+        collection,
+        reason: first?.message ?? 'batch-failed',
+      });
+    }
+  }
+
+  protected async fetchRecords(
+    native: WeaviateClient,
+    collection: string,
+    ids: readonly string[],
+  ): Promise<VectorRecord[]> {
+    const target = await this._collectionOf(native, collection, 'get');
+    const result = await target.query.fetchObjects({
+      filters: target.filter.byId().containsAny(ids.map((i) => this._uuidOf(i))),
+      includeVector: true,
+      limit: ids.length,
+    });
+    return (result.objects as WeaviateObject[]).map((o) => {
+      const { id, metadata } = this._recordOf(o.properties);
+      return { id, vector: this._vectorOf(o), metadata };
+    });
+  }
+
+  protected async deleteRecords(
+    native: WeaviateClient,
+    collection: string,
+    ids: readonly string[],
+  ): Promise<void> {
+    const target = await this._collectionOf(native, collection, 'delete');
+    await target.data.deleteMany(target.filter.byId().containsAny(ids.map((i) => this._uuidOf(i))));
+  }
+
+  protected async searchRecords(
+    native: WeaviateClient,
+    collection: string,
+    search: VectorSearch,
+  ): Promise<VectorMatch[]> {
+    const target = await this._collectionOf(native, collection, 'query');
+    const config = await target.config.get();
+    const index = config.vectorizers['default']?.indexConfig as
+      { distance?: WeaviateDistance } | undefined;
+    const distance = index?.distance ?? 'cosine';
+    const filters = search.filter.map((c) => this._filterOf(target, c));
+    const result = await target.query.nearVector([...search.vector], {
+      limit: search.limit,
+      returnMetadata: ['distance'],
+      includeVector: search.includeVectors,
+      ...(filters.length === 0 ? {} : { filters: Filters.and(...filters) }),
+    });
+    return (result.objects as WeaviateObject[]).map((o) => {
+      const { id, metadata } = this._recordOf(o.properties);
+      return {
+        id,
+        distance: this._distanceOf(distance, o.metadata?.distance ?? 0),
+        metadata,
+        ...(search.includeVectors ? { vector: this._vectorOf(o) } : {}),
+      };
+    });
+  }
+
+  protected async countRecords(native: WeaviateClient, collection: string): Promise<number> {
+    const target = await this._collectionOf(native, collection, 'count');
+    return (await target.aggregate.overAll()).totalCount;
+  }
+
+  protected errorClassOf(e: unknown): VectorErrorClass | undefined {
+    if (!(e instanceof Error)) {
+      return undefined;
+    }
+    if (e.name === 'WeaviateUnexpectedStatusCodeError') {
+      const code = (e as { code?: unknown }).code;
+      if (code === 401 || code === 403) {
+        return VectorAuthenticationError;
+      }
+      if (code === 429) {
+        return VectorQuotaError;
+      }
+      return typeof code === 'number' && code >= 500 ? VectorUnavailableError : VectorQueryError;
+    }
+    return ERRORS[e.name] ?? (e instanceof TypeError ? VectorUnavailableError : undefined);
+  }
+
+  /** The Weaviate collection of a name. */
+  private _classOf(collection: string): string {
+    return `${collection.charAt(0).toUpperCase()}${collection.slice(1)}`;
+  }
+
+  /**
+   * The handle of an existing collection.
+   * @throws {VectorQueryError} when it does not exist.
+   */
+  private async _collectionOf(
+    native: WeaviateClient,
+    collection: string,
+    op: string,
+  ): Promise<Collection> {
+    const name = this._classOf(collection);
+    if (!(await native.collections.exists(name))) {
+      throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
+    }
+    return native.collections.use(name);
+  }
+
+  /** One condition in Weaviate's form. */
+  private _filterOf(target: Collection, condition: VectorCondition): FilterValue {
+    const { name, op, values } = condition;
+    const property = target.filter.byProperty(name);
+    const [first] = values as [VectorScalar];
+    const equal = (v: VectorScalar): FilterValue => property.equal(v);
+    const notEqual = (v: VectorScalar): FilterValue => property.notEqual(v);
+    switch (op) {
+      case 'eq':
+        return equal(first);
+      case 'not-eq':
+        return notEqual(first);
+      case 'gt':
+        return property.greaterThan(first as never);
+      case 'gte':
+        return property.greaterOrEqual(first as never);
+      case 'lt':
+        return property.lessThan(first as never);
+      case 'lte':
+        return property.lessOrEqual(first as never);
+      case 'in':
+        return values.length === 1 ? equal(first) : Filters.or(...values.map(equal));
+      case 'not-in':
+        return values.length === 1 ? notEqual(first) : Filters.and(...values.map(notEqual));
+    }
+  }
+
+  /** The distance in the form of the metric: Weaviate gives the squared L2. */
+  private _distanceOf(distance: WeaviateDistance, value: number): number {
+    return distance === 'l2-squared' ? Math.sqrt(Math.max(value, 0)) : value;
+  }
+
+  /** The id of the record and its metadata, from the properties; unset properties are left out. */
+  private _recordOf(properties: Record<string, unknown>): {
+    id: string;
+    metadata: VectorMetadata;
+  } {
+    const { [ID_KEY]: id, ...rest } = properties;
+    const metadata = Object.fromEntries(
+      Object.entries(rest).filter(([, v]) => v !== null && v !== undefined),
+    ) as VectorMetadata;
+    return { id: String(id), metadata };
+  }
+
+  /** The vector of an object. */
+  private _vectorOf(object: WeaviateObject): number[] {
+    const vector = object.vectors['default'];
+    return Array.isArray(vector) ? (vector as number[]) : [];
+  }
+
+  /** The UUID of a record id: itself for a UUID, a UUID v5 of it otherwise. */
+  private _uuidOf(id: string): string {
+    return UUID.test(id) ? id.toLowerCase() : generateUuid5(id);
+  }
+}
