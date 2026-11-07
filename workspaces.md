@@ -13,12 +13,11 @@ Written:
 - @leyyo/vector-milvus
 - @leyyo/vector-lance
 - @leyyo/vector-faiss
+- @leyyo/vector-sqlite
+- @leyyo/vector-couchbase
+- @leyyo/vector-aws
 - @leyyo/vector-langchain
 
-Proposed (not decided):
-
-- @leyyo/vector-couchbase: Couchbase 8 vector indexes, on a store of `@leyyo/document-couchbase`
-- @leyyo/vector-opensearch: OpenSearch k-NN
-- @leyyo/vector-elastic: Elasticsearch dense vectors
-- @leyyo/vector-sqlite: sqlite-vec, in the process, on `node:sqlite`
-- @leyyo/vector-aws: Amazon S3 Vectors (`prv.2.9`)
+Not here: OpenSearch and Elasticsearch are search engines and belong to leyyo/search-mono
+(`search-open`, `search-elastic`); their k-NN goes there as hybrid search, or as a thin
+`vector-*` package on those drivers once they exist.

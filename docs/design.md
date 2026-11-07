@@ -1,6 +1,6 @@
 # leyyo/vector-mono design
 
-Status: written 2026-11-07; the base, ten drivers and the LangChain adapter. The decisions are in
+Status: written 2026-11-07; the base, thirteen drivers and the LangChain adapter. The decisions are in
 section 9; what is left is in `todo.md`.
 
 ## 1. Goal and scope
@@ -38,20 +38,23 @@ Vector databases are remote systems (`prv.6.1`): several of a kind, each owning 
 
 ## 3. Packages
 
-| Folder                 | Package                   | Library                                      | Runs                 |
-| ---------------------- | ------------------------- | -------------------------------------------- | -------------------- |
-| `workspaces/base`      | `@leyyo/vector`           | none; `MemoryVectorStore` in memory          | in process           |
-| `workspaces/qdrant`    | `@leyyo/vector-qdrant`    | `@qdrant/js-client-rest`                     | server, HTTP         |
-| `workspaces/chroma`    | `@leyyo/vector-chroma`    | `chromadb`                                   | server, HTTP         |
-| `workspaces/postgres`  | `@leyyo/vector-postgres`  | `pg` through `@leyyo/sql-postgres`, pgvector | server               |
-| `workspaces/weaviate`  | `@leyyo/vector-weaviate`  | `weaviate-client`                            | server, HTTP + gRPC  |
-| `workspaces/redis`     | `@leyyo/vector-redis`     | node-redis through `@leyyo/cache-redis`      | Redis 8, Redis Stack |
-| `workspaces/pinecone`  | `@leyyo/vector-pinecone`  | `@pinecone-database/pinecone`                | cloud                |
-| `workspaces/mongo`     | `@leyyo/vector-mongo`     | `mongodb` through `@leyyo/document-mongodb`  | Atlas, mongot        |
-| `workspaces/milvus`    | `@leyyo/vector-milvus`    | `@zilliz/milvus2-sdk-node`                   | server, gRPC; Zilliz |
-| `workspaces/lance`     | `@leyyo/vector-lance`     | `@lancedb/lancedb`, `apache-arrow`           | in process, folder   |
-| `workspaces/faiss`     | `@leyyo/vector-faiss`     | `faiss-node`                                 | in process           |
-| `workspaces/langchain` | `@leyyo/vector-langchain` | `@langchain/core` (peer)                     | adapter              |
+| Folder                 | Package                   | Library                                              | Runs                 |
+| ---------------------- | ------------------------- | ---------------------------------------------------- | -------------------- |
+| `workspaces/base`      | `@leyyo/vector`           | none; `MemoryVectorStore` in memory                  | in process           |
+| `workspaces/qdrant`    | `@leyyo/vector-qdrant`    | `@qdrant/js-client-rest`                             | server, HTTP         |
+| `workspaces/chroma`    | `@leyyo/vector-chroma`    | `chromadb`                                           | server, HTTP         |
+| `workspaces/postgres`  | `@leyyo/vector-postgres`  | `pg` through `@leyyo/sql-postgres`, pgvector         | server               |
+| `workspaces/weaviate`  | `@leyyo/vector-weaviate`  | `weaviate-client`                                    | server, HTTP + gRPC  |
+| `workspaces/redis`     | `@leyyo/vector-redis`     | node-redis through `@leyyo/cache-redis`              | Redis 8, Redis Stack |
+| `workspaces/pinecone`  | `@leyyo/vector-pinecone`  | `@pinecone-database/pinecone`                        | cloud                |
+| `workspaces/mongo`     | `@leyyo/vector-mongo`     | `mongodb` through `@leyyo/document-mongodb`          | Atlas, mongot        |
+| `workspaces/milvus`    | `@leyyo/vector-milvus`    | `@zilliz/milvus2-sdk-node`                           | server, gRPC; Zilliz |
+| `workspaces/lance`     | `@leyyo/vector-lance`     | `@lancedb/lancedb`, `apache-arrow`                   | in process, folder   |
+| `workspaces/faiss`     | `@leyyo/vector-faiss`     | `faiss-node`                                         | in process           |
+| `workspaces/sqlite`    | `@leyyo/vector-sqlite`    | `sqlite-vec` on `node:sqlite` of `@leyyo/sql-sqlite` | in process           |
+| `workspaces/couchbase` | `@leyyo/vector-couchbase` | Couchbase SDK through `@leyyo/document-couchbase`    | Couchbase 8          |
+| `workspaces/aws`       | `@leyyo/vector-aws`       | `@aws-sdk/client-s3vectors`                          | cloud, S3 Vectors    |
+| `workspaces/langchain` | `@leyyo/vector-langchain` | `@langchain/core` (peer)                             | adapter              |
 
 ## 4. The API
 
@@ -86,6 +89,8 @@ const matches = await docs.query('articles', {
 - **Filters** are a list of conditions joined with AND, with the operators of the leyyo list
   filters: `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte` (numbers), `in`, `not-in`. Records without the
   field match `not-eq` and `not-in` in some stores and not in others.
+- **Metrics.** A driver lists the ones it has in `metrics`; another is
+  `leyyo.vector.unsupported-metric`.
 - **Distance.** Lower is closer, the same for every driver: `cosine` is `1 - cosine similarity`,
   `euclidean` the L2 distance (not its square), `dot` the negative dot product (pgvector's form).
   Drivers convert what their database gives (similarities, squared L2, `1 - dot`, MongoDB's scaled
@@ -128,19 +133,22 @@ three metrics and their distances, errors and the connection. A target may decla
 filters), `settleMs` for stores that index in the background (Pinecone, MongoDB) and
 `isNormalizing` (Qdrant keeps cosine vectors at unit length).
 
-| Driver   | Shared suite                                |
-| -------- | ------------------------------------------- |
-| memory   | passes, always                              |
-| lance    | passes, always                              |
-| faiss    | passes, always (filters are gaps)           |
-| qdrant   | passes on `qdrant/qdrant:v1.15.5`           |
-| chroma   | passes on `chromadb/chroma:1.3.0`           |
-| postgres | passes on `pgvector/pgvector:pg17`          |
-| weaviate | passes on Weaviate 1.33                     |
-| redis    | passes on `redis:8`                         |
-| mongo    | passes on `mongodb/mongodb-atlas-local:8.0` |
-| milvus   | not run yet (`todo.md`)                     |
-| pinecone | not run yet (`todo.md`)                     |
+| Driver    | Shared suite                                |
+| --------- | ------------------------------------------- |
+| memory    | passes, always                              |
+| lance     | passes, always                              |
+| faiss     | passes, always (filters are gaps)           |
+| sqlite    | passes, always (no `dot`)                   |
+| qdrant    | passes on `qdrant/qdrant:v1.15.5`           |
+| chroma    | passes on `chromadb/chroma:1.3.0`           |
+| postgres  | passes on `pgvector/pgvector:pg17`          |
+| weaviate  | passes on Weaviate 1.33                     |
+| redis     | passes on `redis:8`                         |
+| mongo     | passes on `mongodb/mongodb-atlas-local:8.0` |
+| milvus    | not run yet (`todo.md`)                     |
+| couchbase | not run yet (`todo.md`)                     |
+| aws       | not run yet (`todo.md`)                     |
+| pinecone  | not run yet (`todo.md`)                     |
 
 ## 9. Decisions
 
@@ -153,3 +161,7 @@ filters), `settleMs` for stores that index in the background (Pinecone, MongoDB)
 5. Stores on a system another Leyyo package connects to reuse that package (`sql-postgres`,
    `document-mongodb`, `cache-redis`) (2026-11-07).
 6. LangChain is an adapter over any store (`vector-langchain`), not a driver (2026-11-07).
+7. OpenSearch and Elasticsearch stay in leyyo/search-mono; vector-mono holds vector stores and
+   databases with a vector index (S3 Vectors, Couchbase, sqlite-vec added 2026-11-07).
+8. A driver lists the metrics it has (`metrics`); sqlite-vec and S3 Vectors have no dot product,
+   and a collection of a missing metric is a `DeveloperError` (2026-11-07).

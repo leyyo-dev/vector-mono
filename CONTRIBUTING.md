@@ -13,10 +13,13 @@ The developer tools (version, commit, publish, banner) come from the global leyy
   of every package, and a dev dependency for its own tests.
 - `@leyyo/vector` is a peer dependency of every driver, linked with `"*"` as a dev dependency.
 - The library of a driver is installed by that driver only and re-exported from it (`qdrant`,
-  `chroma`, `weaviate`, `pinecone`, `milvus`, `lancedb` with `arrow`, `faiss`).
+  `chroma`, `weaviate`, `pinecone`, `milvus`, `lancedb` with `arrow`, `faiss`, `sqliteVec`,
+  `s3vectors`).
 - A driver on a system another Leyyo package already connects to builds on that package instead,
   as a peer dependency: `vector-postgres` runs on a database of `@leyyo/sql-postgres`,
-  `vector-mongo` on a store of `@leyyo/document-mongodb`, `vector-redis` on the node-redis of
+  `vector-mongo` on a store of `@leyyo/document-mongodb`, `vector-couchbase` on a store of
+  `@leyyo/document-couchbase`, `vector-sqlite` on a database of `@leyyo/sql-sqlite` (with
+  `allowExtension: true`), `vector-redis` on the node-redis of
   `@leyyo/cache-redis` (with a connection of its own, to a Redis kept for vectors).
 - `@leyyo/vector-langchain` takes `@langchain/core` as a peer dependency (the application's
   LangChain); it never depends on a driver.
@@ -36,7 +39,8 @@ standard TC39 decorators, `@leyyo/core` imported first.
   and `VectorHost` opens and closes them with the lifecycle.
 - A driver's own setup method (`.qdrant(...)`, `.chroma(...)`) is required; the drivers on
   another Leyyo package (`postgres`, `mongo`) name none and take that package's instance with
-  `.database(...)` or `.store(...)` (`prv.6.3`).
+  `.database(...)` or `.store(...)` (`prv.6.3`). A driver lists the metrics its store has in
+  `metrics` (sqlite-vec and S3 Vectors have no `dot`).
 - The base checks every argument before a driver sees it; a driver implements the protected
   methods (`makeCollection`, `upsertRecords`, `searchRecords`, ...) and maps the errors of its
   library to the error classes of `@leyyo/vector` in `errorClassOf`.
@@ -57,17 +61,19 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - Test runs are quiet: console output shows only for failing tests.
 - The memory implementation of the base (`prv.6.8`) is `MemoryVectorStore`; the shared suite of
   `@leyyo/vector/testing` (`vectorSuite`) runs against it, and every driver runs it too. The
-  in-process drivers (LanceDB, Faiss) run it always; the others when their address is set:
-  | Variable           | Value                                                                     |
-  | ------------------ | ------------------------------------------------------------------------- |
-  | `QDRANT_URL`       | `http://localhost:6333`                                                   |
-  | `CHROMA_URL`       | `http://localhost:8000`                                                   |
-  | `PGVECTOR_URL`     | `postgres://user:password@host:5432/database`, with pgvector              |
-  | `WEAVIATE_URL`     | `http://localhost:8080`; `WEAVIATE_GRPC_PORT` is 50051 by default         |
-  | `REDIS_VECTOR_URL` | `redis://localhost:6379`, Redis 8 or Redis Stack                          |
-  | `PINECONE_API_KEY` | Pinecone itself; `PINECONE_URL` for another control plane                 |
-  | `MONGO_VECTOR_URL` | `mongodb://host:27017/database?directConnection=true`, with vector search |
-  | `MILVUS_ADDRESS`   | `localhost:19530`                                                         |
+  in-process drivers (LanceDB, Faiss, SQLite) run it always; the others when their address is set:
+  | Variable               | Value                                                                     |
+  | ---------------------- | ------------------------------------------------------------------------- |
+  | `QDRANT_URL`           | `http://localhost:6333`                                                   |
+  | `CHROMA_URL`           | `http://localhost:8000`                                                   |
+  | `PGVECTOR_URL`         | `postgres://user:password@host:5432/database`, with pgvector              |
+  | `WEAVIATE_URL`         | `http://localhost:8080`; `WEAVIATE_GRPC_PORT` is 50051 by default         |
+  | `REDIS_VECTOR_URL`     | `redis://localhost:6379`, Redis 8 or Redis Stack                          |
+  | `PINECONE_API_KEY`     | Pinecone itself; `PINECONE_URL` for another control plane                 |
+  | `MONGO_VECTOR_URL`     | `mongodb://host:27017/database?directConnection=true`, with vector search |
+  | `MILVUS_ADDRESS`       | `localhost:19530`                                                         |
+  | `COUCHBASE_VECTOR_URL` | `couchbase://user:password@host/bucket`, Couchbase 8                      |
+  | `S3_VECTORS_BUCKET`    | a vector bucket; AWS credentials and region from the environment          |
 - A local run, in throwaway containers: `qdrant/qdrant`, `chromadb/chroma`,
   `pgvector/pgvector:pg17`, `cr.weaviate.io/semitechnologies/weaviate` (with
   `DEFAULT_VECTORIZER_MODULE=none`), `redis:8`, `mongodb/mongodb-atlas-local:8.0` and

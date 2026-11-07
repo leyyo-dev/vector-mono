@@ -333,3 +333,17 @@ describe('[3.7] injection', () => {
     expect(codeOf(() => service.wrong)).toBe('leyyo.vector.wrong-class');
   });
 });
+
+describe('[3.8] metrics', () => {
+  it('[3.8.1] a store refuses a metric it does not have', async () => {
+    const store = FakeStore.create()
+      .fake({ metrics: ['cosine', 'euclidean'] })
+      .attach();
+    await store.connect();
+    expect(await keyOf(store.createCollection('others', { dimension: 2, metric: 'dot' }))).toBe(
+      'leyyo.vector.unsupported-metric',
+    );
+    await store.createCollection('others', { dimension: 2, metric: 'euclidean' });
+    expect(store.native.calls).toEqual(['exists others', 'make others']);
+  });
+});

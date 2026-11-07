@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { DeveloperError } from '@leyyo/core';
 import {
   VectorQueryError,
@@ -62,7 +62,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
   /** `it` with the timeout of a remote store, skipped for a gap of the target. */
   const test =
     (id: string) =>
-    (title: string, run: () => Promise<void>): void => {
+    (title: string, run: (context: TestContext) => Promise<void>): void => {
       (target.gaps?.[id] === undefined ? it : it.skip)(title, run, TIMEOUT_MS);
     };
 
@@ -274,7 +274,9 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
   describe(`[${n}.4] metrics`, () => {
     for (const [index, metric] of (['euclidean', 'dot'] as const).entries()) {
       const id = `4.${String(index + 1)}`;
-      test(id)(`[${n}.${id}] ${metric} distances`, async () => {
+      test(id)(`[${n}.${id}] ${metric} distances`, async (context) => {
+        // A store without the metric refuses it when the collection is made (`metrics`).
+        context.skip(!store.metrics.includes(metric));
         const name = `${collection}_${metric[0] ?? ''}`;
         await store.createCollection(name, { dimension: 4, metric, fields: FIELDS });
         await store.upsert(name, RECORDS);

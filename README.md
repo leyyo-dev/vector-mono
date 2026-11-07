@@ -47,6 +47,9 @@ version.
 | milvus    | `workspaces/milvus`    | `@leyyo/vector-milvus`    | The Milvus driver of the Leyyo vector base, on @zilliz/milvus2-sdk-node                                                                                                                  |
 | lance     | `workspaces/lance`     | `@leyyo/vector-lance`     | The LanceDB driver of the Leyyo vector base, in process, on @lancedb/lancedb                                                                                                             |
 | faiss     | `workspaces/faiss`     | `@leyyo/vector-faiss`     | The Faiss driver of the Leyyo vector base, in process, on faiss-node                                                                                                                     |
+| sqlite    | `workspaces/sqlite`    | `@leyyo/vector-sqlite`    | The SQLite (sqlite-vec) driver of the Leyyo vector base, in process, on node:sqlite through @leyyo/sql-sqlite                                                                            |
+| couchbase | `workspaces/couchbase` | `@leyyo/vector-couchbase` | The Couchbase (vector indexes of Couchbase 8) driver of the Leyyo vector base, on a store of @leyyo/document-couchbase                                                                   |
+| aws       | `workspaces/aws`       | `@leyyo/vector-aws`       | The Amazon S3 Vectors driver of the Leyyo vector base, on @aws-sdk/client-s3vectors                                                                                                      |
 | langchain | `workspaces/langchain` | `@leyyo/vector-langchain` | LangChain vector stores over the Leyyo vector stores, on @langchain/core                                                                                                                 |
 
 The packages planned are in `workspaces.md`, the design in `docs/design.md`.

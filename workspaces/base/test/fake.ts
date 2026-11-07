@@ -4,6 +4,7 @@ import {
   VectorStore,
   type VectorErrorClass,
   type VectorMatch,
+  type VectorMetric,
   type VectorRecord,
   type VectorSearch,
   type VectorSetupOptions,
@@ -33,6 +34,7 @@ export class FakeLibraryError extends Error {
 /** The options of the fake driver's own methods. */
 export interface FakeOptions {
   readonly hasFilter?: boolean;
+  readonly metrics?: readonly VectorMetric[];
 }
 
 /** Options a fake setup collects, by setup method. */
@@ -61,6 +63,7 @@ export class FakeStore extends VectorStore<FakeClient> {
   /** The options the setup collected. */
   readonly options: Readonly<FakeSetupOptions>;
   override readonly hasFilter: boolean;
+  override readonly metrics: readonly VectorMetric[];
 
   static create(name?: string): FakeSetup {
     return new FakeSetup(name, (o, n) => new FakeStore(n, o), ['fake', 'other']);
@@ -70,6 +73,7 @@ export class FakeStore extends VectorStore<FakeClient> {
     super('fake', name, options.vector?.timeoutMs);
     this.options = options;
     this.hasFilter = (options.fake ?? options.other)?.hasFilter ?? true;
+    this.metrics = (options.fake ?? options.other)?.metrics ?? ['cosine', 'euclidean', 'dot'];
   }
 
   protected open(): Promise<FakeClient> {

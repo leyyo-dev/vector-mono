@@ -33,6 +33,9 @@
     "workspaces/milvus",
     "workspaces/lance",
     "workspaces/faiss",
+    "workspaces/sqlite",
+    "workspaces/couchbase",
+    "workspaces/aws",
     "workspaces/langchain"
   ],
   "engines": {

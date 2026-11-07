@@ -150,6 +150,9 @@ export abstract class VectorStore<N = unknown> {
   /** Whether queries take a filter; a driver whose store cannot filter sets `false`. */
   readonly hasFilter: boolean = true;
 
+  /** The metrics collections can have; a driver whose store lacks one leaves it out. */
+  readonly metrics: readonly VectorMetric[] = VectorMetricItems;
+
   /**
    * The client of the driver's library, for what Leyyo does not offer.
    * @throws {DeveloperError} `leyyo.vector.not-connected` before `connect`.
@@ -221,7 +224,8 @@ export abstract class VectorStore<N = unknown> {
 
   /**
    * Creates the collection; does nothing when it exists, whatever its spec.
-   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-spec`.
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-spec`,
+   * `leyyo.vector.unsupported-metric`.
    */
   async createCollection(collection: string, spec: VectorCollectionSpec): Promise<void> {
     this._assertCollection(collection);
@@ -440,6 +444,13 @@ export abstract class VectorStore<N = unknown> {
     const metric = spec.metric ?? 'cosine';
     if (!(VectorMetricItems as readonly string[]).includes(metric)) {
       throw invalid(`unknown metric ${metric}`);
+    }
+    if (!this.metrics.includes(metric)) {
+      throw new DeveloperError(
+        'leyyo.vector.unsupported-metric',
+        'This vector store has no collections of this metric',
+        { store: this.name, tech: this.tech, metric, metrics: this.metrics },
+      );
     }
     const fields = spec.fields ?? {};
     for (const [field, type] of Object.entries(fields)) {
