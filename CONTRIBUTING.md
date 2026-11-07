@@ -78,10 +78,9 @@ standard TC39 decorators, `@leyyo/core` imported first.
   | `MILVUS_ADDRESS`       | `localhost:19530`                                                         |
   | `COUCHBASE_VECTOR_URL` | `couchbase://user:password@host/bucket`, Couchbase 8                      |
   | `S3_VECTORS_BUCKET`    | a vector bucket; AWS credentials and region from the environment          |
-- A local run, in throwaway containers: `qdrant/qdrant`, `chromadb/chroma`,
-  `pgvector/pgvector:pg17`, `cr.weaviate.io/semitechnologies/weaviate` (with
-  `DEFAULT_VECTORIZER_MODULE=none`), `redis:8`, `mongodb/mongodb-atlas-local:8.0` and
-  `milvusdb/milvus` (`milvus run standalone` with embedded etcd).
+- A local run, on the containers of `~/projects/manage/docker/README.md`, whose Env blocks give
+  the variables: `my-qdrant`, `my-chroma`, `my-pgvector`, `my-weaviate`, `my-redis`,
+  `my-mongo-atlas`, `my-milvus` and `my-couchbase` (Couchbase 8).
 
 ## Before committing
 

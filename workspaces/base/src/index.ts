@@ -1,4 +1,5 @@
 import './guard.ts';
+import './literals.ts';
 
 export {
   VectorAuthenticationError,
