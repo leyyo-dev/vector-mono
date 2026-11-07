@@ -9,6 +9,7 @@ import {
 } from './errors.ts';
 import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
+import { vectorMetrics, type VectorOperation } from './metrics.ts';
 import { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
 
 /** A value of a metadata field. */
@@ -181,11 +182,13 @@ export abstract class VectorStore<N = unknown> {
     if (this._native !== undefined) {
       return;
     }
-    try {
-      this._native = await this._withTimeout('connect', () => this.open());
-    } catch (e) {
-      throw this.mapError(e, 'connect');
-    }
+    await this._measureOperation('connect', async () => {
+      try {
+        this._native = await this._withTimeout('connect', () => this.open());
+      } catch (e) {
+        throw this.mapError(e, 'connect');
+      }
+    });
   }
 
   /**
@@ -209,17 +212,21 @@ export abstract class VectorStore<N = unknown> {
    * The health check of the store: one cheap call that needs the store to answer.
    * @throws {VectorUnavailableError} when the connection is not open, and the other error classes.
    */
-  async ping(): Promise<void> {
-    await this._call('ping', (n) => this.check(n));
+  ping(): Promise<void> {
+    return this._measureOperation('ping', async () => {
+      await this._call('ping', (n) => this.check(n));
+    });
   }
 
   /**
    * Whether the collection exists.
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
    */
-  async hasCollection(collection: string): Promise<boolean> {
-    this._assertCollection(collection);
-    return this._call('has-collection', (n) => this.existsCollection(n, collection));
+  hasCollection(collection: string): Promise<boolean> {
+    return this._measureOperation('has-collection', async () => {
+      this._assertCollection(collection);
+      return this._call('has-collection', (n) => this.existsCollection(n, collection));
+    });
   }
 
   /**
@@ -227,13 +234,15 @@ export abstract class VectorStore<N = unknown> {
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-spec`,
    * `leyyo.vector.unsupported-metric`.
    */
-  async createCollection(collection: string, spec: VectorCollectionSpec): Promise<void> {
-    this._assertCollection(collection);
-    const shape = this._shapeOf(collection, spec);
-    await this._call('create-collection', async (n) => {
-      if (!(await this.existsCollection(n, collection))) {
-        await this.makeCollection(n, collection, shape);
-      }
+  createCollection(collection: string, spec: VectorCollectionSpec): Promise<void> {
+    return this._measureOperation('create-collection', async () => {
+      this._assertCollection(collection);
+      const shape = this._shapeOf(collection, spec);
+      await this._call('create-collection', async (n) => {
+        if (!(await this.existsCollection(n, collection))) {
+          await this.makeCollection(n, collection, shape);
+        }
+      });
     });
   }
 
@@ -241,12 +250,14 @@ export abstract class VectorStore<N = unknown> {
    * Drops the collection with its records; does nothing when it does not exist.
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
    */
-  async dropCollection(collection: string): Promise<void> {
-    this._assertCollection(collection);
-    await this._call('drop-collection', async (n) => {
-      if (await this.existsCollection(n, collection)) {
-        await this.removeCollection(n, collection);
-      }
+  dropCollection(collection: string): Promise<void> {
+    return this._measureOperation('drop-collection', async () => {
+      this._assertCollection(collection);
+      await this._call('drop-collection', async (n) => {
+        if (await this.existsCollection(n, collection)) {
+          await this.removeCollection(n, collection);
+        }
+      });
     });
   }
 
@@ -256,21 +267,23 @@ export abstract class VectorStore<N = unknown> {
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-record`.
    * @throws {VectorQueryError} for an unknown collection or a vector of another dimension.
    */
-  async upsert(collection: string, records: readonly VectorRecord[]): Promise<void> {
-    this._assertCollection(collection);
-    const ids = new Set<string>();
-    for (const record of records) {
-      this._assertRecord(record);
-      if (ids.has(record.id)) {
-        throw new DeveloperError('leyyo.vector.invalid-record', 'A record id is given twice', {
-          id: record.id,
-        });
+  upsert(collection: string, records: readonly VectorRecord[]): Promise<void> {
+    return this._measureOperation('upsert', async () => {
+      this._assertCollection(collection);
+      const ids = new Set<string>();
+      for (const record of records) {
+        this._assertRecord(record);
+        if (ids.has(record.id)) {
+          throw new DeveloperError('leyyo.vector.invalid-record', 'A record id is given twice', {
+            id: record.id,
+          });
+        }
+        ids.add(record.id);
       }
-      ids.add(record.id);
-    }
-    if (records.length > 0) {
-      await this._call('upsert', (n) => this.upsertRecords(n, collection, records));
-    }
+      if (records.length > 0) {
+        await this._call('upsert', (n) => this.upsertRecords(n, collection, records));
+      }
+    });
   }
 
   /**
@@ -278,28 +291,36 @@ export abstract class VectorStore<N = unknown> {
    * id is left out.
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-id`.
    */
-  async get(collection: string, ids: readonly string[]): Promise<VectorRecord[]> {
-    this._assertCollection(collection);
-    this._assertIds(ids);
-    if (ids.length === 0) {
-      return [];
-    }
-    const unique = [...new Set(ids)];
-    const found = await this._call('get', (n) => this.fetchRecords(n, collection, unique));
-    const byId = new Map(found.map((r) => [r.id, r]));
-    return unique.flatMap((i) => byId.get(i) ?? []);
+  get(collection: string, ids: readonly string[]): Promise<VectorRecord[]> {
+    return this._measureOperation(
+      'get',
+      async () => {
+        this._assertCollection(collection);
+        this._assertIds(ids);
+        if (ids.length === 0) {
+          return [];
+        }
+        const unique = [...new Set(ids)];
+        const found = await this._call('get', (n) => this.fetchRecords(n, collection, unique));
+        const byId = new Map(found.map((r) => [r.id, r]));
+        return unique.flatMap((i) => byId.get(i) ?? []);
+      },
+      (records) => ids.length > 0 && records.length === 0,
+    );
   }
 
   /**
    * Deletes the records of the ids; an unknown id is skipped.
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`, `leyyo.vector.invalid-id`.
    */
-  async delete(collection: string, ids: readonly string[]): Promise<void> {
-    this._assertCollection(collection);
-    this._assertIds(ids);
-    if (ids.length > 0) {
-      await this._call('delete', (n) => this.deleteRecords(n, collection, [...new Set(ids)]));
-    }
+  delete(collection: string, ids: readonly string[]): Promise<void> {
+    return this._measureOperation('delete', async () => {
+      this._assertCollection(collection);
+      this._assertIds(ids);
+      if (ids.length > 0) {
+        await this._call('delete', (n) => this.deleteRecords(n, collection, [...new Set(ids)]));
+      }
+    });
   }
 
   /**
@@ -308,11 +329,13 @@ export abstract class VectorStore<N = unknown> {
    * `leyyo.vector.no-filter` when the store cannot filter.
    * @throws {VectorQueryError} for an unknown collection or a vector of another dimension.
    */
-  async query(collection: string, query: VectorQuery): Promise<VectorMatch[]> {
-    this._assertCollection(collection);
-    const search = this._searchOf(query);
-    const matches = await this._call('query', (n) => this.searchRecords(n, collection, search));
-    return matches.sort((a, b) => a.distance - b.distance).slice(0, search.limit);
+  query(collection: string, query: VectorQuery): Promise<VectorMatch[]> {
+    return this._measureOperation('query', async () => {
+      this._assertCollection(collection);
+      const search = this._searchOf(query);
+      const matches = await this._call('query', (n) => this.searchRecords(n, collection, search));
+      return matches.sort((a, b) => a.distance - b.distance).slice(0, search.limit);
+    });
   }
 
   /**
@@ -320,9 +343,11 @@ export abstract class VectorStore<N = unknown> {
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
    * @throws {VectorQueryError} for an unknown collection.
    */
-  async count(collection: string): Promise<number> {
-    this._assertCollection(collection);
-    return this._call('count', (n) => this.countRecords(n, collection));
+  count(collection: string): Promise<number> {
+    return this._measureOperation('count', async () => {
+      this._assertCollection(collection);
+      return this._call('count', (n) => this.countRecords(n, collection));
+    });
   }
 
   /**
@@ -399,6 +424,28 @@ export abstract class VectorStore<N = unknown> {
       return await this._withTimeout(op, () => call(native));
     } catch (e) {
       throw this.mapError(e, op);
+    }
+  }
+
+  /**
+   * Runs an operation and measures it for `vectorMetrics`: its count by result and its duration.
+   * The labels are the connection and the operation, never a collection, an id, a vector or a
+   * filter. `isMissing` tells a `not-found` result apart from `ok`.
+   */
+  private async _measureOperation<T>(
+    op: VectorOperation,
+    work: () => Promise<T>,
+    isMissing?: (value: T) => boolean,
+  ): Promise<T> {
+    const startedAt = performance.now();
+    try {
+      const value = await work();
+      const result = isMissing?.(value) === true ? 'not-found' : 'ok';
+      vectorMetrics.measured(this.name, op, result, (performance.now() - startedAt) / 1000);
+      return value;
+    } catch (e) {
+      vectorMetrics.measured(this.name, op, 'error', (performance.now() - startedAt) / 1000);
+      throw e;
     }
   }
 

@@ -11,6 +11,13 @@ export {
 export { VectorHost } from './host.ts';
 export { InjectVector } from './inject.ts';
 export {
+  vectorMetrics,
+  type MetricFactory,
+  type OperationResult,
+  type VectorMetrics,
+  type VectorOperation,
+} from './metrics.ts';
+export {
   MemoryVectorSetup,
   MemoryVectorStore,
   type MemoryVectorCollection,

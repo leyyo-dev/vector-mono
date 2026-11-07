@@ -52,3 +52,20 @@ class SearchService {
 The memory implementation is `MemoryVectorStore`: it searches every record and is as strict as
 the strictest store. Distances are lower-is-closer for every driver: `cosine` is
 `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
+
+## Health and metrics
+
+When the application has imported `@leyyo/app-infra`, `VectorHost` gives every store a
+non-critical health check, `vector-<name>` (`ping()`), and `vectorMetrics` measures the operations
+on the metrics endpoint:
+
+| Metric                              | Labels                       |
+| ----------------------------------- | ---------------------------- |
+| `vector_operations_total`           | `connection`, `op`, `result` |
+| `vector_operation_duration_seconds` | `connection`, `op`           |
+
+`op` is `connect`, `ping` (the health check), `has-collection`, `create-collection`,
+`drop-collection`, `upsert`, `get`, `delete`, `query` or `count`; `result` is `ok`, `not-found` (a
+`get` that found none of its ids) or `error`. They are measured in the base, so every driver has
+them. The labels never hold a collection, an id, a vector or a filter. Without `@leyyo/app-infra`
+nothing is measured. `vectorMetrics` is not `metrics` of a store, which lists its distance metrics.

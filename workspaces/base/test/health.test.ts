@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { config } from '@leyyo/core';
 import '@leyyo/app-infra';
 import { health } from '@leyyo/app-infra';
-import { VectorHost, VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorHost, VectorUnavailableError, vectorMetrics, vectors } from '@leyyo/vector';
 import { FakeStore } from './fake.ts';
 
 afterEach(() => {
   vectors.$testReset();
+  vectorMetrics.$testReset();
+  health.$testReset();
   config.$testReset();
 });
 

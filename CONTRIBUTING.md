@@ -50,6 +50,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
   filters.
 - When the application has imported `@leyyo/app-infra`, `VectorHost` registers a non-critical
   health check per store (`vector-<name>`, running `ping()`); the package never loads it itself.
+  The host also attaches `vectorMetrics` (`vector_operations_total{connection, op, result}`,
+  `vector_operation_duration_seconds{connection, op}`), measured in the base for every driver;
+  labels never hold a collection, an id, a vector or a filter (`inf.4.3`). `vectorMetrics` is the
+  Prometheus instance; `metrics` of a store stays the list of its distance metrics.
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 - Error and literal texts live in `src/assets/i18n/en.json` (the leyyo `txt` rule); a test checks

@@ -118,7 +118,9 @@ Mistakes in the code are `DeveloperError`s with a key: `leyyo.vector.invalid-nam
 
 `VectorHost` opens every attached store at bootstrap (a setup never attached stops the start) and
 closes them at shutdown. With `@leyyo/app-infra` loaded, every store gets a non-critical health
-check `vector-<name>` running `ping()`.
+check `vector-<name>` running `ping()`, and `vectorMetrics` measures the operations
+(`vector_operations_total{connection, op, result}`,
+`vector_operation_duration_seconds{connection, op}`).
 
 ## 7. Memory implementation
 
@@ -165,3 +167,10 @@ filters), `settleMs` for stores that index in the background (Pinecone, MongoDB)
    databases with a vector index (S3 Vectors, Couchbase, sqlite-vec added 2026-11-07).
 8. A driver lists the metrics it has (`metrics`); sqlite-vec and S3 Vectors have no dot product,
    and a collection of a missing metric is a `DeveloperError` (2026-11-07).
+9. **Prometheus metrics** (2026-11-07, through `@leyyo/app-infra`). `vector_operations_total{connection,
+op, result}` and `vector_operation_duration_seconds{connection, op}`, measured in the base around
+   `connect`, `ping`, `has-collection`, `create-collection`, `drop-collection`, `upsert`, `get`,
+   `delete`, `query` and `count`, so every driver has them; `ping` is its own `op`, as in
+   columnar-mono. `result` is `ok`, `not-found` (a `get` that found none of its ids) or `error`.
+   The labels never hold a collection, an id, a vector or a filter (`inf.4.3`). The instance is
+   `vectorMetrics` in `src/metrics.ts`, apart from `metrics` of a store (its distance metrics).
