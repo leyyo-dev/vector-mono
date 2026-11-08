@@ -1,4 +1,4 @@
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, type HookSet } from '@leyyo/core';
 import { DocumentUnavailableError, documents } from '@leyyo/document';
 import {
   DocumentMongodb,
@@ -22,6 +22,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorMongoConfig, type VectorMongoOptions } from './config/mongo.config.ts';
 
@@ -99,7 +100,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
   static create(name?: string): VectorMongoSetup {
     return new VectorMongoSetup(
       name,
-      (settings, n, library) => new VectorMongo(n, settings, library),
+      (settings, n, library, hooks) => new VectorMongo(n, settings, library, hooks),
       VectorMongoConfig,
     );
   }
@@ -108,8 +109,9 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     name: string,
     settings: VectorSettings<VectorMongoOptions, VectorMongoOptions>,
     library: VectorMongoNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('mongo', name, settings, library);
+    super('mongo', name, settings, library, hooks);
     this._library = library;
   }
 

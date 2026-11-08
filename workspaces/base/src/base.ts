@@ -6,6 +6,7 @@ import {
   sourceSettings,
   type SourceSettings,
   sourceHookTool,
+  type HookSet,
 } from '@leyyo/core';
 import {
   VectorAuthenticationError,
@@ -15,7 +16,7 @@ import {
   VectorUnavailableError,
   type VectorErrorClass,
 } from './errors.ts';
-import { vectorHooks } from './hooks.ts';
+import { vectorHooks, type VectorHook } from './hooks.ts';
 import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 import { vectorMetrics, type VectorOperation } from './metrics.ts';
@@ -206,11 +207,13 @@ export abstract class VectorBase<
   private _vectorShared: { readonly area: string; readonly name: string } | undefined;
   private readonly _vectorSettings: VectorSettings<O, C>;
   private readonly _vectorLibrary: unknown;
+  private readonly _vectorHooks: HookSet<VectorHook> | undefined;
   private _vectorResolved: O | undefined;
   private _vectorLeyyo: VectorBaseLeyyo<O> | undefined;
 
   /**
-   * Takes the driver, the name, where the settings come from and what `.native(...)` gave.
+   * Takes the driver, the name, where the settings come from, what `.native(...)` gave and the
+   * connection's own hooks (`.hook(...)` of its setup).
    * @throws {DeveloperError} `leyyo.vector.invalid-name`.
    */
   protected constructor(
@@ -218,6 +221,7 @@ export abstract class VectorBase<
     name: string | undefined,
     settings: VectorSettings<O, C>,
     library?: unknown,
+    hooks?: HookSet<VectorHook>,
   ) {
     const given = name ?? VECTOR_DEFAULT_NAME;
     if (!NAME.test(given)) {
@@ -229,6 +233,7 @@ export abstract class VectorBase<
     this.name = given;
     this._vectorSettings = settings;
     this._vectorLibrary = library;
+    this._vectorHooks = hooks;
   }
 
   /**
@@ -351,6 +356,7 @@ export abstract class VectorBase<
       options: this.resolved(),
       library: this._vectorLibrary,
       ...(this._vectorShared === undefined ? {} : { sharedWith: this._vectorShared }),
+      own: this._vectorHooks,
     });
   }
 
@@ -375,6 +381,7 @@ export abstract class VectorBase<
         tech: this.tech,
         name: this.name,
         openedAt: this._vectorOpenedAt,
+        own: this._vectorHooks,
       });
     }
   }

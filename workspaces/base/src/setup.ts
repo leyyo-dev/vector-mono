@@ -1,21 +1,29 @@
 import {
   attachGuard,
   DeveloperError,
+  HookSet,
   sourceSettings,
   type ConfigClass,
   type ConfigRef,
+  type HookTransport,
+  type TransportHookOptions,
 } from '@leyyo/core';
 import { VECTOR_DEFAULT_NAME, type VectorBase, type VectorSettings } from './base.ts';
+import type { VectorHook } from './hooks.ts';
 import { vectors, type VectorPoolImpl } from './pool.ts';
 
 // The pool with the methods the package uses itself.
 const storePool = vectors as VectorPoolImpl;
 
-/** Creates a vector store from where its settings come from, its name and `.native(...)`. */
+/**
+ * Creates a vector store from where its settings come from, its name, `.native(...)` and its own
+ * hooks (`.hook(...)`).
+ */
 export type VectorFactory<D extends VectorBase, O extends object, C extends object, L> = (
   settings: VectorSettings<O, C>,
   name: string,
   native: L | undefined,
+  hooks: HookSet<VectorHook> | undefined,
 ) => D;
 
 /**
@@ -33,9 +41,9 @@ export interface VectorSetupLeyyo<D extends VectorBase> {
 }
 
 /**
- * The setup of a vector store: `.configure(...)` (required), `.native(...)` (optional), `.attach()`.
- * Each method is called at most once; a setup is attached once, and one never attached stops the
- * start. `L` is the type of the library's own options.
+ * The setup of a vector store: `.configure(...)` (required), `.native(...)` and `.hook(...)`
+ * (optional), `.attach()`. Each method but `.hook(...)` is called at most once; a setup is attached
+ * once, and one never attached stops the start. `L` is the type of the library's own options.
  */
 export class VectorSetup<D extends VectorBase, O extends object, C extends object = O, L = never> {
   private readonly _name: string;
@@ -43,6 +51,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
   private readonly _own: ConfigClass<C> | undefined;
   private _given: { readonly value: O | ConfigRef<C> } | undefined;
   private _native: { readonly value: L } | undefined;
+  private _hooks: HookSet<VectorHook> | undefined;
   private _isUsed = false;
   private _leyyo: VectorSetupLeyyo<D> | undefined;
 
@@ -84,6 +93,23 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
     this._assertOpen();
     this._assertOnce(this._native, 'native');
     this._native = { value: options };
+    return this;
+  }
+
+  /**
+   * Attaches a hook of this store only (`docs/hooks.md` of leyyo/common-mono, section 1.1): a
+   * `VectorHook`, or a transport that sends its events on `vector.opened` and `vector.closed`. The
+   * one setup method that may be called several times; each call adds a hook. A store with hooks
+   * of its own sends only to them, not to the hooks of the pool or of every data source, unless
+   * one of those was attached with `override: true`. `options.digestKey` digests the secrets of
+   * the options. Only the application attaches.
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
+   * `leyyo.core.pool.attach-from-package`, `leyyo.vector.attached`.
+   */
+  hook(value: VectorHook | HookTransport, options?: TransportHookOptions): this {
+    this._assertOpen();
+    this._hooks ??= new HookSet<VectorHook>('vector', '@leyyo/vector');
+    this._hooks.add(value, options);
     return this;
   }
 
@@ -138,7 +164,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       { area: 'vector', name: this._name },
       VECTOR_DEFAULT_NAME,
     );
-    return this._create(settings, this._name, this._native?.value);
+    return this._create(settings, this._name, this._native?.value, this._hooks);
   }
 
   private _assertOnce(value: unknown, method: string): void {

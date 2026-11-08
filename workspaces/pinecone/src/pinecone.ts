@@ -5,7 +5,7 @@ import {
   type IndexModel,
   type PineconeConfiguration,
 } from '@pinecone-database/pinecone';
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -22,6 +22,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorPineconeConfig, type VectorPineconeOptions } from './config/pinecone.config.ts';
 
@@ -111,7 +112,7 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
   static create(name?: string): VectorPineconeSetup {
     return new VectorPineconeSetup(
       name,
-      (settings, n, library) => new VectorPinecone(n, settings, library),
+      (settings, n, library, hooks) => new VectorPinecone(n, settings, library, hooks),
       VectorPineconeConfig,
     );
   }
@@ -120,8 +121,9 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     name: string,
     settings: VectorSettings<VectorPineconeOptions, VectorPineconeOptions>,
     library: VectorPineconeNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('pinecone', name, settings, library);
+    super('pinecone', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

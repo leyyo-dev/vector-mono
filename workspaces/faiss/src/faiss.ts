@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { HookSet } from '@leyyo/core';
 import faiss from 'faiss-node';
 import {
   VectorQueryError,
@@ -12,6 +13,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorFaissConfig, type VectorFaissOptions } from './config/faiss.config.ts';
 
@@ -57,7 +59,7 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   static create(name?: string): VectorFaissSetup {
     return new VectorFaissSetup(
       name,
-      (settings, n) => new VectorFaiss(n, settings),
+      (settings, n, _library, hooks) => new VectorFaiss(n, settings, hooks),
       VectorFaissConfig,
     );
   }
@@ -65,8 +67,9 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   protected constructor(
     name: string,
     settings: VectorSettings<VectorFaissOptions, VectorFaissOptions>,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('faiss', name, settings);
+    super('faiss', name, settings, undefined, hooks);
   }
 
   protected async open(): Promise<FaissData> {

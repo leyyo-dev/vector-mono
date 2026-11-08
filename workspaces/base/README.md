@@ -83,6 +83,23 @@ vectors.hook(httpHookTransport(client), { digestKey: { id: 'k1', secret } }); //
   built while no hook is attached. Only the application attaches (`attachGuard`). Memory
   connections report too.
 
+A hook is attached at three levels (`docs/hooks.md` of leyyo/common-mono, section 1.1):
+
+| Level             | Call                                                          | Reaches                        |
+| ----------------- | ------------------------------------------------------------- | ------------------------------ |
+| every data source | `sourceHooks.hook(h, { override? })` of `@leyyo/core`         | every connection of every area |
+| this area         | `vectors.hook(h, { override? })`                              | every vector connection        |
+| one connection    | `VectorQdrant.create('docs').configure(...).hook(h).attach()` | that connection only           |
+
+- A connection without hooks of its own sends to every default (every data source, then `vectors`).
+- A connection with hooks of its own sends only to them; `.hook(...)` may be called several times
+  on a setup, each call adds a hook.
+- A default attached with `override: true` takes the events also of connections with hooks of
+  their own, and their own hooks are skipped then.
+- A store built on another repo's connection (`dsr.5`) never gives its own hooks to that
+  connection: a shared root reports to its own setup's hooks, and a root the store opens for
+  itself to the defaults.
+
 ## Health and metrics
 
 When the application has imported `@leyyo/app-infra`, `VectorHost` gives every store a

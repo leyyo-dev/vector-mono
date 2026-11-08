@@ -1,4 +1,4 @@
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, type HookSet } from '@leyyo/core';
 import { DocumentUnavailableError, documents } from '@leyyo/document';
 import {
   couchbase,
@@ -23,6 +23,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorCouchbaseConfig, type VectorCouchbaseOptions } from './config/couchbase.config.ts';
 
@@ -141,7 +142,7 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
   static create(name?: string): VectorCouchbaseSetup {
     return new VectorCouchbaseSetup(
       name,
-      (settings, n, library) => new VectorCouchbase(n, settings, library),
+      (settings, n, library, hooks) => new VectorCouchbase(n, settings, library, hooks),
       VectorCouchbaseConfig,
     );
   }
@@ -150,8 +151,9 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
     name: string,
     settings: VectorSettings<VectorCouchbaseOptions, VectorCouchbaseOptions>,
     library: VectorCouchbaseNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('couchbase', name, settings, library);
+    super('couchbase', name, settings, library, hooks);
     this._library = library;
   }
 

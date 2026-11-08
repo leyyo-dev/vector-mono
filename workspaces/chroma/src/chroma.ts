@@ -5,7 +5,7 @@ import {
   type Metadata,
   type Where,
 } from 'chromadb';
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -22,6 +22,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorChromaConfig, type VectorChromaOptions } from './config/chroma.config.ts';
 
@@ -97,7 +98,7 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
   static create(name?: string): VectorChromaSetup {
     return new VectorChromaSetup(
       name,
-      (settings, n, library) => new VectorChroma(n, settings, library),
+      (settings, n, library, hooks) => new VectorChroma(n, settings, library, hooks),
       VectorChromaConfig,
     );
   }
@@ -106,8 +107,9 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
     name: string,
     settings: VectorSettings<VectorChromaOptions, VectorChromaOptions>,
     library: VectorChromaNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('chroma', name, settings, library);
+    super('chroma', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

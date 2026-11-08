@@ -61,7 +61,11 @@ standard TC39 decorators, `@leyyo/core` imported first.
   (`SourceHook` of `@leyyo/core`) or a transport to `vectorHooks` (`src/hooks.ts`, not exported).
   `VectorBase.connect()` calls `sourceHookTool.opened(...)` after a successful open and `close()`
   calls `sourceHookTool.closed(...)`, so every driver and the memory implementation report;
-  `vectors.$testReset()` forgets the hooks too.
+  `vectors.$testReset()` forgets the hooks too. A connection's own hooks (`.hook(...)` of
+  `VectorSetup`, a `HookSet` per setup) travel like the library of `.native(...)`: the factory's
+  last argument, every driver's constructor, then `VectorBase`, which passes them as `own` to
+  `sourceHookTool`. A new driver passes `hooks` through. Tests that use `sourceHooks` call its
+  `$testReset()` in their cleanup.
   A driver built on another repo's driver passes the root's area to `shareOf(own, attached, area)`
   (`sql` for postgres, `document` for couchbase and mongo, `cache` for redis; sqlite opens a connection of its own and shares none); the shared connection goes out as `sharedWith`.
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its

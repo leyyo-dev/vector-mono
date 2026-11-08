@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { QdrantClient, type QdrantClientParams, type Schemas } from '@qdrant/js-client-rest';
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -17,6 +17,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorQdrantConfig, type VectorQdrantOptions } from './config/qdrant.config.ts';
 
@@ -77,7 +78,7 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
   static create(name?: string): VectorQdrantSetup {
     return new VectorQdrantSetup(
       name,
-      (settings, n, library) => new VectorQdrant(n, settings, library),
+      (settings, n, library, hooks) => new VectorQdrant(n, settings, library, hooks),
       VectorQdrantConfig,
     );
   }
@@ -86,8 +87,9 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     name: string,
     settings: VectorSettings<VectorQdrantOptions, VectorQdrantOptions>,
     library: VectorQdrantNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('qdrant', name, settings, library);
+    super('qdrant', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

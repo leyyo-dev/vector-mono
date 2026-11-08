@@ -12,7 +12,7 @@ import {
   type QueryVectorsCommandInput,
   type S3VectorsClientConfig,
 } from '@aws-sdk/client-s3vectors';
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -29,6 +29,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorAwsConfig, type VectorAwsOptions } from './config/aws.config.ts';
 
@@ -112,7 +113,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   static create(name?: string): VectorAwsSetup {
     return new VectorAwsSetup(
       name,
-      (settings, n, library) => new VectorAws(n, settings, library),
+      (settings, n, library, hooks) => new VectorAws(n, settings, library, hooks),
       VectorAwsConfig,
     );
   }
@@ -121,8 +122,9 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     name: string,
     settings: VectorSettings<VectorAwsOptions, VectorAwsOptions>,
     library: VectorAwsNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('aws', name, settings, library);
+    super('aws', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

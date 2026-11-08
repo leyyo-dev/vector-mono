@@ -1,3 +1,4 @@
+import type { HookSet } from '@leyyo/core';
 import { cache } from '@leyyo/cache';
 import { CacheRedis, type CacheRedisSetup, type RedisClient } from '@leyyo/cache-redis';
 import {
@@ -17,6 +18,7 @@ import {
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorRedisConfig, type VectorRedisOptions } from './config/redis.config.ts';
 
@@ -84,7 +86,7 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
   static create(name?: string): VectorRedisSetup {
     return new VectorRedisSetup(
       name,
-      (settings, n, library) => new VectorRedis(n, settings, library),
+      (settings, n, library, hooks) => new VectorRedis(n, settings, library, hooks),
       VectorRedisConfig,
     );
   }
@@ -93,8 +95,9 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     name: string,
     settings: VectorSettings<VectorRedisOptions, VectorRedisOptions>,
     library: RedisClientOptions | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('redis', name, settings, library);
+    super('redis', name, settings, library, hooks);
     this._library = library;
   }
 

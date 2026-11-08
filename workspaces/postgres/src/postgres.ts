@@ -1,4 +1,4 @@
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, type HookSet } from '@leyyo/core';
 import {
   SqlAuthenticationError,
   SqlConstraintError,
@@ -23,6 +23,7 @@ import {
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorPostgresConfig, type VectorPostgresOptions } from './config/postgres.config.ts';
 
@@ -92,7 +93,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   static create(name?: string): VectorPostgresSetup {
     return new VectorPostgresSetup(
       name,
-      (settings, n) => new VectorPostgres(n, settings),
+      (settings, n, _library, hooks) => new VectorPostgres(n, settings, hooks),
       VectorPostgresConfig,
     );
   }
@@ -100,8 +101,9 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   protected constructor(
     name: string,
     settings: VectorSettings<VectorPostgresOptions, VectorPostgresOptions>,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('postgres', name, settings);
+    super('postgres', name, settings, undefined, hooks);
   }
 
   /** The connection of `@leyyo/sql-postgres` it works on, its own or a shared one, once it is open. */

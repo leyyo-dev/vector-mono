@@ -1,4 +1,4 @@
-import { DeveloperError, type HookTransport, type TransportHookOptions } from '@leyyo/core';
+import { DeveloperError, type HookTransport, type HookAddOptions, testResets } from '@leyyo/core';
 import { VECTOR_DEFAULT_NAME, type VectorBase } from './base.ts';
 import { vectorHooks, type VectorHook } from './hooks.ts';
 
@@ -34,11 +34,13 @@ export interface VectorPool {
    * Attaches a hook that is told when a connection opens and closes (`docs/hooks.md` of
    * leyyo/common-mono): a `VectorHook`, or a transport that sends its events on `vector.opened` and
    * `vector.closed`. `options.digestKey` digests the secrets of the options; without it they are
-   * left out. Only the application attaches.
+   * left out. It takes the events of every store without hooks of its own (`.hook(...)` of its
+   * setup); with `options.override` also of those, and their own hooks are skipped then. Only the
+   * application attaches.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package`.
    */
-  hook(hookOrTransport: VectorHook | HookTransport, options?: TransportHookOptions): void;
+  hook(hookOrTransport: VectorHook | HookTransport, options?: HookAddOptions): void;
   /** Only for tests: forgets every connection, setup and hook without closing them. */
   $testReset(): void;
 }
@@ -82,7 +84,7 @@ export class VectorPoolImpl implements VectorPool {
     return [...this._stores.values()];
   }
 
-  hook(hookOrTransport: VectorHook | HookTransport, options?: TransportHookOptions): void {
+  hook(hookOrTransport: VectorHook | HookTransport, options?: HookAddOptions): void {
     vectorHooks.add(hookOrTransport, options);
   }
 
@@ -135,3 +137,8 @@ export class VectorPoolImpl implements VectorPool {
 
 /** The vector stores of the process: `vectors.get('docs')`. */
 export const vectors: VectorPool = new VectorPoolImpl();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.vector.vectors', () => {
+  vectors.$testReset();
+});

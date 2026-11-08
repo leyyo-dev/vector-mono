@@ -1,4 +1,6 @@
+import type { HookSet } from '@leyyo/core';
 import { VectorQueryError, type VectorErrorClass } from './errors.ts';
+import type { VectorHook } from './hooks.ts';
 import { VectorSetup } from './setup.ts';
 import {
   VectorBase,
@@ -39,14 +41,19 @@ export class VectorMemorySetup extends VectorSetup<VectorMemory, VectorMemoryOpt
 export class VectorMemory extends VectorBase<MemoryVectorData> {
   /** The setup of a memory store. */
   static create(name?: string): VectorMemorySetup {
-    return new VectorMemorySetup(name, (settings, n) => new VectorMemory(n, settings), undefined);
+    return new VectorMemorySetup(
+      name,
+      (settings, n, _library, hooks) => new VectorMemory(n, settings, hooks),
+      undefined,
+    );
   }
 
   protected constructor(
     name: string,
     settings: VectorSettings<VectorMemoryOptions, VectorMemoryOptions>,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('memory', name, settings);
+    super('memory', name, settings, undefined, hooks);
   }
 
   protected open(): Promise<MemoryVectorData> {

@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, type HookSet } from '@leyyo/core';
 import {
   SqlAuthenticationError,
   SqlConstraintError,
@@ -25,6 +25,7 @@ import {
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorSqliteConfig, type VectorSqliteOptions } from './config/sqlite.config.ts';
 
@@ -98,7 +99,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
   static create(name?: string): VectorSqliteSetup {
     return new VectorSqliteSetup(
       name,
-      (settings, n, library) => new VectorSqlite(n, settings, library),
+      (settings, n, library, hooks) => new VectorSqlite(n, settings, library, hooks),
       VectorSqliteConfig,
     );
   }
@@ -107,8 +108,9 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     name: string,
     settings: VectorSettings<VectorSqliteOptions, VectorSqliteOptions>,
     library: VectorSqliteNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('sqlite', name, settings, library);
+    super('sqlite', name, settings, library, hooks);
     this._library = library;
   }
 

@@ -7,7 +7,7 @@ import weaviate, {
   type FilterValue,
   type WeaviateClient,
 } from 'weaviate-client';
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -25,6 +25,7 @@ import {
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorWeaviateConfig, type VectorWeaviateOptions } from './config/weaviate.config.ts';
 
@@ -108,7 +109,7 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
   static create(name?: string): VectorWeaviateSetup {
     return new VectorWeaviateSetup(
       name,
-      (settings, n, library) => new VectorWeaviate(n, settings, library),
+      (settings, n, library, hooks) => new VectorWeaviate(n, settings, library, hooks),
       VectorWeaviateConfig,
     );
   }
@@ -117,8 +118,9 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     name: string,
     settings: VectorSettings<VectorWeaviateOptions, VectorWeaviateOptions>,
     library: VectorWeaviateNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('weaviate', name, settings, library);
+    super('weaviate', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

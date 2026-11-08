@@ -1,4 +1,4 @@
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import { connect, type Connection, type ConnectionOptions, type Table } from '@lancedb/lancedb';
 import { Bool, Field, FixedSizeList, Float32, Float64, Schema, Utf8 } from 'apache-arrow';
 import {
@@ -18,6 +18,7 @@ import {
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorLanceConfig, type VectorLanceOptions } from './config/lance.config.ts';
 
@@ -84,7 +85,7 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
   static create(name?: string): VectorLanceSetup {
     return new VectorLanceSetup(
       name,
-      (settings, n, library) => new VectorLance(n, settings, library),
+      (settings, n, library, hooks) => new VectorLance(n, settings, library, hooks),
       VectorLanceConfig,
     );
   }
@@ -93,8 +94,9 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     name: string,
     settings: VectorSettings<VectorLanceOptions, VectorLanceOptions>,
     library: VectorLanceNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('lance', name, settings, library);
+    super('lance', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

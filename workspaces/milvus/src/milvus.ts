@@ -5,7 +5,7 @@ import {
   type ClientConfig,
   type ResStatus,
 } from '@zilliz/milvus2-sdk-node';
-import { logger } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -23,6 +23,7 @@ import {
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
+  type VectorHook,
 } from '@leyyo/vector';
 import { VectorMilvusConfig, type VectorMilvusOptions } from './config/milvus.config.ts';
 
@@ -92,7 +93,7 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
   static create(name?: string): VectorMilvusSetup {
     return new VectorMilvusSetup(
       name,
-      (settings, n, library) => new VectorMilvus(n, settings, library),
+      (settings, n, library, hooks) => new VectorMilvus(n, settings, library, hooks),
       VectorMilvusConfig,
     );
   }
@@ -101,8 +102,9 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
     name: string,
     settings: VectorSettings<VectorMilvusOptions, VectorMilvusOptions>,
     library: VectorMilvusNative | undefined,
+    hooks?: HookSet<VectorHook>,
   ) {
-    super('milvus', name, settings, library);
+    super('milvus', name, settings, library, hooks);
     this._library = library ?? {};
   }
 

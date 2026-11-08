@@ -1,3 +1,5 @@
+import { testResets } from '@leyyo/core';
+
 /** A counter of `@leyyo/app-infra`, as far as the vector base uses it. */
 interface MetricCounter {
   inc(labels: Readonly<Record<string, string>>, value?: number): void;
@@ -90,3 +92,8 @@ class VectorMetricsImpl implements VectorMetrics {
 
 /** The metrics of the vector stores of the process. */
 export const vectorMetrics: VectorMetrics = new VectorMetricsImpl();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.vector.metrics', () => {
+  vectorMetrics.$testReset();
+});
