@@ -38,7 +38,7 @@ LanceDB and Arrow from here (`lancedb`, `arrow`).
 ```ts
 import { VECTOR_LANCE_CONFIG, VectorLance } from '@leyyo/vector-lance';
 
-VectorLance.create().configure(VECTOR_LANCE_CONFIG).attach(); // reads VECTOR_LANCE_*
+VectorLance.configure(VECTOR_LANCE_CONFIG); // reads VECTOR_LANCE_*
 VectorLance.create('docs')
   .configure({ uri: './data/vectors' }) // or memory://, s3://, db:// for LanceDB Cloud
   .native({ storageOptions: { region: 'eu-west-1' } }) // other options of LanceDB's connect

@@ -39,7 +39,7 @@ Applications import the client from here (`milvus`).
 ```ts
 import { VECTOR_MILVUS_CONFIG, VectorMilvus } from '@leyyo/vector-milvus';
 
-VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach(); // reads VECTOR_MILVUS_*
+VectorMilvus.configure(VECTOR_MILVUS_CONFIG); // reads VECTOR_MILVUS_*
 VectorMilvus.create('docs')
   .configure({ address: 'localhost:19530', token })
   .native({ tls: { rootCertPath } })

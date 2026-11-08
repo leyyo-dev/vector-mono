@@ -38,7 +38,7 @@ The Chroma driver of `@leyyo/vector`, on `chromadb`. Applications import the cli
 ```ts
 import { VECTOR_CHROMA_CONFIG, VectorChroma } from '@leyyo/vector-chroma';
 
-VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach(); // reads VECTOR_CHROMA_*
+VectorChroma.configure(VECTOR_CHROMA_CONFIG); // reads VECTOR_CHROMA_*
 VectorChroma.create('docs')
   .configure({ host: 'localhost', port: 8000 })
   .native({ headers: { 'X-Team': 'search' } })

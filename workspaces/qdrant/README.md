@@ -40,7 +40,7 @@ client from here (`qdrant`) and never install it themselves.
 ```ts
 import { VECTOR_QDRANT_CONFIG, VectorQdrant } from '@leyyo/vector-qdrant';
 
-VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach(); // reads VECTOR_QDRANT_*
+VectorQdrant.configure(VECTOR_QDRANT_CONFIG); // reads VECTOR_QDRANT_*
 VectorQdrant.create('docs')
   .configure({ url: 'http://localhost:6333', apiKey, timeoutMs: 5_000 })
   .native({ timeout: 10_000 })

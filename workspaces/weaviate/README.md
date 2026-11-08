@@ -38,7 +38,7 @@ here (`weaviate`).
 ```ts
 import { VECTOR_WEAVIATE_CONFIG, VectorWeaviate } from '@leyyo/vector-weaviate';
 
-VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach(); // reads VECTOR_WEAVIATE_*
+VectorWeaviate.configure(VECTOR_WEAVIATE_CONFIG); // reads VECTOR_WEAVIATE_*
 VectorWeaviate.create('docs')
   .configure({ httpHost: 'localhost', httpPort: 8080, grpcPort: 50051, apiKey })
   .native({ headers: { 'X-OpenAI-Api-Key': openAiKey } })

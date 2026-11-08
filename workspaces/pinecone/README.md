@@ -40,7 +40,7 @@ client from here (`pinecone`).
 ```ts
 import { VECTOR_PINECONE_CONFIG, VectorPinecone } from '@leyyo/vector-pinecone';
 
-VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach(); // reads VECTOR_PINECONE_*
+VectorPinecone.configure(VECTOR_PINECONE_CONFIG); // reads VECTOR_PINECONE_*
 VectorPinecone.create('docs')
   .configure({ apiKey, cloud: 'gcp', region: 'europe-west4' })
   .native({ maxRetries: 5 })

@@ -37,7 +37,7 @@ the client from here (`s3vectors`).
 ```ts
 import { VECTOR_AWS_CONFIG, VectorAws } from '@leyyo/vector-aws';
 
-VectorAws.create().configure(VECTOR_AWS_CONFIG).attach(); // reads VECTOR_AWS_*
+VectorAws.configure(VECTOR_AWS_CONFIG); // reads VECTOR_AWS_*
 VectorAws.create('docs')
   .configure({ bucket: 'my-vectors', region: 'eu-central-1' })
   .native({ maxAttempts: 5 })

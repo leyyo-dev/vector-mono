@@ -33,7 +33,7 @@ them with `@InjectVector`.
 ```ts
 import { InjectVector, VectorMemory, type VectorBase } from '@leyyo/vector';
 
-VectorMemory.create('docs').configure({}).attach();
+VectorMemory.named('docs').configure({});
 
 class SearchService {
   @InjectVector('docs') accessor docs!: VectorBase;

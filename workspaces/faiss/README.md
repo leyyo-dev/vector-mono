@@ -38,8 +38,8 @@ here (`faiss`).
 ```ts
 import { VECTOR_FAISS_CONFIG, VectorFaiss } from '@leyyo/vector-faiss';
 
-VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach(); // reads VECTOR_FAISS_*
-VectorFaiss.create('docs').configure({ folder: './data/faiss' }).attach(); // {} for memory only
+VectorFaiss.configure(VECTOR_FAISS_CONFIG); // reads VECTOR_FAISS_*
+VectorFaiss.named('docs').configure({ folder: './data/faiss' }); // {} for memory only
 ```
 
 | Key                       | Option      | Meaning                                                    |
