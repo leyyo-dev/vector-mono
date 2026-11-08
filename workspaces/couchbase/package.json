@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-couchbase",
-  "version": "4.1.8",
+  "version": "4.1.9",
   "description": "The Couchbase (vector indexes of Couchbase 8) driver of the Leyyo vector base, on a store of @leyyo/document-couchbase",
   "keywords": [
     "leyyo",
