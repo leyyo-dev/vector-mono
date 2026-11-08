@@ -5,6 +5,7 @@ import {
   logger,
   sourceSettings,
   type SourceSettings,
+  sourceHookTool,
 } from '@leyyo/core';
 import {
   VectorAuthenticationError,
@@ -14,6 +15,7 @@ import {
   VectorUnavailableError,
   type VectorErrorClass,
 } from './errors.ts';
+import { vectorHooks } from './hooks.ts';
 import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 import { vectorMetrics, type VectorOperation } from './metrics.ts';
@@ -200,6 +202,8 @@ export abstract class VectorBase<
   /** The driver, e.g. `qdrant`. */
   readonly tech: string;
   private _native: N | undefined;
+  private _vectorOpenedAt = 0;
+  private _vectorShared: { readonly area: string; readonly name: string } | undefined;
   private readonly _vectorSettings: VectorSettings<O, C>;
   private readonly _vectorLibrary: unknown;
   private _vectorResolved: O | undefined;
@@ -261,10 +265,15 @@ export abstract class VectorBase<
    * The attached connection of the root driver a driver built on it shares (`dsr.5.5`): of the same
    * class as `own` (the connection the driver would open), without `.native(...)`, and with the
    * same connection parameters, compared after the config is resolved. `undefined` when none
-   * matches; the driver then opens `own`.
+   * matches; the driver then opens `own`. `area` is the root's area (`sql`, `cache`); the hooks'
+   * `opened` names the shared connection with it (`sharedWith`).
    * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several match.
    */
-  protected shareOf<R extends VectorRoot>(own: R, attached: readonly R[]): R | undefined {
+  protected shareOf<R extends VectorRoot>(
+    own: R,
+    attached: readonly R[],
+    area: string,
+  ): R | undefined {
     const wanted = plain(own.$leyyo.options());
     const matches = attached.filter(
       (r) =>
@@ -281,6 +290,7 @@ export abstract class VectorBase<
       );
     }
     const shared = matches[0];
+    this._vectorShared = shared === undefined ? undefined : { area, name: shared.name };
     if (shared !== undefined) {
       log.info('a vector store shares a connection', { store: this.name, connection: shared.name });
     }
@@ -315,7 +325,7 @@ export abstract class VectorBase<
 
   /**
    * Opens the connection; the lifecycle calls it at bootstrap, after the config is loaded. Does
-   * nothing when it is open.
+   * nothing when it is open. Once open, the hooks of the pool's `hook(...)` are told (`opened`).
    * @throws {VectorUnavailableError} and the other error classes, mapped from the library's error.
    */
   async connect(): Promise<void> {
@@ -331,10 +341,22 @@ export abstract class VectorBase<
         throw this.mapError(e, 'connect');
       }
     });
+    this._vectorOpenedAt = Date.now();
+    sourceHookTool.opened(vectorHooks, {
+      area: 'vector',
+      tech: this.tech,
+      name: this.name,
+      driver: this,
+      settings: this._vectorSettings,
+      options: this.resolved(),
+      library: this._vectorLibrary,
+      ...(this._vectorShared === undefined ? {} : { sharedWith: this._vectorShared }),
+    });
   }
 
   /**
-   * Closes the connection; the lifecycle calls it at shutdown. Does nothing when it is closed.
+   * Closes the connection; the lifecycle calls it at shutdown. Does nothing when it is closed. The
+   * hooks are told (`closed`), also when the library fails to close it.
    * @throws {VectorDatabaseError} and the other error classes, mapped from the library's error.
    */
   async close(): Promise<void> {
@@ -347,6 +369,13 @@ export abstract class VectorBase<
       await this.shut(native);
     } catch (e) {
       throw this.mapError(e, 'close');
+    } finally {
+      sourceHookTool.closed(vectorHooks, {
+        area: 'vector',
+        tech: this.tech,
+        name: this.name,
+        openedAt: this._vectorOpenedAt,
+      });
     }
   }
 

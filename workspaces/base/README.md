@@ -61,6 +61,28 @@ The memory implementation is `VectorMemory`: it searches every record and is as 
 the strictest store. Distances are lower-is-closer for every driver: `cosine` is
 `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
 
+## Hooks
+
+The application attaches hooks that are told when a connection opens and closes (`docs/hooks.md`
+of leyyo/common-mono):
+
+```ts
+vectors.hook({ opened: (e) => registry.add(e), closed: (e) => registry.remove(e) }); // a VectorHook
+vectors.hook(httpHookTransport(client), { digestKey: { id: 'k1', secret } }); // or a transport
+```
+
+- `opened` (channel `vector.opened`), after a connection opened: `area` (`vector`), `tech`, `name`,
+  the driver class, how `.configure(...)` was given (and the config's FQN, prefix and key sources),
+  the resolved options in `fields`, `omitted`, `hasNative` and `openedAt`. A `@Secret()` field of
+  the driver's config goes out as an HMAC-SHA256 digest with the `digestKey`, never in clear;
+  without a key it is left out and named in `omitted`, as objects only code gives are. A connection that shares another repo's connection (`dsr.5.5`) says so in `sharedWith`
+  (that pool's area and name).
+- `closed` (channel `vector.closed`), after it closed: `area`, `tech`, `name`, `closedAt` and
+  `openMs`.
+- Hooks run after the work, never awaited by it; a failing hook is logged and dropped. Nothing is
+  built while no hook is attached. Only the application attaches (`attachGuard`). Memory
+  connections report too.
+
 ## Health and metrics
 
 When the application has imported `@leyyo/app-infra`, `VectorHost` gives every store a

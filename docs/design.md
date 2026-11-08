@@ -174,3 +174,8 @@ op, result}` and `vector_operation_duration_seconds{connection, op}`, measured i
    columnar-mono. `result` is `ok`, `not-found` (a `get` that found none of its ids) or `error`.
    The labels never hold a collection, an id, a vector or a filter (`inf.4.3`). The instance is
    `vectorMetrics` in `src/metrics.ts`, apart from `metrics` of a store (its distance metrics).
+10. **Hooks** (2026-11-08, `docs/hooks.md` of leyyo/common-mono). `vectors.hook(hookOrTransport,
+options?)` attaches a `VectorHook` (`= SourceHook`) or a transport; the base tells them `opened`
+    after a connection opened and `closed` after it closed (channels `vector.opened`,
+    `vector.closed`), with the secrets of the driver's config as digests. A driver that shares a
+    root connection (postgres, couchbase, mongo, redis; `dsr.5.5`) names it in `sharedWith`.

@@ -57,6 +57,13 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `vector_operation_duration_seconds{connection, op}`), measured in the base for every driver;
   labels never hold a collection, an id, a vector or a filter (`inf.4.3`). `vectorMetrics` is the
   Prometheus instance; `metrics` of a store stays the list of its distance metrics.
+- Hooks (`docs/hooks.md` of leyyo/common-mono): `vectors.hook(...)` attaches a `VectorHook`
+  (`SourceHook` of `@leyyo/core`) or a transport to `vectorHooks` (`src/hooks.ts`, not exported).
+  `VectorBase.connect()` calls `sourceHookTool.opened(...)` after a successful open and `close()`
+  calls `sourceHookTool.closed(...)`, so every driver and the memory implementation report;
+  `vectors.$testReset()` forgets the hooks too.
+  A driver built on another repo's driver passes the root's area to `shareOf(own, attached, area)`
+  (`sql` for postgres, `document` for couchbase and mongo, `cache` for redis; sqlite opens a connection of its own and shares none); the shared connection goes out as `sharedWith`.
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 - Error and literal texts live in `src/assets/i18n/en.json` (the leyyo `txt` rule); a test checks

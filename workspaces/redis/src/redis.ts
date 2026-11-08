@@ -113,7 +113,7 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     const setup = CacheRedis.create(this.name).configure({ url, prefix });
     const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
     const attached = cache.list().filter((c): c is CacheRedis => c instanceof CacheRedis);
-    const shared = this.shareOf(own, attached);
+    const shared = this.shareOf(own, attached, 'cache');
     const connection = shared ?? own;
     try {
       // A shared connection may not be open yet when this store starts first; opening it again is

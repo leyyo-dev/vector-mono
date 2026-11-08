@@ -1,5 +1,6 @@
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, type HookTransport, type TransportHookOptions } from '@leyyo/core';
 import { VECTOR_DEFAULT_NAME, type VectorBase } from './base.ts';
+import { vectorHooks, type VectorHook } from './hooks.ts';
 
 /**
  * A class of vector stores, abstract ones included. Only its prototype and name are needed, so
@@ -29,7 +30,16 @@ export interface VectorPool {
   find(name?: string): VectorBase | undefined;
   /** Every connection, in the order they were attached. */
   list(): VectorBase[];
-  /** Only for tests: forgets every connection and setup without closing them. */
+  /**
+   * Attaches a hook that is told when a connection opens and closes (`docs/hooks.md` of
+   * leyyo/common-mono): a `VectorHook`, or a transport that sends its events on `vector.opened` and
+   * `vector.closed`. `options.digestKey` digests the secrets of the options; without it they are
+   * left out. Only the application attaches.
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
+   * `leyyo.core.pool.attach-from-package`.
+   */
+  hook(hookOrTransport: VectorHook | HookTransport, options?: TransportHookOptions): void;
+  /** Only for tests: forgets every connection, setup and hook without closing them. */
   $testReset(): void;
 }
 
@@ -72,9 +82,14 @@ export class VectorPoolImpl implements VectorPool {
     return [...this._stores.values()];
   }
 
+  hook(hookOrTransport: VectorHook | HookTransport, options?: TransportHookOptions): void {
+    vectorHooks.add(hookOrTransport, options);
+  }
+
   $testReset(): void {
     this._stores.clear();
     this._pending.clear();
+    vectorHooks.$testReset();
   }
 
   /** Remembers a setup until it is attached. */

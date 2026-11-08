@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config, ConfigLoadError, envSource, sourceHookTool, type SourceOpened } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant } from '@leyyo/vector-qdrant';
@@ -77,5 +77,87 @@ describe('[3.2] config', () => {
     const store = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+});
+
+describe('[3.3] hooks', () => {
+  const key = { id: 'k1', secret: 'hook-key' };
+  /** Lets the hooks, which run after the work without being awaited, finish. */
+  const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+  beforeEach(() => {
+    // No server: the driver's own open and close are replaced.
+    const proto = VectorQdrant.prototype as unknown as {
+      open(): Promise<unknown>;
+      shut(native: unknown): Promise<void>;
+    };
+    vi.spyOn(proto, 'open').mockResolvedValue({});
+    vi.spyOn(proto, 'shut').mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vectors.$testReset();
+    config.$testReset();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it('[3.3.1] the apiKey given in options reaches a hook as a digest, never in clear', async () => {
+    const events: SourceOpened[] = [];
+    vectors.hook({ opened: (e) => void events.push(e) }, { digestKey: key });
+    const db = VectorQdrant.create()
+      .configure({ url: 'http://qdrant:6333', apiKey: 'the-key' })
+      .attach();
+    await db.connect();
+    await flush();
+    expect(events[0]).toMatchObject({
+      area: 'vector',
+      tech: 'qdrant',
+      name: 'main',
+      given: 'options',
+      fields: { url: 'http://qdrant:6333' },
+    });
+    expect(events[0]?.fields['apiKey']).toEqual(sourceHookTool.digest('the-key', key));
+    expect(JSON.stringify(events)).not.toContain('the-key');
+    await db.close();
+  });
+
+  it('[3.3.2] a hook without a key leaves the secret out and names it in omitted', async () => {
+    const sent: object[] = [];
+    vectors.hook({
+      send: (_channel, data) => {
+        sent.push(data);
+        return Promise.resolve();
+      },
+      request: () => Promise.reject(new Error('not used')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    const db = VectorQdrant.create()
+      .configure({ url: 'http://qdrant:6333', apiKey: 'the-key' })
+      .attach();
+    await db.connect();
+    await flush();
+    expect(sent[0]).toMatchObject({ omitted: ['apiKey'] });
+    expect(JSON.stringify(sent)).not.toContain('the-key');
+    await db.close();
+  });
+
+  it('[3.3.3] a config gives its FQN, prefix and key sources, the secret as a digest', async () => {
+    vi.stubEnv('VECTOR_QDRANT_API_KEY', 'the-key');
+    vi.stubEnv('VECTOR_QDRANT_URL', 'http://qdrant:6333');
+    const events: SourceOpened[] = [];
+    vectors.hook({ opened: (e) => void events.push(e) }, { digestKey: key });
+    const db = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await db.connect();
+    await flush();
+    expect(events[0]).toMatchObject({
+      given: 'config',
+      config: { fqn: VECTOR_QDRANT_CONFIG, prefix: 'VECTOR_QDRANT' },
+    });
+    expect(events[0]?.config?.keys.length).toBeGreaterThan(0);
+    expect(events[0]?.fields['apiKey']).toEqual(sourceHookTool.digest('the-key', key));
+    expect(JSON.stringify(events)).not.toContain('the-key');
+    await db.close();
   });
 });
