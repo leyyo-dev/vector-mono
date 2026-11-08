@@ -1,20 +1,19 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { container, DeveloperError, Token } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import {
   SqlAuthenticationError,
   SqlConstraintError,
   SqlQueryError,
   SqlUnavailableError,
-  sqls,
 } from '@leyyo/sql';
-import { SqliteDatabase } from '@leyyo/sql-sqlite';
+import { SqlSqlite, type SqlSqliteOptions, type SqlSqliteSetup } from '@leyyo/sql-sqlite';
 import * as sqliteVec from 'sqlite-vec';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
   VectorQueryError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -25,25 +24,26 @@ import {
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorSqliteConfig, type VectorSqliteOptions } from './config/sqlite.config.ts';
 
-/** Options a SQLite vector setup collects, by setup method. */
-export interface SqliteVectorSetupOptions extends VectorSetupOptions {
-  readonly database?: string | Token<SqliteDatabase> | SqliteDatabase;
-}
+/**
+ * The library's own options of `.native(...)`: those of `node:sqlite`'s `DatabaseSync`
+ * (`timeout`, `enableForeignKeyConstraints`, ...); `allowExtension` is always on.
+ */
+export type VectorSqliteNative = Parameters<SqlSqliteSetup['native']>[0];
 
-/** The setup of `SqliteVectorStore`: `.database(...)`, `.vector(...)`, `.attach()`; all optional. */
-export class SqliteVectorSetup extends VectorSetup<SqliteVectorStore, SqliteVectorSetupOptions> {
-  /**
-   * The database of `@leyyo/sql-sqlite` it works on, by its name, a DI token or itself
-   * (`prv.6.3`); `default` when left out. It must allow extensions:
-   * `.sqlite({ allowExtension: true })`.
-   */
-  database(database: string | Token<SqliteDatabase> | SqliteDatabase): this {
-    return this.set('database', database);
-  }
-}
+/**
+ * The setup of `VectorSqlite`: `.configure(...)`, `.native(...)` with the options of
+ * `node:sqlite`, `.attach()`.
+ */
+export class VectorSqliteSetup extends VectorSetup<
+  VectorSqlite,
+  VectorSqliteOptions,
+  VectorSqliteOptions,
+  VectorSqliteNative
+> {}
 
 /** The error classes of `@leyyo/sql`, as the classes of this package. */
 const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
@@ -78,69 +78,86 @@ function quote(name: string): string {
 }
 
 /**
- * Collections in SQLite with sqlite-vec, in the process, over a database of `@leyyo/sql-sqlite`:
- * `SqliteVectorStore.create('docs').database('local').attach()`. A collection is a table (`id`,
+ * Collections in SQLite with sqlite-vec, in the process, on a connection of `@leyyo/sql-sqlite`:
+ * `VectorSqlite.create().configure(VECTOR_SQLITE_CONFIG).attach()` reads `VECTOR_SQLITE_*`,
+ * `.configure({ file: './data/vectors.db' })` takes the options. A collection is a table (`id`,
  * `embedding` as 32-bit floats, `metadata` as JSON) and a row of `leyyo_vector_collections`;
  * queries are exact (every row is compared), filters run on the JSON of the metadata. sqlite-vec
- * has no dot product: collections are `cosine` or `euclidean`. Connecting loads the extension
- * into the database, which must allow extensions (`.sqlite({ allowExtension: true })`); closing
- * this store leaves the database open.
+ * has no dot product: collections are `cosine` or `euclidean`. The store always opens a connection
+ * of its own, with extensions allowed so it can load sqlite-vec, and closes it with itself; it never
+ * shares an attached `SqlSqlite`, whose connection does not allow extensions (`.native(...)` would
+ * keep it from being shared). A file stays where it is; a `:memory:` database lives as long as the
+ * connection.
  */
-export class SqliteVectorStore extends VectorStore<DatabaseSync> {
+export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> {
   override readonly metrics: readonly VectorMetric[] = ['cosine', 'euclidean'];
-  private readonly _database: string | Token<SqliteDatabase> | SqliteDatabase | undefined;
-  private _resolved: SqliteDatabase | undefined;
+  private readonly _library: VectorSqliteNative | undefined;
+  private _database: SqlSqlite | undefined;
 
   /** The setup of a SQLite vector store. */
-  static create(name?: string): SqliteVectorSetup {
-    return new SqliteVectorSetup(name, (o, n) => new SqliteVectorStore(n, o), []);
+  static create(name?: string): VectorSqliteSetup {
+    return new VectorSqliteSetup(
+      name,
+      (settings, n, library) => new VectorSqlite(n, settings, library),
+      VectorSqliteConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<SqliteVectorSetupOptions>) {
-    super('sqlite', name, options.vector?.timeoutMs);
-    this._database = options.database;
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorSqliteOptions, VectorSqliteOptions>,
+    library: VectorSqliteNative | undefined,
+  ) {
+    super('sqlite', name, settings, library);
+    this._library = library;
   }
 
-  /** The database of `@leyyo/sql-sqlite` it works on, once it is open. */
-  get database(): SqliteDatabase | undefined {
-    return this._resolved;
+  /** The connection of `@leyyo/sql-sqlite` it works on, once it is open. */
+  get database(): SqlSqlite | undefined {
+    return this._database;
   }
 
   /**
-   * Resolves the database, opens it when it is not and loads sqlite-vec into it.
-   * @throws {DeveloperError} `leyyo.sql.not-found` and the other checks of `sqls.get`,
-   * `leyyo.vector.sqlite.not-a-sqlite-database` for a token of something else,
-   * `leyyo.vector.sqlite.no-extensions` when the database does not allow extensions.
+   * Opens a connection of its own and loads sqlite-vec into it.
+   * @throws {DeveloperError} `leyyo.vector.sqlite.no-vec` when sqlite-vec cannot be loaded.
    */
   protected async open(): Promise<DatabaseSync> {
-    const database = this._resolve();
+    const database = SqlSqlite.create(this.name)
+      .configure(this._fileOf())
+      .native({ ...this._library, allowExtension: true })
+      .$leyyo.build();
     try {
       await database.connect();
     } catch (e) {
       throw this._fromSql(e, 'connect');
     }
     const native = database.native;
-    if (!this._hasVec(native)) {
-      try {
-        native.loadExtension(sqliteVec.getLoadablePath());
-      } catch (e) {
-        throw new DeveloperError(
-          'leyyo.vector.sqlite.no-extensions',
-          'The SQLite database must allow extensions: .sqlite({ allowExtension: true })',
-          { store: this.name, database: database.name, cause: (e as Error).message },
-        );
-      }
+    try {
+      native.loadExtension(sqliteVec.getLoadablePath());
+    } catch (e) {
+      await database.close();
+      throw new DeveloperError(
+        'leyyo.vector.sqlite.no-vec',
+        'sqlite-vec cannot be loaded into the SQLite database',
+        { store: this.name, cause: e instanceof Error ? e.message : String(e) },
+      );
     }
-    native.exec(
-      `CREATE TABLE IF NOT EXISTS ${COLLECTIONS} (name TEXT PRIMARY KEY, dimension INTEGER NOT NULL, metric TEXT NOT NULL)`,
-    );
-    this._resolved = database;
+    try {
+      native.exec(
+        `CREATE TABLE IF NOT EXISTS ${COLLECTIONS} (name TEXT PRIMARY KEY, dimension INTEGER NOT NULL, metric TEXT NOT NULL)`,
+      );
+    } catch (e) {
+      await database.close();
+      throw e;
+    }
+    this._database = database;
     return native;
   }
 
-  protected shut(): Promise<void> {
-    this._resolved = undefined;
-    return Promise.resolve();
+  protected async shut(): Promise<void> {
+    const database = this._database;
+    this._database = undefined;
+    await database?.close();
   }
 
   protected check(native: DatabaseSync): Promise<void> {
@@ -278,18 +295,8 @@ export class SqliteVectorStore extends VectorStore<DatabaseSync> {
     if (e instanceof Error && /dimension mismatch|vec_f32|JSON array/i.test(e.message)) {
       return VectorQueryError;
     }
-    const mapped = this._resolved?.mapError(e);
+    const mapped = this._database?.mapError(e);
     return SQL_CLASSES.find(([sql]) => mapped instanceof (sql as typeof SqlQueryError))?.[1];
-  }
-
-  /** Whether sqlite-vec is loaded into the database. */
-  private _hasVec(native: DatabaseSync): boolean {
-    try {
-      native.prepare('SELECT vec_version()').get();
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   /**
@@ -351,22 +358,6 @@ export class SqliteVectorStore extends VectorStore<DatabaseSync> {
     }
   }
 
-  private _resolve(): SqliteDatabase {
-    const given = this._database;
-    if (given === undefined || typeof given === 'string') {
-      return sqls.get(SqliteDatabase, given);
-    }
-    const value: unknown = given instanceof Token ? container.get(given) : given;
-    if (!(value instanceof SqliteDatabase)) {
-      throw new DeveloperError(
-        'leyyo.vector.sqlite.not-a-sqlite-database',
-        'Only a database of @leyyo/sql-sqlite can carry the vector collections',
-        { store: this.name, ...(given instanceof Token ? { token: given.toString() } : {}) },
-      );
-    }
-    return value;
-  }
-
   /** An error of the database's own `connect`, as a class of this package. */
   private _fromSql(e: unknown, op: string): unknown {
     if (e instanceof DeveloperError) {
@@ -376,5 +367,11 @@ export class SqliteVectorStore extends VectorStore<DatabaseSync> {
       SQL_CLASSES.find(([sql]) => e instanceof (sql as typeof SqlQueryError))?.[1] ??
       VectorDatabaseError;
     return cls.from(e, { store: this.name, op });
+  }
+
+  /** The file of the options: the parameters of `@leyyo/sql-sqlite`. */
+  private _fileOf(): SqlSqliteOptions {
+    const { file, isReadOnly } = this.resolved();
+    return { file, isReadOnly };
   }
 }

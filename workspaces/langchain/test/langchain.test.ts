@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Document } from '@langchain/core/documents';
 import { Embeddings } from '@langchain/core/embeddings';
-import { MemoryVectorStore, vectors } from '@leyyo/vector';
+import { VectorMemory, vectors } from '@leyyo/vector';
 import { LangChainVectorStore } from '@leyyo/vector-langchain';
 
 /** Embeds a text by the counts of the letters a, b and c in it. */
@@ -21,7 +21,7 @@ class LetterEmbeddings extends Embeddings {
 
 describe('[2.1] LangChain', () => {
   beforeEach(async () => {
-    const store = MemoryVectorStore.create('docs').memory().attach();
+    const store = VectorMemory.create('docs').configure({}).attach();
     await store.connect();
     await store.createCollection('articles', { dimension: 3, fields: { lang: 'string' } });
   });
@@ -66,5 +66,16 @@ describe('[2.1] LangChain', () => {
     expect(await vectors.get('docs').count('articles')).toBe(1);
     const retriever = store.asRetriever(1);
     expect((await retriever.invoke('abc')).map((d) => d.pageContent)).toEqual(['abc']);
+  });
+
+  it('[2.1.3] uses the store named main when none is given', async () => {
+    const main = VectorMemory.create().configure({}).attach();
+    await main.connect();
+    await main.createCollection('articles', { dimension: 3 });
+    const store = new LangChainVectorStore(new LetterEmbeddings(), { collection: 'articles' });
+    await store.addDocuments([new Document({ pageContent: 'abc' })]);
+    expect(store.store).toBe(main);
+    expect(await main.count('articles')).toBe(1);
+    await main.close();
   });
 });

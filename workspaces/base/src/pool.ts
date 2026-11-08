@@ -1,11 +1,11 @@
 import { DeveloperError } from '@leyyo/core';
-import type { VectorStore } from './store.ts';
+import { VECTOR_DEFAULT_NAME, type VectorBase } from './base.ts';
 
 /**
  * A class of vector stores, abstract ones included. Only its prototype and name are needed, so
  * classes with a protected constructor (every driver) fit too.
  */
-export interface VectorStoreClass<D extends VectorStore> {
+export interface VectorBaseClass<D extends VectorBase> {
   /** The prototype every connection of the class has. */
   readonly prototype: D;
   /** The class name, for messages. */
@@ -15,39 +15,39 @@ export interface VectorStoreClass<D extends VectorStore> {
 /** The vector stores of the process, by name. */
 export interface VectorPool {
   /**
-   * The connection of the name (`default` when none is given).
+   * The connection of the name (`main` when none is given).
    * @throws {DeveloperError} `leyyo.vector.not-found` when there is none.
    */
-  get(name?: string): VectorStore;
+  get(name?: string): VectorBase;
   /**
-   * The connection of the name, typed by its class (`default` when no name is given).
+   * The connection of the name, typed by its class (`main` when no name is given).
    * @throws {DeveloperError} `leyyo.vector.not-found` when there is none, `leyyo.vector.wrong-class`
    * when it is of another class.
    */
-  get<D extends VectorStore>(cls: VectorStoreClass<D>, name?: string): D;
+  get<D extends VectorBase>(cls: VectorBaseClass<D>, name?: string): D;
   /** The connection of the name, or `undefined`. */
-  find(name?: string): VectorStore | undefined;
+  find(name?: string): VectorBase | undefined;
   /** Every connection, in the order they were attached. */
-  list(): VectorStore[];
+  list(): VectorBase[];
   /** Only for tests: forgets every connection and setup without closing them. */
   $testReset(): void;
 }
 
 /** The pool with the methods the package uses itself; not exported from the package. */
 export class VectorPoolImpl implements VectorPool {
-  private readonly _stores = new Map<string, VectorStore>();
+  private readonly _stores = new Map<string, VectorBase>();
   private readonly _pending = new Set<object>();
 
   /** The connection of the name. */
-  get(name?: string): VectorStore;
+  get(name?: string): VectorBase;
   /** The connection of the name, typed by its class. */
-  get<D extends VectorStore>(cls: VectorStoreClass<D>, name?: string): D;
-  get<D extends VectorStore>(
-    clsOrName?: string | VectorStoreClass<D>,
+  get<D extends VectorBase>(cls: VectorBaseClass<D>, name?: string): D;
+  get<D extends VectorBase>(
+    clsOrName?: string | VectorBaseClass<D>,
     name?: string,
-  ): VectorStore | D {
+  ): VectorBase | D {
     const cls = typeof clsOrName === 'string' ? undefined : clsOrName;
-    const given = (typeof clsOrName === 'string' ? clsOrName : name) ?? 'default';
+    const given = (typeof clsOrName === 'string' ? clsOrName : name) ?? VECTOR_DEFAULT_NAME;
     const found = this._stores.get(given);
     if (found === undefined) {
       throw new DeveloperError('leyyo.vector.not-found', 'No vector store of this name', {
@@ -64,11 +64,11 @@ export class VectorPoolImpl implements VectorPool {
     return found;
   }
 
-  find(name = 'default'): VectorStore | undefined {
+  find(name = VECTOR_DEFAULT_NAME): VectorBase | undefined {
     return this._stores.get(name);
   }
 
-  list(): VectorStore[] {
+  list(): VectorBase[] {
     return [...this._stores.values()];
   }
 
@@ -82,11 +82,16 @@ export class VectorPoolImpl implements VectorPool {
     this._pending.add(setup);
   }
 
+  /** Forgets a setup that was built outside the pool (`VectorSetup.$leyyo.build()`). */
+  untrack(setup: object): void {
+    this._pending.delete(setup);
+  }
+
   /**
    * Adds an attached connection.
    * @throws {DeveloperError} `leyyo.vector.duplicate-name`.
    */
-  add(setup: object, store: VectorStore): void {
+  add(setup: object, store: VectorBase): void {
     this._pending.delete(setup);
     if (this._stores.has(store.name)) {
       throw new DeveloperError(

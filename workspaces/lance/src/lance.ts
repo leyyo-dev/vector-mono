@@ -1,10 +1,11 @@
+import { logger } from '@leyyo/core';
 import { connect, type Connection, type ConnectionOptions, type Table } from '@lancedb/lancedb';
 import { Bool, Field, FixedSizeList, Float32, Float64, Schema, Utf8 } from 'apache-arrow';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -16,27 +17,35 @@ import {
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorLanceConfig, type VectorLanceOptions } from './config/lance.config.ts';
 
-/** The options of `.lance(...)`. */
-export interface LanceVectorOptions extends Partial<ConnectionOptions> {
-  /** Where the database is: a folder, `memory://`, `s3://...` or `db://...` for LanceDB Cloud. */
-  readonly uri: string;
-}
+/**
+ * The library's own options of `.native(...)`: the options of LanceDB's `connect` that no
+ * environment variable carries (storage options, the read consistency interval, the session, the
+ * client config of LanceDB Cloud).
+ */
+export type VectorLanceNative = Omit<
+  Partial<ConnectionOptions>,
+  'apiKey' | 'region' | 'hostOverride'
+>;
 
-/** Options a LanceDB setup collects, by setup method. */
-export interface LanceVectorSetupOptions extends VectorSetupOptions {
-  readonly lance?: LanceVectorOptions;
-}
+/**
+ * The setup of `VectorLance`: `.configure(...)`, `.native(...)` with the options of LanceDB's
+ * `connect`, `.attach()`.
+ */
+export class VectorLanceSetup extends VectorSetup<
+  VectorLance,
+  VectorLanceOptions,
+  VectorLanceOptions,
+  VectorLanceNative
+> {}
 
-/** The setup of `LanceVectorStore`: `.vector(...)`, `.lance({ uri })`, `.attach()`. */
-export class LanceVectorSetup extends VectorSetup<LanceVectorStore, LanceVectorSetupOptions> {
-  /** Where the database is, and the options of LanceDB's `connect`; required. */
-  lance(options: LanceVectorOptions): this {
-    return this.set('lance', options);
-  }
-}
+const log = logger.named('leyyo.vector.lance');
+
+/** The options of `connect` the options of the store set. */
+const OWN_KEYS = ['apiKey', 'region', 'hostOverride'] as const;
 
 /** The distance types of LanceDB. */
 type LanceDistance = 'cosine' | 'l2' | 'dot';
@@ -62,28 +71,48 @@ interface Row {
 
 /**
  * A LanceDB store, in the process, on a folder, in memory or in object storage:
- * `LanceVectorStore.create('docs').lance({ uri: './data/vectors' }).attach()`. A collection is a
+ * `VectorLance.create().configure(VECTOR_LANCE_CONFIG).attach()` reads `VECTOR_LANCE_*`,
+ * `.configure({ uri: './data/vectors' })` takes the options. A collection is a
  * table (`id`, `vector`, `metadata` as JSON, a column per declared field, which filters use); its
  * schema keeps the metric.
  */
-export class LanceVectorStore extends VectorStore<Connection> {
-  private readonly _options: LanceVectorOptions;
+export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
+  private readonly _library: VectorLanceNative;
   private readonly _distances = new Map<string, LanceDistance>();
 
   /** The setup of a LanceDB store. */
-  static create(name?: string): LanceVectorSetup {
-    return new LanceVectorSetup(name, (o, n) => new LanceVectorStore(n, o), ['lance']);
+  static create(name?: string): VectorLanceSetup {
+    return new VectorLanceSetup(
+      name,
+      (settings, n, library) => new VectorLance(n, settings, library),
+      VectorLanceConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<LanceVectorSetupOptions>) {
-    super('lance', name, options.vector?.timeoutMs);
-    // attach() checks that .lance(...) was called.
-    this._options = options.lance ?? { uri: 'memory://' };
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorLanceOptions, VectorLanceOptions>,
+    library: VectorLanceNative | undefined,
+  ) {
+    super('lance', name, settings, library);
+    this._library = library ?? {};
   }
 
   protected async open(): Promise<Connection> {
-    const { uri, ...options } = this._options;
-    const connection = await connect(uri, options);
+    const { uri, apiKey, region, hostOverride } = this.resolved();
+    const own = { apiKey, region, hostOverride };
+    for (const key of OWN_KEYS) {
+      if (
+        own[key] !== undefined &&
+        (this._library as Partial<ConnectionOptions>)[key] !== undefined
+      ) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+    }
+    const connection = await connect(uri, {
+      ...this._library,
+      ...Object.fromEntries(Object.entries(own).filter(([, v]) => v !== undefined)),
+    });
     await this._tablesOf(connection);
     return connection;
   }

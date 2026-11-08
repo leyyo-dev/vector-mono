@@ -1,15 +1,15 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { DeveloperError } from '@leyyo/core';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { config, DeveloperError, envSource } from '@leyyo/core';
 import { VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { FaissVectorStore } from '@leyyo/vector-faiss';
+import { VECTOR_FAISS_CONFIG, VectorFaiss } from '@leyyo/vector-faiss';
 
 // Faiss runs in the process, so the shared suite always runs, in memory.
 vectorSuite(2, {
-  attach: (name) => FaissVectorStore.create(name).faiss({}).attach(),
+  attach: (name) => VectorFaiss.create(name).configure({}).attach(),
   gaps: {
     '3.3': 'Faiss has no filters',
     '3.4': 'Faiss has no filters',
@@ -29,7 +29,7 @@ describe('[3.1] Faiss', () => {
   });
 
   it('[3.1.1] refuses filters', async () => {
-    const store = FaissVectorStore.create('plain').faiss({}).attach();
+    const store = VectorFaiss.create('plain').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
     await expect(
@@ -43,7 +43,7 @@ describe('[3.1] Faiss', () => {
   });
 
   it('[3.1.2] keeps the collections in its folder between close and connect', async () => {
-    const store = FaissVectorStore.create('kept').faiss({ folder }).attach();
+    const store = VectorFaiss.create('kept').configure({ folder }).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, metric: 'euclidean' });
     await store.upsert('docs', [{ id: 'a', vector: [3, 4], metadata: { lang: 'en' } }]);
@@ -56,6 +56,40 @@ describe('[3.1] Faiss', () => {
     await store.connect();
     expect(await store.hasCollection('docs')).toBe(false);
     await expect(store.count('docs')).rejects.toThrow(VectorQueryError);
+    await store.close();
+  });
+});
+
+describe('[3.2] config', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
+  });
+
+  it('[3.2.1] reads VECTOR_FAISS_*', () => {
+    vi.stubEnv('VECTOR_FAISS_FOLDER', './data/faiss');
+    vi.stubEnv('VECTOR_FAISS_TIMEOUT_MS', '500');
+    const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({ folder: './data/faiss', timeoutMs: 500 });
+  });
+
+  it('[3.2.2] a named store reads VECTOR_FAISS_<NAME>_*', () => {
+    vi.stubEnv('VECTOR_FAISS_FOLDER', './data/main');
+    vi.stubEnv('VECTOR_FAISS_DOCS_FOLDER', './data/docs');
+    const store = VectorFaiss.create('docs').configure(VECTOR_FAISS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({ folder: './data/docs' });
+  });
+
+  it('[3.2.3] without a folder the store keeps its collections in memory', async () => {
+    vi.stubEnv('VECTOR_FAISS_FOLDER', undefined);
+    const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    expect(await store.count('docs')).toBe(0);
     await store.close();
   });
 });

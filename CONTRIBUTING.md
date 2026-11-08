@@ -34,13 +34,16 @@ The code rules of leyyo/common-mono's `CONTRIBUTING.md` apply here as they are: 
 every export, `.ts` extensions in relative imports, `import type`, full strictness, no `any`,
 standard TC39 decorators, `@leyyo/core` imported first.
 
-- Vector databases are not providers (`prv.6.1`): a driver extends `VectorStore`, its setup
-  `VectorSetup`; `.attach()` adds the store to the pool (`vectors.get(name)`, `@InjectVector`),
-  and `VectorHost` opens and closes them with the lifecycle.
-- A driver's own setup method (`.qdrant(...)`, `.chroma(...)`) is required; the drivers on
-  another Leyyo package (`postgres`, `mongo`) name none and take that package's instance with
-  `.database(...)` or `.store(...)` (`prv.6.3`). A driver lists the metrics its store has in
-  `metrics` (sqlite-vec and S3 Vectors have no `dot`).
+- Vector databases are data sources (the leyyo `dsr` rule), not providers (`prv.6.1`): a driver
+  `Vector{Driver}` extends `VectorBase`, its setup `VectorSetup` (`.configure(...)`,
+  `.native(...)`, `.attach()`); its config `Vector{Driver}Config` (`VECTOR_{DRIVER}_*`) is on
+  demand. `.attach()` adds the store to the pool (`vectors.get(name)`, `main` by default,
+  `@InjectVector`), and `VectorHost` opens and closes them with the lifecycle.
+- The drivers on another Leyyo package (`postgres`, `sqlite`, `mongo`, `couchbase`, `redis`) build
+  on its driver (`dsr.5`): their configs extend the root's under their own prefix with a
+  `fallback`, and `VectorBase.shareOf` finds an attached root connection with the same parameters
+  to share. A driver lists the metrics its store has in `metrics` (sqlite-vec and S3 Vectors have
+  no `dot`).
 - The base checks every argument before a driver sees it; a driver implements the protected
   methods (`makeCollection`, `upsertRecords`, `searchRecords`, ...) and maps the errors of its
   library to the error classes of `@leyyo/vector` in `errorClassOf`.
@@ -63,24 +66,22 @@ standard TC39 decorators, `@leyyo/core` imported first.
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids.
 - Test runs are quiet: console output shows only for failing tests.
-- The memory implementation of the base (`prv.6.8`) is `MemoryVectorStore`; the shared suite of
+- The memory implementation of the base (`prv.6.8`) is `VectorMemory`; the shared suite of
   `@leyyo/vector/testing` (`vectorSuite`) runs against it, and every driver runs it too. The
-  in-process drivers (LanceDB, Faiss, SQLite) run it always; the others when their address is set:
-  | Variable               | Value                                                                     |
-  | ---------------------- | ------------------------------------------------------------------------- |
-  | `QDRANT_URL`           | `http://localhost:6333`                                                   |
-  | `CHROMA_URL`           | `http://localhost:8000`                                                   |
-  | `PGVECTOR_URL`         | `postgres://user:password@host:5432/database`, with pgvector              |
-  | `WEAVIATE_URL`         | `http://localhost:8080`; `WEAVIATE_GRPC_PORT` is 50051 by default         |
-  | `REDIS_VECTOR_URL`     | `redis://localhost:6379`, Redis 8 or Redis Stack                          |
-  | `PINECONE_API_KEY`     | Pinecone itself; `PINECONE_URL` for another control plane                 |
-  | `MONGO_VECTOR_URL`     | `mongodb://host:27017/database?directConnection=true`, with vector search |
-  | `MILVUS_ADDRESS`       | `localhost:19530`                                                         |
-  | `COUCHBASE_VECTOR_URL` | `couchbase://user:password@host/bucket`, Couchbase 8                      |
-  | `S3_VECTORS_BUCKET`    | a vector bucket; AWS credentials and region from the environment          |
-- A local run, on the containers of `~/projects/manage/docker/README.md`, whose Env blocks give
-  the variables: `my-qdrant`, `my-chroma`, `my-pgvector`, `my-weaviate`, `my-redis`,
-  `my-mongo-atlas`, `my-milvus` and `my-couchbase` (Couchbase 8).
+  in-process drivers (LanceDB, Faiss, SQLite) run it always; the others when their own keys are
+  set (`dsr.7.1`). The values are in the "Env" blocks of `~/projects/manage/docker/README.md`:
+  | Keys                                                          | Local container       |
+  | ------------------------------------------------------------- | --------------------- |
+  | `VECTOR_QDRANT_URL`                                           | `my-qdrant`           |
+  | `VECTOR_CHROMA_HOST`, `_PORT`                                 | `my-chroma`           |
+  | `VECTOR_POSTGRES_*` (or `SQL_POSTGRES_*`), with pgvector      | `my-pgvector`         |
+  | `VECTOR_WEAVIATE_HTTP_HOST`, `_HTTP_PORT`, `_GRPC_PORT`       | `my-weaviate`         |
+  | `VECTOR_REDIS_URL` (Redis 8)                                  | `my-redis`            |
+  | `VECTOR_MONGO_URL`, `_DATABASE` (Atlas Vector Search)         | `my-mongo-atlas`      |
+  | `VECTOR_MILVUS_ADDRESS`                                       | `my-milvus`           |
+  | `VECTOR_COUCHBASE_*` (or `DOCUMENT_COUCHBASE_*`), Couchbase 8 | `my-couchbase`        |
+  | `VECTOR_PINECONE_API_KEY`                                     | none: Pinecone itself |
+  | `VECTOR_AWS_BUCKET`, with AWS credentials and region          | none: S3 Vectors      |
 
 ## Before committing
 

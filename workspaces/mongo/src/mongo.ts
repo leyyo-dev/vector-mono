@@ -1,12 +1,17 @@
-import { container, DeveloperError, Token } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import { DocumentUnavailableError, documents } from '@leyyo/document';
-import { MongoStore, type mongodb } from '@leyyo/document-mongodb';
+import {
+  DocumentMongodb,
+  type DocumentMongodbOptions,
+  type DocumentMongodbSetup,
+  type mongodb,
+} from '@leyyo/document-mongodb';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
   VectorQueryError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -16,39 +21,23 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorMongoConfig, type VectorMongoOptions } from './config/mongo.config.ts';
 
-/** The options of `.mongo(...)`. */
-export interface MongoVectorOptions {
-  /** How long creating a collection waits for its search index to be queryable; 60 s by default. */
-  readonly indexWaitMs?: number;
-}
-
-/** Options a MongoDB vector setup collects, by setup method. */
-export interface MongoVectorSetupOptions extends VectorSetupOptions {
-  readonly store?: string | Token<MongoStore> | MongoStore;
-  readonly mongo?: MongoVectorOptions;
-}
+/** The library's own options of `.native(...)`: those of the MongoDB client. */
+export type VectorMongoNative = Parameters<DocumentMongodbSetup['native']>[0];
 
 /**
- * The setup of `MongoVectorStore`: `.store(...)`, `.mongo(...)`, `.vector(...)`, `.attach()`; all
- * optional.
+ * The setup of `VectorMongo`: `.configure(...)`, `.native(...)` with the options of the MongoDB
+ * client for a store of its own, `.attach()`.
  */
-export class MongoVectorSetup extends VectorSetup<MongoVectorStore, MongoVectorSetupOptions> {
-  /**
-   * The store of `@leyyo/document-mongodb` it works on, by its name, a DI token or itself
-   * (`prv.6.3`); `default` when left out.
-   */
-  store(store: string | Token<MongoStore> | MongoStore): this {
-    return this.set('store', store);
-  }
-
-  /** How collections are made. */
-  mongo(options: MongoVectorOptions): this {
-    return this.set('mongo', options);
-  }
-}
+export class VectorMongoSetup extends VectorSetup<
+  VectorMongo,
+  VectorMongoOptions,
+  VectorMongoOptions,
+  VectorMongoNative
+> {}
 
 /** The similarities of MongoDB's vector search. */
 type MongoSimilarity = 'cosine' | 'euclidean' | 'dotProduct';
@@ -92,36 +81,58 @@ interface VectorDocument {
 
 /**
  * Collections in MongoDB with its vector search (Atlas, or MongoDB 8.2+ with `mongot`), over a
- * store of `@leyyo/document-mongodb`: `MongoVectorStore.create('docs').store('main').attach()`. A
- * record is the document `{ _id, embedding, metadata }`; the collection has the search index
- * `vector`, with the declared fields as filters, and creating it waits until it is queryable.
- * Search indexes catch up in the background: a written record may take a moment to show in
- * queries. The client belongs to the store's own host: closing this store leaves it open.
+ * store of `@leyyo/document-mongodb`: `VectorMongo.create().configure(VECTOR_MONGO_CONFIG).attach()`
+ * reads `VECTOR_MONGO_*`, `.configure({ url, database })` takes the options. At bootstrap it shares
+ * an attached `DocumentMongodb` with the same parameters (and no `.native(...)`), or opens one of
+ * its own, which it closes with itself. A record is the document `{ _id, embedding, metadata }`;
+ * the collection has the search index `vector`, with the declared fields as filters, and creating
+ * it waits until it is queryable. Search indexes catch up in the background: a written record may
+ * take a moment to show in queries.
  */
-export class MongoVectorStore extends VectorStore<mongodb.Db> {
-  private readonly _store: string | Token<MongoStore> | MongoStore | undefined;
-  private readonly _indexWaitMs: number;
+export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
+  private readonly _library: VectorMongoNative | undefined;
   private readonly _shapes = new Map<string, IndexShape>();
+  private _store: DocumentMongodb | undefined;
+  private _isOwned = false;
 
   /** The setup of a MongoDB vector store. */
-  static create(name?: string): MongoVectorSetup {
-    return new MongoVectorSetup(name, (o, n) => new MongoVectorStore(n, o), []);
+  static create(name?: string): VectorMongoSetup {
+    return new VectorMongoSetup(
+      name,
+      (settings, n, library) => new VectorMongo(n, settings, library),
+      VectorMongoConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<MongoVectorSetupOptions>) {
-    super('mongo', name, options.vector?.timeoutMs);
-    this._store = options.store;
-    this._indexWaitMs = options.mongo?.indexWaitMs ?? 60_000;
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorMongoOptions, VectorMongoOptions>,
+    library: VectorMongoNative | undefined,
+  ) {
+    super('mongo', name, settings, library);
+    this._library = library;
+  }
+
+  /** The store of `@leyyo/document-mongodb` it works on, its own or a shared one, once it is open. */
+  get store(): DocumentMongodb | undefined {
+    return this._store;
   }
 
   /**
-   * Resolves the store and opens it when it is not.
-   * @throws {DeveloperError} `leyyo.document.not-found`, `leyyo.vector.mongo.not-a-mongo-store`
-   * for a store of another driver.
+   * Shares an attached MongoDB store with the same parameters, or opens one of its own.
+   * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several attached stores match.
    */
   protected async open(): Promise<mongodb.Db> {
-    const store = this._resolve();
+    const setup = DocumentMongodb.create(this.name).configure(this._serverOf());
+    const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
+    const attached = documents
+      .list()
+      .filter((d): d is DocumentMongodb => d instanceof DocumentMongodb);
+    const shared = this.shareOf(own, attached);
+    const store = shared ?? own;
     try {
+      // A shared store may not be open yet when this store starts first; opening it again is
+      // nothing, and its own host closes it.
       await store.connect();
     } catch (e) {
       if (e instanceof DeveloperError) {
@@ -131,12 +142,20 @@ export class MongoVectorStore extends VectorStore<mongodb.Db> {
         e instanceof DocumentUnavailableError ? VectorUnavailableError : VectorDatabaseError;
       throw cls.from(e, { store: this.name, op: 'connect' });
     }
+    this._store = store;
+    this._isOwned = shared === undefined;
     return store.connected.db;
   }
 
-  protected shut(): Promise<void> {
+  protected async shut(): Promise<void> {
+    const store = this._store;
+    const isOwned = this._isOwned;
+    this._store = undefined;
+    this._isOwned = false;
     this._shapes.clear();
-    return Promise.resolve();
+    if (isOwned) {
+      await store?.close();
+    }
   }
 
   protected async check(native: mongodb.Db): Promise<void> {
@@ -334,7 +353,7 @@ export class MongoVectorStore extends VectorStore<mongodb.Db> {
    * @throws {VectorUnavailableError} when it does not in time.
    */
   private async _waitQueryable(target: mongodb.Collection, collection: string): Promise<void> {
-    const until = Date.now() + this._indexWaitMs;
+    const until = Date.now() + (this.resolved().indexWaitMs ?? 60_000);
     while (Date.now() < until) {
       const [index]: mongodb.Document[] = await target.listSearchIndexes(INDEX).toArray();
       if (index?.['queryable'] === true) {
@@ -379,25 +398,15 @@ export class MongoVectorStore extends VectorStore<mongodb.Db> {
     }
   }
 
-  private _resolve(): MongoStore {
-    const given = this._store;
-    const value: unknown =
-      given === undefined || typeof given === 'string'
-        ? documents.get(given)
-        : given instanceof Token
-          ? container.get(given)
-          : given;
-    if (!(value instanceof MongoStore)) {
-      throw new DeveloperError(
-        'leyyo.vector.mongo.not-a-mongo-store',
-        'Only a store of @leyyo/document-mongodb can carry the vector collections',
-        {
-          store: this.name,
-          ...(typeof given === 'string' ? { given } : {}),
-          ...(given instanceof Token ? { token: given.toString() } : {}),
-        },
-      );
-    }
-    return value;
+  /** The connection parameters of the options: those of `@leyyo/document-mongodb` (`dsr.5.5`). */
+  private _serverOf(): DocumentMongodbOptions {
+    const o = this.resolved();
+    return {
+      url: o.url,
+      database: o.database,
+      username: o.username,
+      password: o.password,
+      scanLimit: o.scanLimit,
+    };
   }
 }

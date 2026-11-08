@@ -1,0 +1,47 @@
+import { Alias, Config, Field, Secret } from '@leyyo/core';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorChromaConfig`, its token in `.configure(...)`. */
+export const VECTOR_CHROMA_CONFIG = 'leyyo.vector.chroma.VectorChromaConfig';
+
+/**
+ * The options of a Chroma store. The other options of the client (headers, fetch options) go to
+ * `.native(...)`.
+ */
+export interface VectorChromaOptions extends VectorOptions {
+  /** The host of the server, e.g. `localhost`. */
+  readonly host: string;
+  /** The port of the server; 8000 when missing. */
+  readonly port?: number | undefined;
+  /** Whether the server is reached over HTTPS; `false` when missing. */
+  readonly ssl?: boolean | undefined;
+  /** The tenant; the server's default when missing. */
+  readonly tenant?: string | undefined;
+  /** The database; the server's default when missing. */
+  readonly database?: string | undefined;
+  /** The token sent as `x-chroma-token` (the API key of Chroma Cloud); missing without auth. */
+  readonly apiKey?: string | undefined;
+}
+
+/**
+ * The config of a Chroma store, `VECTOR_CHROMA_*`, read only when a store uses it
+ * (`.configure(VECTOR_CHROMA_CONFIG)`). The client's own variables are aliases: `CHROMA_TENANT`
+ * and `CHROMA_DATABASE`; the API key is a secret, so `CHROMA_API_KEY` is not.
+ */
+@Config(VECTOR_CHROMA_CONFIG, { prefix: 'VECTOR_CHROMA', onDemand: true })
+export class VectorChromaConfig implements VectorChromaOptions {
+  /** `VECTOR_CHROMA_HOST`: the host of the server. */
+  @Field('text') host!: string;
+  /** `VECTOR_CHROMA_PORT`: the port of the server; 8000 when missing. */
+  @Field('integer | undefined') port: number | undefined;
+  /** `VECTOR_CHROMA_SSL`: whether the server is reached over HTTPS. */
+  @Field('boolean | undefined') ssl: boolean | undefined;
+  /** `VECTOR_CHROMA_TENANT`, or `CHROMA_TENANT`. */
+  @Field('text | undefined') @Alias('CHROMA_TENANT') tenant: string | undefined;
+  /** `VECTOR_CHROMA_DATABASE`, or `CHROMA_DATABASE`. */
+  @Field('text | undefined') @Alias('CHROMA_DATABASE') database: string | undefined;
+  /** `VECTOR_CHROMA_API_KEY`: the token; missing without auth. */
+  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  /** `VECTOR_CHROMA_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

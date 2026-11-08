@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-mongo",
-  "version": "4.1.3",
+  "version": "4.1.4",
   "description": "The MongoDB (Atlas Vector Search) driver of the Leyyo vector base, on mongodb through @leyyo/document-mongodb",
   "keywords": [
     "leyyo",
@@ -56,15 +56,15 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.64",
+    "@leyyo/core": "^4.1.78",
     "@leyyo/vector": "^4.1.0",
-    "@leyyo/document": "^4.1.15",
-    "@leyyo/document-mongodb": "^4.1.15"
+    "@leyyo/document": "^4.1.30",
+    "@leyyo/document-mongodb": "^4.1.30"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.64",
+    "@leyyo/core": "^4.1.78",
     "@leyyo/vector": "*",
-    "@leyyo/document": "^4.1.15",
-    "@leyyo/document-mongodb": "^4.1.15"
+    "@leyyo/document": "^4.1.30",
+    "@leyyo/document-mongodb": "^4.1.30"
   }
 }

@@ -13,7 +13,7 @@ describe('[4.1] only the application attaches (prv.6.5, prv.6.6)', () => {
   it('[4.1.1] an attach while the container creates an instance is refused', () => {
     @Injectable()
     class Opener {
-      readonly opened = FakeStore.create('in-ctor').fake({}).attach();
+      readonly opened = FakeStore.create('in-ctor').configure({}).attach();
     }
     expect(() => new Container().get(Opener)).toThrow(
       expect.objectContaining({ code: 'leyyo.core.pool.attach-in-construction' }),
@@ -25,7 +25,7 @@ describe('[4.1] only the application attaches (prv.6.5, prv.6.6)', () => {
       '@test/attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
     );
-    expect(() => attachHere(FakeStore.create('from-lib').fake({}))).toThrow(
+    expect(() => attachHere(FakeStore.create('from-lib').configure({}))).toThrow(
       expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
     );
   });

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MemoryVectorStore, VectorQueryError, vectors } from '@leyyo/vector';
+import { VectorMemory, VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 
 // The memory store is the reference of the suite.
-vectorSuite(6, { attach: (name) => MemoryVectorStore.create(name).memory().attach() });
+vectorSuite(6, { attach: (name) => VectorMemory.create(name).configure({}).attach() });
 
 describe('[6.7] memory store', () => {
   afterEach(() => {
@@ -11,7 +11,7 @@ describe('[6.7] memory store', () => {
   });
 
   it('[6.7.1] refuses a filter on an undeclared field or with a value of another type', async () => {
-    const store = MemoryVectorStore.create('strict').memory().attach();
+    const store = VectorMemory.create('strict').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, fields: { year: 'number' } });
     await store.upsert('docs', [{ id: 'a', vector: [1, 0], metadata: { lang: 'en', year: 1 } }]);
@@ -28,7 +28,7 @@ describe('[6.7] memory store', () => {
   });
 
   it('[6.7.2] a zero vector is at cosine distance 1, and records are gone after close', async () => {
-    const store = MemoryVectorStore.create('zero').memory().attach();
+    const store = VectorMemory.create('zero').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
     await store.upsert('docs', [{ id: 'a', vector: [0, 0] }]);

@@ -1,4 +1,5 @@
 import weaviate, {
+  ApiKey,
   Filters,
   generateUuid5,
   type Collection,
@@ -6,12 +7,13 @@ import weaviate, {
   type FilterValue,
   type WeaviateClient,
 } from 'weaviate-client';
+import { logger } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -22,27 +24,40 @@ import {
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorWeaviateConfig, type VectorWeaviateOptions } from './config/weaviate.config.ts';
 
-/** Options a Weaviate setup collects, by setup method. */
-export interface WeaviateVectorSetupOptions extends VectorSetupOptions {
-  readonly weaviate?: ConnectToCustomOptions;
-}
+/** The keys of `connectToCustom` that the options of the store set. */
+const ADDRESS_KEYS = [
+  'httpHost',
+  'httpPort',
+  'httpPath',
+  'httpSecure',
+  'grpcHost',
+  'grpcPort',
+  'grpcSecure',
+] as const;
 
 /**
- * The setup of `WeaviateVectorStore`: `.vector(...)`, `.weaviate({ httpHost, grpcHost })`,
- * `.attach()`.
+ * The library's own options of `.native(...)`: other credentials, headers, proxies, the client's
+ * timeouts, `skipInitChecks`. The addresses are the options'; the `apiKey` of the options wins
+ * over `authCredentials`.
  */
-export class WeaviateVectorSetup extends VectorSetup<
-  WeaviateVectorStore,
-  WeaviateVectorSetupOptions
-> {
-  /** The options of Weaviate's `connectToCustom`, passed through; required. */
-  weaviate(options: ConnectToCustomOptions): this {
-    return this.set('weaviate', options);
-  }
-}
+export type VectorWeaviateNative = Omit<ConnectToCustomOptions, (typeof ADDRESS_KEYS)[number]>;
+
+/**
+ * The setup of `VectorWeaviate`: `.configure(...)`, `.native(...)` with the options of
+ * `connectToCustom`, `.attach()`.
+ */
+export class VectorWeaviateSetup extends VectorSetup<
+  VectorWeaviate,
+  VectorWeaviateOptions,
+  VectorWeaviateOptions,
+  VectorWeaviateNative
+> {}
+
+const log = logger.named('leyyo.vector.weaviate');
 
 /** The property that keeps the id of a record; a metadata field never starts with `_`. */
 const ID_KEY = '_leyyoId';
@@ -80,27 +95,64 @@ interface WeaviateObject {
 }
 
 /**
- * A Weaviate store: `WeaviateVectorStore.create('docs').weaviate({ httpHost, grpcHost }).attach()`.
- * A collection is a Weaviate collection with a self-provided vector (its name starts with a capital
+ * A Weaviate store: `VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach()` reads
+ * `VECTOR_WEAVIATE_*`, `.configure({ httpHost, grpcPort, apiKey })` takes the options. A
+ * collection is a Weaviate collection with a self-provided vector (its name starts with a capital
  * letter there: `docs` is `Docs`); the declared fields become properties. Weaviate takes UUIDs as
  * ids, so another id becomes a UUID v5 of it and is kept in the property `_leyyoId`.
  */
-export class WeaviateVectorStore extends VectorStore<WeaviateClient> {
-  private readonly _options: ConnectToCustomOptions;
+export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOptions> {
+  private readonly _library: VectorWeaviateNative;
 
   /** The setup of a Weaviate store. */
-  static create(name?: string): WeaviateVectorSetup {
-    return new WeaviateVectorSetup(name, (o, n) => new WeaviateVectorStore(n, o), ['weaviate']);
+  static create(name?: string): VectorWeaviateSetup {
+    return new VectorWeaviateSetup(
+      name,
+      (settings, n, library) => new VectorWeaviate(n, settings, library),
+      VectorWeaviateConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<WeaviateVectorSetupOptions>) {
-    super('weaviate', name, options.vector?.timeoutMs);
-    // attach() checks that .weaviate(...) was called.
-    this._options = options.weaviate ?? {};
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorWeaviateOptions, VectorWeaviateOptions>,
+    library: VectorWeaviateNative | undefined,
+  ) {
+    super('weaviate', name, settings, library);
+    this._library = library ?? {};
   }
 
+  /**
+   * Connects the client; the addresses and the API key of the options win over `.native(...)`.
+   */
   protected async open(): Promise<WeaviateClient> {
-    const client = await weaviate.connectToCustom(this._options);
+    const options = this.resolved();
+    const given = this._library as ConnectToCustomOptions;
+    for (const key of ADDRESS_KEYS) {
+      if (given[key] !== undefined) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+    }
+    if (options.apiKey !== undefined && given.authCredentials !== undefined) {
+      log.warn('authCredentials of .native(...) is overridden by the options', {
+        store: this.name,
+      });
+    }
+    const library = Object.fromEntries(
+      Object.entries(given).filter(([k]) => !(ADDRESS_KEYS as readonly string[]).includes(k)),
+    ) as VectorWeaviateNative;
+    const httpSecure = options.httpSecure ?? false;
+    const client = await weaviate.connectToCustom({
+      ...library,
+      httpHost: options.httpHost,
+      httpSecure,
+      grpcHost: options.grpcHost ?? options.httpHost,
+      grpcSecure: options.grpcSecure ?? httpSecure,
+      ...(options.httpPort === undefined ? {} : { httpPort: options.httpPort }),
+      ...(options.httpPath === undefined ? {} : { httpPath: options.httpPath }),
+      ...(options.grpcPort === undefined ? {} : { grpcPort: options.grpcPort }),
+      ...(options.apiKey === undefined ? {} : { authCredentials: new ApiKey(options.apiKey) }),
+    });
     try {
       await client.getMeta();
       return client;

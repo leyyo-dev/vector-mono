@@ -4,37 +4,19 @@ import faiss from 'faiss-node';
 import {
   VectorQueryError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorErrorClass,
   type VectorMatch,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorFaissConfig, type VectorFaissOptions } from './config/faiss.config.ts';
 
-/** The options of `.faiss(...)`. */
-export interface FaissVectorOptions {
-  /**
-   * The folder that keeps the collections, one JSON file each, read at connect and written at
-   * close; in memory only when missing.
-   */
-  readonly folder?: string;
-}
-
-/** Options a Faiss setup collects, by setup method. */
-export interface FaissVectorSetupOptions extends VectorSetupOptions {
-  readonly faiss?: FaissVectorOptions;
-}
-
-/** The setup of `FaissVectorStore`: `.vector(...)`, `.faiss({ folder })`, `.attach()`. */
-export class FaissVectorSetup extends VectorSetup<FaissVectorStore, FaissVectorSetupOptions> {
-  /** Where the collections are kept; required, `{}` for memory only. */
-  faiss(options: FaissVectorOptions): this {
-    return this.set('faiss', options);
-  }
-}
+/** The setup of `VectorFaiss`: `.configure(...)`, `.attach()`. */
+export class VectorFaissSetup extends VectorSetup<VectorFaiss, VectorFaissOptions> {}
 
 /** A flat index of faiss-node. */
 type FlatIndex = InstanceType<typeof faiss.IndexFlatL2> | InstanceType<typeof faiss.IndexFlatIP>;
@@ -51,7 +33,7 @@ export interface FaissCollection {
   index: FlatIndex | undefined;
 }
 
-/** The collections of a Faiss store, by name; the `native` of `FaissVectorStore`. */
+/** The collections of a Faiss store, by name; the `native` of `VectorFaiss`. */
 export type FaissData = Map<string, FaissCollection>;
 
 /** What the file of a collection holds. */
@@ -61,37 +43,42 @@ interface CollectionFile {
 }
 
 /**
- * Faiss in the process, on faiss-node: `FaissVectorStore.create('docs').faiss({ folder })
- * .attach()`. Every collection is an exact flat index (L2, or inner product for `cosine` and
+ * Faiss in the process, on faiss-node: `VectorFaiss.create().configure(VECTOR_FAISS_CONFIG)
+ * .attach()` reads `VECTOR_FAISS_*`, `.configure({ folder })` takes the options (`{}` for memory
+ * only). Every collection is an exact flat index (L2, or inner product for `cosine` and
  * `dot`, `cosine` on unit vectors) with the records next to it; the index is built again on the
  * first query after a change. Faiss has no filters, so queries take none. With a folder, the
  * collections are read at connect and written at close.
  */
-export class FaissVectorStore extends VectorStore<FaissData> {
+export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   override readonly hasFilter: boolean = false;
-  private readonly _folder: string | undefined;
 
   /** The setup of a Faiss store. */
-  static create(name?: string): FaissVectorSetup {
-    return new FaissVectorSetup(name, (o, n) => new FaissVectorStore(n, o), ['faiss']);
+  static create(name?: string): VectorFaissSetup {
+    return new VectorFaissSetup(
+      name,
+      (settings, n) => new VectorFaiss(n, settings),
+      VectorFaissConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<FaissVectorSetupOptions>) {
-    super('faiss', name, options.vector?.timeoutMs);
-    this._folder = options.faiss?.folder;
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorFaissOptions, VectorFaissOptions>,
+  ) {
+    super('faiss', name, settings);
   }
 
   protected async open(): Promise<FaissData> {
     const data: FaissData = new Map();
-    if (this._folder === undefined) {
+    const folder = this._folderOf();
+    if (folder === undefined) {
       return data;
     }
-    await mkdir(this._folder, { recursive: true });
-    for (const file of await readdir(this._folder)) {
+    await mkdir(folder, { recursive: true });
+    for (const file of await readdir(folder)) {
       if (file.endsWith('.json')) {
-        const saved = JSON.parse(
-          await readFile(join(this._folder, file), 'utf8'),
-        ) as CollectionFile;
+        const saved = JSON.parse(await readFile(join(folder, file), 'utf8')) as CollectionFile;
         data.set(file.slice(0, -5), {
           shape: saved.shape,
           records: new Map(saved.records.map((r) => [r.id, r])),
@@ -104,13 +91,14 @@ export class FaissVectorStore extends VectorStore<FaissData> {
   }
 
   protected async shut(native: FaissData): Promise<void> {
-    if (this._folder !== undefined) {
+    const folder = this._folderOf();
+    if (folder !== undefined) {
       for (const [name, collection] of native) {
         const saved: CollectionFile = {
           shape: collection.shape,
           records: [...collection.records.values()],
         };
-        await writeFile(join(this._folder, `${name}.json`), JSON.stringify(saved));
+        await writeFile(join(folder, `${name}.json`), JSON.stringify(saved));
       }
     }
     native.clear();
@@ -135,8 +123,9 @@ export class FaissVectorStore extends VectorStore<FaissData> {
 
   protected async removeCollection(native: FaissData, collection: string): Promise<void> {
     native.delete(collection);
-    if (this._folder !== undefined) {
-      await rm(join(this._folder, `${collection}.json`), { force: true });
+    const folder = this._folderOf();
+    if (folder !== undefined) {
+      await rm(join(folder, `${collection}.json`), { force: true });
     }
   }
 
@@ -233,6 +222,12 @@ export class FaissVectorStore extends VectorStore<FaissData> {
     }
     const code = (e as { code?: unknown }).code;
     return typeof code === 'string' && code.startsWith('E') ? VectorUnavailableError : undefined;
+  }
+
+  /** The folder of the collections; `undefined` (or empty) for memory only. */
+  private _folderOf(): string | undefined {
+    const { folder } = this.resolved();
+    return folder === undefined || folder === '' ? undefined : folder;
   }
 
   /**

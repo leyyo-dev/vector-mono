@@ -8,7 +8,7 @@ import {
   VectorQuotaError,
   VectorUnavailableError,
   vectors,
-  type VectorStore,
+  type VectorBase,
 } from '@leyyo/vector';
 import { FakeLibraryError, FakeStore, OtherStore } from './fake.ts';
 
@@ -38,7 +38,7 @@ async function keyOf(promise: Promise<unknown>): Promise<string | undefined> {
 
 /** An open fake store. */
 async function opened(name?: string): Promise<FakeStore> {
-  const store = FakeStore.create(name).fake({}).attach();
+  const store = FakeStore.create(name).configure({}).attach();
   await store.connect();
   return store;
 }
@@ -48,10 +48,11 @@ afterEach(() => {
 });
 
 describe('[3.1] pool', () => {
-  it('[3.1.1] finds an attached store by its name, `default` without one', () => {
-    const main = FakeStore.create('main').fake({}).attach();
-    const unnamed = FakeStore.create().fake({}).attach();
-    expect(vectors.get('main')).toBe(main);
+  it('[3.1.1] finds an attached store by its name, `main` without one', () => {
+    const main = FakeStore.create('docs').configure({}).attach();
+    const unnamed = FakeStore.create().configure({}).attach();
+    expect(unnamed.name).toBe('main');
+    expect(vectors.get('docs')).toBe(main);
     expect(vectors.get()).toBe(unnamed);
     expect(vectors.find('other')).toBeUndefined();
     expect(vectors.list()).toEqual([main, unnamed]);
@@ -62,14 +63,14 @@ describe('[3.1] pool', () => {
   });
 
   it('[3.1.3] gets a store typed by its class, and checks the class', () => {
-    const main = FakeStore.create('main').fake({}).attach();
+    const main = FakeStore.create('main').configure({}).attach();
     expect(vectors.get(FakeStore, 'main')).toBe(main);
     expect(codeOf(() => vectors.get(OtherStore, 'main'))).toBe('leyyo.vector.wrong-class');
   });
 
   it('[3.1.4] refuses a second store of the same name', () => {
-    FakeStore.create('main').fake({}).attach();
-    expect(codeOf(() => FakeStore.create('main').fake({}).attach())).toBe(
+    FakeStore.create('main').configure({}).attach();
+    expect(codeOf(() => FakeStore.create('main').configure({}).attach())).toBe(
       'leyyo.vector.duplicate-name',
     );
   });
@@ -77,33 +78,28 @@ describe('[3.1] pool', () => {
 
 describe('[3.2] setup', () => {
   it('[3.2.1] a setup is attached once', () => {
-    const setup = FakeStore.create('a').fake({});
+    const setup = FakeStore.create('a').configure({});
     setup.attach();
     expect(codeOf(() => setup.attach())).toBe('leyyo.vector.attached');
   });
 
   it('[3.2.2] each method is called once', () => {
-    expect(codeOf(() => FakeStore.create('a').fake({}).fake({}))).toBe(
-      'leyyo.vector.repeated-option',
-    );
-    expect(codeOf(() => FakeStore.create('b').vector({}).vector({}))).toBe(
+    expect(codeOf(() => FakeStore.create('a').configure({}).configure({}))).toBe(
       'leyyo.vector.repeated-option',
     );
   });
 
-  it("[3.2.3] exactly one of the driver's methods is required", () => {
-    expect(codeOf(() => FakeStore.create('a').vector({}).attach())).toBe(
-      'leyyo.vector.missing-options',
+  it('[3.2.3] .configure(...) is required; a store without a config refuses a token', () => {
+    expect(codeOf(() => FakeStore.create('a').attach())).toBe('leyyo.vector.missing-options');
+    expect(codeOf(() => FakeStore.create('b').configure('leyyo.x.Config').attach())).toBe(
+      'leyyo.vector.no-config',
     );
-    expect(codeOf(() => FakeStore.create('b').fake({}).other({}).attach())).toBe(
-      'leyyo.vector.conflicting-options',
-    );
-    const db = FakeStore.create('c').other({}).vector({ timeoutMs: 5 }).attach();
-    expect(db.options).toEqual({ other: {}, vector: { timeoutMs: 5 } });
+    const db = FakeStore.create('c').configure({ timeoutMs: 5 }).attach();
+    expect(db.options).toEqual({ timeoutMs: 5 });
   });
 
   it('[3.2.4] a name is kebab-case', () => {
-    expect(codeOf(() => FakeStore.create('Main').fake({}).attach())).toBe(
+    expect(codeOf(() => FakeStore.create('Main').configure({}).attach())).toBe(
       'leyyo.vector.invalid-name',
     );
   });
@@ -111,8 +107,8 @@ describe('[3.2] setup', () => {
 
 describe('[3.3] host', () => {
   it('[3.3.1] opens every store at bootstrap and closes them at shutdown', async () => {
-    const one = FakeStore.create('one').fake({}).attach();
-    const two = FakeStore.create('two').fake({}).attach();
+    const one = FakeStore.create('one').configure({}).attach();
+    const two = FakeStore.create('two').configure({}).attach();
     const host = new VectorHost();
     await host.connect();
     expect([one.isConnected, two.isConnected]).toEqual([true, true]);
@@ -128,7 +124,7 @@ describe('[3.3] host', () => {
   });
 
   it('[3.3.3] a store that cannot open stops the bootstrap with a mapped error', async () => {
-    const db = FakeStore.create('broken').fake({}).attach();
+    const db = FakeStore.create('broken').configure({}).attach();
     db.failOpen = new FakeLibraryError('other', 'refused');
     const error = await errorOf(new VectorHost().connect());
     expect(error).toBeInstanceOf(VectorDatabaseError);
@@ -155,10 +151,10 @@ describe('[3.4] calls and errors', () => {
   });
 
   it('[3.4.3] runs nothing before connect', async () => {
-    const store = FakeStore.create().fake({}).attach();
+    const store = FakeStore.create().configure({}).attach();
     await expect(store.count('items')).rejects.toThrow(VectorUnavailableError);
     await expect(store.hasCollection('items')).rejects.toThrow(VectorUnavailableError);
-    expect(codeOf(() => store.native)).toBe('leyyo.vector.not-connected');
+    expect(codeOf(() => store.native)).toBe('leyyo.vector.not-open');
   });
 
   it('[3.4.4] maps the errors of the library, the original as the cause', async () => {
@@ -167,12 +163,12 @@ describe('[3.4] calls and errors', () => {
     store.native.next = original;
     const error = await errorOf(store.count('items'));
     expect(error).toBeInstanceOf(VectorQuotaError);
-    expect((error as VectorQuotaError).params).toMatchObject({ store: 'default', op: 'count' });
+    expect((error as VectorQuotaError).params).toMatchObject({ store: 'main', op: 'count' });
     expect((error as VectorQuotaError).$causes).toContain(original);
   });
 
   it('[3.4.5] an unknown error is VectorDatabaseError; an error of the platform stays', () => {
-    const store = FakeStore.create().fake({}).attach();
+    const store = FakeStore.create().configure({}).attach();
     expect(store.mapError(new FakeLibraryError('other'))).toBeInstanceOf(VectorDatabaseError);
     const own = new VectorQueryError({ store: 'x', op: 'y' });
     expect(store.mapError(own)).toBe(own);
@@ -181,7 +177,7 @@ describe('[3.4] calls and errors', () => {
   });
 
   it('[3.4.6] a call longer than timeoutMs is VectorUnavailableError', async () => {
-    const store = FakeStore.create('slow').vector({ timeoutMs: 20 }).fake({}).attach();
+    const store = FakeStore.create('slow').configure({ timeoutMs: 20 }).attach();
     await store.connect();
     store.native.hold = new Promise(() => undefined);
     const error = await errorOf(store.count('items'));
@@ -225,7 +221,7 @@ describe('[3.5] records and queries', () => {
   });
 
   it('[3.5.4] a store without filters refuses them', async () => {
-    const store = FakeStore.create().fake({ hasFilter: false }).attach();
+    const store = FakeStore.create().configure({ hasFilter: false }).attach();
     await store.connect();
     const filter = [{ name: 'lang', op: 'eq', values: ['en'] }] as const;
     expect(await keyOf(store.query('items', { vector: [1], limit: 1, filter }))).toBe(
@@ -319,14 +315,14 @@ describe('[3.7] injection', () => {
   it('[3.7.1] injects a store by its name and by its class', () => {
     @Injectable()
     class SearchService {
-      @InjectVector() accessor main!: VectorStore;
-      @InjectVector('docs') accessor docs!: VectorStore;
+      @InjectVector() accessor main!: VectorBase;
+      @InjectVector('docs') accessor docs!: VectorBase;
       @InjectVector(FakeStore, 'docs') accessor typed!: FakeStore;
       @InjectVector(OtherStore, 'docs') accessor wrong!: OtherStore;
     }
     const service = new SearchService();
-    const main = FakeStore.create().fake({}).attach();
-    const docs = FakeStore.create('docs').fake({}).attach();
+    const main = FakeStore.create().configure({}).attach();
+    const docs = FakeStore.create('docs').configure({}).attach();
     expect(service.main).toBe(main);
     expect(service.docs).toBe(docs);
     expect(service.typed).toBe(docs);
@@ -337,7 +333,7 @@ describe('[3.7] injection', () => {
 describe('[3.8] metrics', () => {
   it('[3.8.1] a store refuses a metric it does not have', async () => {
     const store = FakeStore.create()
-      .fake({ metrics: ['cosine', 'euclidean'] })
+      .configure({ metrics: ['cosine', 'euclidean'] })
       .attach();
     await store.connect();
     expect(await keyOf(store.createCollection('others', { dimension: 2, metric: 'dot' }))).toBe(

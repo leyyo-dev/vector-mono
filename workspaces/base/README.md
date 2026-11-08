@@ -27,16 +27,16 @@
 
 The vector base of the Leyyo platform: named stores, collections, upserts and similarity queries
 with filters, one set of errors, one form of distance, a memory store and the shared driver tests
-(`@leyyo/vector/testing`). Drivers extend `VectorStore`; the application attaches them and injects
+(`@leyyo/vector/testing`). Drivers extend `VectorBase`; the application attaches them and injects
 them with `@InjectVector`.
 
 ```ts
-import { InjectVector, MemoryVectorStore, type VectorStore } from '@leyyo/vector';
+import { InjectVector, VectorMemory, type VectorBase } from '@leyyo/vector';
 
-MemoryVectorStore.create('docs').memory().attach();
+VectorMemory.create('docs').configure({}).attach();
 
 class SearchService {
-  @InjectVector('docs') accessor docs!: VectorStore;
+  @InjectVector('docs') accessor docs!: VectorBase;
 
   async similar(vector: number[]) {
     await this.docs.createCollection('articles', { dimension: 3, fields: { lang: 'string' } });
@@ -49,7 +49,15 @@ class SearchService {
 }
 ```
 
-The memory implementation is `MemoryVectorStore`: it searches every record and is as strict as
+Every driver is `Vector{Driver}` and extends `VectorBase`; its setup takes one `.configure(...)`
+(the options, or the config's token, class or an arrow returning it, read at bootstrap), an
+optional `.native(...)` with the library's own options, and `.attach()`. The name is `main` without
+one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an option of every driver
+(`VECTOR_{DRIVER}_TIMEOUT_MS`). The drivers on another Leyyo package (PostgreSQL, SQLite,
+MongoDB, Couchbase, Redis) fall back to that package's keys (secrets excepted) and share an
+attached connection with the same parameters (`dsr.5`).
+
+The memory implementation is `VectorMemory`: it searches every record and is as strict as
 the strictest store. Distances are lower-is-closer for every driver: `cosine` is
 `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
 
@@ -69,3 +77,55 @@ on the metrics endpoint:
 `get` that found none of its ids) or `error`. They are measured in the base, so every driver has
 them. The labels never hold a collection, an id, a vector or a filter. Without `@leyyo/app-infra`
 nothing is measured. `vectorMetrics` is not `metrics` of a store, which lists its distance metrics.
+
+<!-- lists:start -->
+
+## Environment variables
+
+None: the package reads no environment variable.
+
+## Errors
+
+The error classes the package defines.
+
+| Error                       | Extends                   | Message                                                               |
+| --------------------------- | ------------------------- | --------------------------------------------------------------------- |
+| `VectorAuthenticationError` | `ServiceUnavailableError` | Vector store {{store}} refused the credentials ({{op}})               |
+| `VectorDatabaseError`       | `BaseError`               | Vector store {{store}} failed ({{op}})                                |
+| `VectorQueryError`          | `BaseError`               | Vector store {{store}} could not run the call ({{op}})                |
+| `VectorQuotaError`          | `TooManyRequestsError`    | Vector store {{store}} refused the call: a limit was reached ({{op}}) |
+| `VectorUnavailableError`    | `ServiceUnavailableError` | Vector store {{store}} is unavailable ({{op}})                        |
+
+## Developer error codes
+
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                              | Message                                                      |
+| --------------------------------- | ------------------------------------------------------------ |
+| `leyyo.vector.ambiguous-share`    | Several connections have the parameters of this vector store |
+| `leyyo.vector.attached`           | This vector setup is already attached; create a new one      |
+| `leyyo.vector.duplicate-name`     | A vector store of this name is already attached              |
+| `leyyo.vector.invalid-collection` | A collection name is snake_case, 3 to 45 characters          |
+| `leyyo.vector.invalid-id`         | An id is a text of 1 to ${String(MAX_ID)} characters         |
+| `leyyo.vector.invalid-name`       | A vector store name is kebab-case                            |
+| `leyyo.vector.invalid-query`      | Invalid query: ${reason}                                     |
+| `leyyo.vector.invalid-record`     | A record id is given twice                                   |
+| `leyyo.vector.invalid-spec`       | Invalid collection spec: ${reason}                           |
+| `leyyo.vector.missing-options`    | A vector setup needs .configure(...) before .attach()        |
+| `leyyo.vector.no-filter`          | This vector store cannot filter                              |
+| `leyyo.vector.not-attached`       | A vector setup was created but never attached                |
+| `leyyo.vector.not-found`          | No vector store of this name                                 |
+| `leyyo.vector.not-open`           | The native client exists once the connection is open         |
+| `leyyo.vector.repeated-option`    | .${method}() can be called once on a vector setup            |
+| `leyyo.vector.unsupported-metric` | This vector store has no collections of this metric          |
+| `leyyo.vector.wrong-class`        | The vector store of this name is of another class            |
+
+## Literals
+
+| Type              | List                   | Values                                                   |
+| ----------------- | ---------------------- | -------------------------------------------------------- |
+| `VectorFieldType` | `VectorFieldTypeItems` | `string`, `number`, `boolean`                            |
+| `VectorFilterOp`  | `VectorFilterOpItems`  | `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte`, `in`, `not-in` |
+| `VectorMetric`    | `VectorMetricItems`    | `cosine`, `euclidean`, `dot`                             |
+
+<!-- lists:end -->

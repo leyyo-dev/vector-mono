@@ -1,18 +1,20 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config, ConfigLoadError, envSource } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { PineconeVectorStore } from '@leyyo/vector-pinecone';
+import { VECTOR_PINECONE_CONFIG, VectorPinecone } from '@leyyo/vector-pinecone';
 
-// Runs against Pinecone when PINECONE_API_KEY is set, PINECONE_URL giving another control plane;
-// skipped otherwise. Pinecone Local does not take the API version of this client yet.
-const apiKey = process.env['PINECONE_API_KEY'];
-const url = process.env['PINECONE_URL'];
+// Runs against Pinecone when VECTOR_PINECONE_API_KEY is set, VECTOR_PINECONE_CONTROLLER_HOST_URL
+// giving another control plane; skipped otherwise. Pinecone Local does not take the API version
+// of this client yet.
+const apiKey = process.env['VECTOR_PINECONE_API_KEY'];
+const url = process.env['VECTOR_PINECONE_CONTROLLER_HOST_URL'];
 
 describe.skipIf(apiKey === undefined)('[2] the shared suite on Pinecone', () => {
   vectorSuite(2, {
     attach: (name) =>
-      PineconeVectorStore.create(name)
-        .pinecone({
+      VectorPinecone.create(name)
+        .configure({
           apiKey: apiKey ?? '',
           ...(url === undefined ? {} : { controllerHostUrl: url }),
         })
@@ -27,10 +29,52 @@ describe('[3.1] Pinecone', () => {
   });
 
   it('[3.1.1] a server that cannot be reached stops connect', async () => {
-    const store = PineconeVectorStore.create('missing')
-      .pinecone({ apiKey: 'x', controllerHostUrl: 'http://127.0.0.1:1' })
+    const store = VectorPinecone.create('missing')
+      .configure({ apiKey: 'x', controllerHostUrl: 'http://127.0.0.1:1' })
+      .native({ maxRetries: 0 })
       .attach();
     await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
     expect(store.isConnected).toBe(false);
   }, 30_000);
+});
+
+describe('[3.2] config', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
+  });
+
+  it('[3.2.1] reads VECTOR_PINECONE_*, PINECONE_CONTROLLER_HOST as an alias', () => {
+    vi.stubEnv('VECTOR_PINECONE_CONTROLLER_HOST_URL', undefined);
+    vi.stubEnv('VECTOR_PINECONE_API_KEY', 'secret');
+    vi.stubEnv('PINECONE_CONTROLLER_HOST', 'http://pinecone:5080');
+    vi.stubEnv('VECTOR_PINECONE_CLOUD', 'gcp');
+    vi.stubEnv('VECTOR_PINECONE_REGION', 'europe-west4');
+    vi.stubEnv('VECTOR_PINECONE_TIMEOUT_MS', '5000');
+    const store = VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({
+      apiKey: 'secret',
+      controllerHostUrl: 'http://pinecone:5080',
+      cloud: 'gcp',
+      region: 'europe-west4',
+      timeoutMs: 5000,
+    });
+  });
+
+  it('[3.2.2] PINECONE_API_KEY is no alias: a missing key stops connect with the config error', async () => {
+    vi.stubEnv('VECTOR_PINECONE_API_KEY', undefined);
+    vi.stubEnv('PINECONE_API_KEY', 'secret');
+    const store = VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+
+  it('[3.2.3] a named store reads VECTOR_PINECONE_<NAME>_*', () => {
+    vi.stubEnv('VECTOR_PINECONE_DOCS_API_KEY', 'docs-secret');
+    const store = VectorPinecone.create('docs').configure(VECTOR_PINECONE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({ apiKey: 'docs-secret' });
+  });
 });

@@ -12,12 +12,13 @@ import {
   type QueryVectorsCommandInput,
   type S3VectorsClientConfig,
 } from '@aws-sdk/client-s3vectors';
+import { logger } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -27,29 +28,25 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorAwsConfig, type VectorAwsOptions } from './config/aws.config.ts';
 
-/** The options of `.s3vectors(...)`. */
-export interface AwsVectorOptions {
-  /** The vector bucket that holds the collections; it must exist. */
-  readonly vectorBucketName: string;
-  /** The options of the AWS SDK's `S3VectorsClient` (region, credentials, ...), passed through. */
-  readonly client?: S3VectorsClientConfig;
-}
+/** The library's own options of `.native(...)`: credentials, retries, handlers of the client. */
+export type VectorAwsNative = S3VectorsClientConfig;
 
-/** Options an S3 Vectors setup collects, by setup method. */
-export interface AwsVectorSetupOptions extends VectorSetupOptions {
-  readonly s3vectors?: AwsVectorOptions;
-}
+/**
+ * The setup of `VectorAws`: `.configure(...)`, `.native(...)` with the options of the S3 Vectors
+ * client (the `region` and `endpoint` of the options win), `.attach()`.
+ */
+export class VectorAwsSetup extends VectorSetup<
+  VectorAws,
+  VectorAwsOptions,
+  VectorAwsOptions,
+  VectorAwsNative
+> {}
 
-/** The setup of `AwsVectorStore`: `.vector(...)`, `.s3vectors({ vectorBucketName })`, `.attach()`. */
-export class AwsVectorSetup extends VectorSetup<AwsVectorStore, AwsVectorSetupOptions> {
-  /** The vector bucket and the options of the AWS SDK's client; required. */
-  s3vectors(options: AwsVectorOptions): this {
-    return this.set('s3vectors', options);
-  }
-}
+const log = logger.named('leyyo.vector.aws');
 
 /** A filter of a query, the SDK's document type. */
 type AwsFilter = NonNullable<QueryVectorsCommandInput['filter']>;
@@ -100,30 +97,54 @@ function chunksOf<T>(items: readonly T[], size: number): T[][] {
 
 /**
  * Collections in Amazon S3 Vectors, on the AWS SDK:
- * `AwsVectorStore.create('docs').s3vectors({ vectorBucketName: 'my-vectors', client: { region }
- * }).attach()`. A collection is a vector index of the bucket (`my_docs` is `my-docs`); every
- * metadata field is filterable. S3 Vectors has no dot product: collections are `cosine` or
- * `euclidean`. A query gives no vectors, so `includeVectors` reads them with a second call.
+ * `VectorAws.create().configure(VECTOR_AWS_CONFIG).attach()` reads `VECTOR_AWS_*`,
+ * `.configure({ bucket: 'my-vectors', region: 'eu-central-1' })` takes the options; the credentials
+ * come from the SDK's chain or `.native(...)`. A collection is a vector index of the bucket
+ * (`my_docs` is `my-docs`); every metadata field is filterable. S3 Vectors has no dot product:
+ * collections are `cosine` or `euclidean`. A query gives no vectors, so `includeVectors` reads
+ * them with a second call.
  */
-export class AwsVectorStore extends VectorStore<S3VectorsClient> {
+export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   override readonly metrics: readonly VectorMetric[] = ['cosine', 'euclidean'];
-  private readonly _bucket: string;
-  private readonly _client: S3VectorsClientConfig;
+  private readonly _library: VectorAwsNative;
 
   /** The setup of an S3 Vectors store. */
-  static create(name?: string): AwsVectorSetup {
-    return new AwsVectorSetup(name, (o, n) => new AwsVectorStore(n, o), ['s3vectors']);
+  static create(name?: string): VectorAwsSetup {
+    return new VectorAwsSetup(
+      name,
+      (settings, n, library) => new VectorAws(n, settings, library),
+      VectorAwsConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<AwsVectorSetupOptions>) {
-    super('aws', name, options.vector?.timeoutMs);
-    // attach() checks that .s3vectors(...) was called.
-    this._bucket = options.s3vectors?.vectorBucketName ?? '';
-    this._client = options.s3vectors?.client ?? {};
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorAwsOptions, VectorAwsOptions>,
+    library: VectorAwsNative | undefined,
+  ) {
+    super('aws', name, settings, library);
+    this._library = library ?? {};
   }
 
+  /**
+   * Makes the client and lists an index of the bucket, so a wrong bucket or account fails at
+   * start. The region and the endpoint of the options win over those of `.native(...)`.
+   */
   protected async open(): Promise<S3VectorsClient> {
-    const client = new S3VectorsClient(this._client);
+    const { region, endpoint } = this.resolved();
+    for (const [key, value] of [
+      ['region', region],
+      ['endpoint', endpoint],
+    ] as const) {
+      if (value !== undefined && this._library[key] !== undefined) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+    }
+    const client = new S3VectorsClient({
+      ...this._library,
+      ...(region === undefined ? {} : { region }),
+      ...(endpoint === undefined ? {} : { endpoint }),
+    });
     try {
       await this.check(client);
       return client;
@@ -139,7 +160,9 @@ export class AwsVectorStore extends VectorStore<S3VectorsClient> {
   }
 
   protected async check(native: S3VectorsClient): Promise<void> {
-    await native.send(new ListIndexesCommand({ vectorBucketName: this._bucket, maxResults: 1 }));
+    await native.send(
+      new ListIndexesCommand({ vectorBucketName: this.resolved().bucket, maxResults: 1 }),
+    );
   }
 
   protected async existsCollection(native: S3VectorsClient, collection: string): Promise<boolean> {
@@ -292,7 +315,7 @@ export class AwsVectorStore extends VectorStore<S3VectorsClient> {
 
   /** The bucket and the index of a collection, for every command. */
   private _index(collection: string): { vectorBucketName: string; indexName: string } {
-    return { vectorBucketName: this._bucket, indexName: collection.replaceAll('_', '-') };
+    return { vectorBucketName: this.resolved().bucket, indexName: collection.replaceAll('_', '-') };
   }
 
   /** The conditions in S3 Vectors' form, joined with `$and` when there are several. */

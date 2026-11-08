@@ -1,4 +1,11 @@
-import { BaseError, DeveloperError } from '@leyyo/core';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  BaseError,
+  DeveloperError,
+  logger,
+  sourceSettings,
+  type SourceSettings,
+} from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
@@ -103,6 +110,65 @@ export interface VectorSearch {
   readonly includeVectors: boolean;
 }
 
+/** The options every vector driver's options extend. */
+export interface VectorOptions {
+  /**
+   * How long a call may take; it fails with `VectorUnavailableError` after that, while the store
+   * may still finish it.
+   */
+  readonly timeoutMs?: number | undefined;
+}
+
+/** A connection of another repo's driver that a vector driver builds on (`dsr.5`). */
+export interface VectorRoot {
+  readonly name: string;
+  readonly $leyyo: { options(): object; readonly library: unknown };
+}
+
+/** The name of a vector store created without one. */
+export const VECTOR_DEFAULT_NAME = 'main';
+
+/**
+ * Where a store takes its settings from, given by its setup: the options themselves, or the config
+ * section to read them from at bootstrap (`SourceSettings` of `@leyyo/core`).
+ */
+export type VectorSettings<O extends object, C extends object> = SourceSettings<O, C>;
+
+/**
+ * What only the packages of leyyo use of a store (`nam.1.6`).
+ * @internal
+ */
+export interface VectorBaseLeyyo<O> {
+  /** The options of the store, read from its config on the first call (after the load). */
+  options(): O;
+  /** What `.native(...)` gave the driver; `undefined` without it. */
+  readonly library: unknown;
+}
+
+const log = logger.named('leyyo.vector');
+
+/**
+ * The values of options as plain data, to compare them: no class, no `undefined` field and no
+ * empty object, so options given in code and a config with the same values are equal.
+ */
+const plain = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(plain);
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(value)) {
+    const inner = plain(field);
+    const isEmpty = typeof inner === 'object' && inner !== null && Object.keys(inner).length === 0;
+    if (inner !== undefined && !isEmpty) {
+      out[key] = inner;
+    }
+  }
+  return out;
+};
+
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const COLLECTION = /^[a-z][a-z0-9_]{2,44}$/;
 const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -124,20 +190,32 @@ const OWN_ERRORS: readonly VectorErrorClass[] = [
  * A named connection to a vector database. Drivers extend it; the lifecycle opens it at bootstrap
  * and closes it at shutdown. The base checks every argument before the driver sees it.
  */
-export abstract class VectorStore<N = unknown> {
+export abstract class VectorBase<
+  N = unknown,
+  O extends VectorOptions = VectorOptions,
+  C extends object = O,
+> {
   /** The name of the connection, unique among the vector stores of the process. */
   readonly name: string;
   /** The driver, e.g. `qdrant`. */
   readonly tech: string;
   private _native: N | undefined;
-  private readonly _timeoutMs: number | undefined;
+  private readonly _vectorSettings: VectorSettings<O, C>;
+  private readonly _vectorLibrary: unknown;
+  private _vectorResolved: O | undefined;
+  private _vectorLeyyo: VectorBaseLeyyo<O> | undefined;
 
   /**
-   * Takes the driver, the name and how long a call may take.
+   * Takes the driver, the name, where the settings come from and what `.native(...)` gave.
    * @throws {DeveloperError} `leyyo.vector.invalid-name`.
    */
-  protected constructor(tech: string, name: string | undefined, timeoutMs?: number) {
-    const given = name ?? 'default';
+  protected constructor(
+    tech: string,
+    name: string | undefined,
+    settings: VectorSettings<O, C>,
+    library?: unknown,
+  ) {
+    const given = name ?? VECTOR_DEFAULT_NAME;
     if (!NAME.test(given)) {
       throw new DeveloperError('leyyo.vector.invalid-name', 'A vector store name is kebab-case', {
         name: given,
@@ -145,7 +223,68 @@ export abstract class VectorStore<N = unknown> {
     }
     this.tech = tech;
     this.name = given;
-    this._timeoutMs = timeoutMs;
+    this._vectorSettings = settings;
+    this._vectorLibrary = library;
+  }
+
+  /**
+   * The view of the store for the packages of leyyo.
+   * @internal
+   */
+  get $leyyo(): VectorBaseLeyyo<O> {
+    this._vectorLeyyo ??= { options: () => this.resolved(), library: this._vectorLibrary };
+    return this._vectorLeyyo;
+  }
+
+  /**
+   * The options, resolved once: those given in code, or the values of the config, read after the
+   * config is loaded. Drivers read them when they open.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.vector.wrong-config`.
+   */
+  protected resolved(): O {
+    if (this._vectorResolved === undefined) {
+      const read = sourceSettings.read(this._vectorSettings, { area: 'vector', name: this.name });
+      this._vectorResolved = 'options' in read ? read.options : this.toOptions(read.config);
+    }
+    return this._vectorResolved;
+  }
+
+  /**
+   * The options of a config: the config itself by default, since the config class implements the
+   * options interface (`C` = `O`). A driver whose config differs (`dsr.3.5`) turns it here.
+   */
+  protected toOptions(values: C): O {
+    return values as unknown as O;
+  }
+
+  /**
+   * The attached connection of the root driver a driver built on it shares (`dsr.5.5`): of the same
+   * class as `own` (the connection the driver would open), without `.native(...)`, and with the
+   * same connection parameters, compared after the config is resolved. `undefined` when none
+   * matches; the driver then opens `own`.
+   * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several match.
+   */
+  protected shareOf<R extends VectorRoot>(own: R, attached: readonly R[]): R | undefined {
+    const wanted = plain(own.$leyyo.options());
+    const matches = attached.filter(
+      (r) =>
+        r.constructor === own.constructor &&
+        r.$leyyo.library === undefined &&
+        own.$leyyo.library === undefined &&
+        isDeepStrictEqual(plain(r.$leyyo.options()), wanted),
+    );
+    if (matches.length > 1) {
+      throw new DeveloperError(
+        'leyyo.vector.ambiguous-share',
+        'Several connections have the parameters of this vector store',
+        { store: this.name, connections: matches.map((r) => r.name) },
+      );
+    }
+    const shared = matches[0];
+    if (shared !== undefined) {
+      log.info('a vector store shares a connection', { store: this.name, connection: shared.name });
+    }
+    return shared;
   }
 
   /** Whether queries take a filter; a driver whose store cannot filter sets `false`. */
@@ -156,12 +295,12 @@ export abstract class VectorStore<N = unknown> {
 
   /**
    * The client of the driver's library, for what Leyyo does not offer.
-   * @throws {DeveloperError} `leyyo.vector.not-connected` before `connect`.
+   * @throws {DeveloperError} `leyyo.vector.not-open` before `connect`.
    */
   get native(): N {
     if (this._native === undefined) {
       throw new DeveloperError(
-        'leyyo.vector.not-connected',
+        'leyyo.vector.not-open',
         'The native client exists once the connection is open',
         { store: this.name },
       );
@@ -175,13 +314,16 @@ export abstract class VectorStore<N = unknown> {
   }
 
   /**
-   * Opens the connection; the lifecycle calls it at bootstrap. Does nothing when it is open.
+   * Opens the connection; the lifecycle calls it at bootstrap, after the config is loaded. Does
+   * nothing when it is open.
    * @throws {VectorUnavailableError} and the other error classes, mapped from the library's error.
    */
   async connect(): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
+    // A missing or wrong config is the config's error, never one of the store.
+    this.resolved();
     await this._measureOperation('connect', async () => {
       try {
         this._native = await this._withTimeout('connect', () => this.open());
@@ -451,14 +593,15 @@ export abstract class VectorStore<N = unknown> {
 
   /** Runs a call, failing with `VectorUnavailableError` when it takes longer than the timeout. */
   private async _withTimeout<T>(op: string, call: () => Promise<T>): Promise<T> {
-    if (this._timeoutMs === undefined) {
+    const timeoutMs = this.resolved().timeoutMs;
+    if (timeoutMs === undefined) {
       return call();
     }
     let timer: NodeJS.Timeout | undefined;
     const expired = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new VectorUnavailableError({ store: this.name, op, timeoutMs: this._timeoutMs }));
-      }, this._timeoutMs);
+        reject(new VectorUnavailableError({ store: this.name, op, timeoutMs }));
+      }, timeoutMs);
     });
     try {
       return await Promise.race([call(), expired]);

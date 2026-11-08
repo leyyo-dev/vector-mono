@@ -1,23 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config, ConfigLoadError, envSource } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { ChromaVectorStore } from '@leyyo/vector-chroma';
+import { VECTOR_CHROMA_CONFIG, VectorChroma } from '@leyyo/vector-chroma';
 
-const url = process.env['CHROMA_URL'];
+// Runs against a server when VECTOR_CHROMA_HOST is set (with VECTOR_CHROMA_PORT, 8000 by
+// default); skipped otherwise.
+const host = process.env['VECTOR_CHROMA_HOST'];
+const port = process.env['VECTOR_CHROMA_PORT'];
+const server = { host: host ?? '', ...(port === undefined ? {} : { port: Number(port) }) };
 
-/** The client options of a URL such as `http://localhost:8000`. */
-function optionsOf(address: string): { host: string; port: number; ssl: boolean } {
-  const parsed = new URL(address);
-  const ssl = parsed.protocol === 'https:';
-  return { host: parsed.hostname, port: Number(parsed.port || (ssl ? 443 : 80)), ssl };
-}
-
-describe.skipIf(url === undefined)('[2] the shared suite on Chroma', () => {
+describe.skipIf(host === undefined)('[2] the shared suite on Chroma', () => {
   vectorSuite(2, {
-    attach: (name) =>
-      ChromaVectorStore.create(name)
-        .chroma(optionsOf(url ?? ''))
-        .attach(),
+    attach: (name) => VectorChroma.create(name).configure(server).attach(),
   });
 });
 
@@ -27,10 +22,54 @@ describe('[3.1] Chroma', () => {
   });
 
   it('[3.1.1] a server that cannot be reached stops connect', async () => {
-    const store = ChromaVectorStore.create('missing')
-      .chroma({ host: '127.0.0.1', port: 1 })
-      .attach();
+    const store = VectorChroma.create('missing').configure({ host: '127.0.0.1', port: 1 }).attach();
     await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
     expect(store.isConnected).toBe(false);
+  });
+});
+
+describe('[3.2] config', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
+  });
+
+  it('[3.2.1] reads VECTOR_CHROMA_*, the client variables as aliases', () => {
+    for (const key of ['VECTOR_CHROMA_TENANT', 'VECTOR_CHROMA_DATABASE']) {
+      vi.stubEnv(key, undefined);
+    }
+    vi.stubEnv('VECTOR_CHROMA_HOST', 'chroma');
+    vi.stubEnv('VECTOR_CHROMA_PORT', '8001');
+    vi.stubEnv('VECTOR_CHROMA_SSL', 'true');
+    vi.stubEnv('VECTOR_CHROMA_API_KEY', 'secret');
+    vi.stubEnv('VECTOR_CHROMA_TIMEOUT_MS', '5000');
+    vi.stubEnv('CHROMA_TENANT', 'acme');
+    vi.stubEnv('CHROMA_DATABASE', 'docs');
+    const store = VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({
+      host: 'chroma',
+      port: 8001,
+      ssl: true,
+      tenant: 'acme',
+      database: 'docs',
+      apiKey: 'secret',
+      timeoutMs: 5000,
+    });
+  });
+
+  it('[3.2.2] a missing config stops connect with the config error', async () => {
+    vi.stubEnv('VECTOR_CHROMA_HOST', undefined);
+    const store = VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+
+  it('[3.2.3] a named store reads VECTOR_CHROMA_<NAME>_*', () => {
+    vi.stubEnv('VECTOR_CHROMA_DOCS_HOST', 'docs');
+    const store = VectorChroma.create('docs').configure(VECTOR_CHROMA_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({ host: 'docs' });
   });
 });

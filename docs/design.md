@@ -30,7 +30,7 @@ Vector databases are remote systems (`prv.6.1`): several of a kind, each owning 
 
 | sql-mono      | vector-mono     | Role                                                        |
 | ------------- | --------------- | ----------------------------------------------------------- |
-| `SqlDatabase` | `VectorStore`   | abstract base of a store; drivers extend it                 |
+| `SqlDatabase` | `VectorBase`    | abstract base of a store; drivers extend it                 |
 | `SqlSetup`    | `VectorSetup`   | the setup chain, ending with `.attach()`                    |
 | `sqls`        | `vectors`       | the pool of attached stores, by name (`prv.6.4`)            |
 | `SqlHost`     | `VectorHost`    | joins the lifecycle: opens at bootstrap, closes at shutdown |
@@ -40,7 +40,7 @@ Vector databases are remote systems (`prv.6.1`): several of a kind, each owning 
 
 | Folder                 | Package                   | Library                                              | Runs                 |
 | ---------------------- | ------------------------- | ---------------------------------------------------- | -------------------- |
-| `workspaces/base`      | `@leyyo/vector`           | none; `MemoryVectorStore` in memory                  | in process           |
+| `workspaces/base`      | `@leyyo/vector`           | none; `VectorMemory` in memory                       | in process           |
 | `workspaces/qdrant`    | `@leyyo/vector-qdrant`    | `@qdrant/js-client-rest`                             | server, HTTP         |
 | `workspaces/chroma`    | `@leyyo/vector-chroma`    | `chromadb`                                           | server, HTTP         |
 | `workspaces/postgres`  | `@leyyo/vector-postgres`  | `pg` through `@leyyo/sql-postgres`, pgvector         | server               |
@@ -59,10 +59,8 @@ Vector databases are remote systems (`prv.6.1`): several of a kind, each owning 
 ## 4. The API
 
 ```ts
-const docs = QdrantVectorStore.create('docs')
-  .vector({ timeoutMs: 5_000 })
-  .qdrant({ url, apiKey })
-  .attach();
+VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach(); // VECTOR_QDRANT_*
+const docs = VectorQdrant.create('docs').configure({ url, apiKey, timeoutMs: 5_000 }).attach();
 
 await docs.createCollection('articles', {
   dimension: 1536,
@@ -97,7 +95,7 @@ const matches = await docs.query('articles', {
   scores).
 - **Upsert** replaces a known record with its vector and metadata; Chroma merges metadata on its
   own upsert, so its driver deletes and adds.
-- **Timeout.** `.vector({ timeoutMs })` fails a call with `VectorUnavailableError` after that,
+- **Timeout.** The `timeoutMs` option fails a call with `VectorUnavailableError` after that,
   while the store may still finish it.
 
 ## 5. Errors
@@ -124,7 +122,7 @@ check `vector-<name>` running `ping()`, and `vectorMetrics` measures the operati
 
 ## 7. Memory implementation
 
-`MemoryVectorStore` (`prv.6.8`) keeps collections in the process and searches every record. It is
+`VectorMemory` (`prv.6.8`) keeps collections in the process and searches every record. It is
 as strict as the strictest store: a vector of another dimension and a filter on an undeclared
 field or with a value of another type are `VectorQueryError`. The shared suite runs on it.
 
@@ -135,26 +133,28 @@ three metrics and their distances, errors and the connection. A target may decla
 filters), `settleMs` for stores that index in the background (Pinecone, MongoDB) and
 `isNormalizing` (Qdrant keeps cosine vectors at unit length).
 
-| Driver    | Shared suite                                |
-| --------- | ------------------------------------------- |
-| memory    | passes, always                              |
-| lance     | passes, always                              |
-| faiss     | passes, always (filters are gaps)           |
-| sqlite    | passes, always (no `dot`)                   |
-| qdrant    | passes on `qdrant/qdrant:v1.15.5`           |
-| chroma    | passes on `chromadb/chroma:1.3.0`           |
-| postgres  | passes on `pgvector/pgvector:pg17`          |
-| weaviate  | passes on Weaviate 1.33                     |
-| redis     | passes on `redis:8`                         |
-| mongo     | passes on `mongodb/mongodb-atlas-local:8.0` |
-| milvus    | not run yet (`todo.md`)                     |
-| couchbase | not run yet (`todo.md`)                     |
-| aws       | not run yet (`todo.md`)                     |
-| pinecone  | not run yet (`todo.md`)                     |
+| Driver    | Shared suite                                                           |
+| --------- | ---------------------------------------------------------------------- |
+| memory    | passes, always                                                         |
+| lance     | passes, always                                                         |
+| faiss     | passes, always (filters are gaps)                                      |
+| sqlite    | passes, always (no `dot`)                                              |
+| qdrant    | passes on `qdrant/qdrant:v1.15.5`                                      |
+| chroma    | passes on `chromadb/chroma:1.3.0`                                      |
+| postgres  | passes on `pgvector/pgvector:pg17`                                     |
+| weaviate  | passed on Weaviate 1.33; not run since the `dsr` migration (`todo.md`) |
+| redis     | passes on `redis:8`                                                    |
+| mongo     | passes on `mongodb/mongodb-atlas-local:8.0`                            |
+| milvus    | passes on `milvusdb/milvus` (2026-11-08)                               |
+| couchbase | passes on Couchbase 8 (2026-11-08)                                     |
+| aws       | not run yet (`todo.md`)                                                |
+| pinecone  | not run yet (`todo.md`)                                                |
 
 ## 9. Decisions
 
-1. Vector databases are not providers; the shape of sql-mono and columnar-mono (2026-11-07).
+1. Vector databases are not providers; the shape of sql-mono and columnar-mono (2026-11-07). They
+   follow the leyyo `dsr` rule since 2026-11-08: `Vector{Driver}`, `.configure(...)`,
+   `VECTOR_{DRIVER}_*`.
 2. A base of its own, not on `@leyyo/sql` or `@leyyo/document`: collections with a dimension and
    a metric, similarity queries and distances differ from both (2026-11-07).
 3. One form of distance, pgvector's, converted by every driver (2026-11-07).

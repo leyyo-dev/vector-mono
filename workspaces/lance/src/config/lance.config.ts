@@ -1,0 +1,38 @@
+import { Config, Field, Secret } from '@leyyo/core';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorLanceConfig`, its token in `.configure(...)`. */
+export const VECTOR_LANCE_CONFIG = 'leyyo.vector.lance.VectorLanceConfig';
+
+/**
+ * The options of a LanceDB store. The other options of LanceDB's `connect` (storage options, the
+ * read consistency interval, the session, the client config of LanceDB Cloud) go to `.native(...)`.
+ */
+export interface VectorLanceOptions extends VectorOptions {
+  /** Where the database is: a folder, `memory://`, `s3://...` or `db://...` for LanceDB Cloud. */
+  readonly uri: string;
+  /** The API key of LanceDB Cloud; missing for a local database. */
+  readonly apiKey?: string | undefined;
+  /** The region of LanceDB Cloud; missing for a local database. */
+  readonly region?: string | undefined;
+  /** Another address of LanceDB Cloud, e.g. of a private deployment. */
+  readonly hostOverride?: string | undefined;
+}
+
+/**
+ * The config of a LanceDB store, `VECTOR_LANCE_*`, read only when a store uses it
+ * (`.configure(VECTOR_LANCE_CONFIG)`). LanceDB reads no environment variable of its own for these.
+ */
+@Config(VECTOR_LANCE_CONFIG, { prefix: 'VECTOR_LANCE', onDemand: true })
+export class VectorLanceConfig implements VectorLanceOptions {
+  /** `VECTOR_LANCE_URI`: where the database is. */
+  @Field('text') uri!: string;
+  /** `VECTOR_LANCE_API_KEY`: the API key of LanceDB Cloud. */
+  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  /** `VECTOR_LANCE_REGION`: the region of LanceDB Cloud. */
+  @Field('text | undefined') region: string | undefined;
+  /** `VECTOR_LANCE_HOST_OVERRIDE`: another address of LanceDB Cloud. */
+  @Field('text | undefined') hostOverride: string | undefined;
+  /** `VECTOR_LANCE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

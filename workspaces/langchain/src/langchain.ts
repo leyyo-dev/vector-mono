@@ -3,17 +3,18 @@ import { Document, type DocumentInterface } from '@langchain/core/documents';
 import type { EmbeddingsInterface } from '@langchain/core/embeddings';
 import { VectorStore as BaseVectorStore } from '@langchain/core/vectorstores';
 import {
+  VECTOR_DEFAULT_NAME,
   vectors,
   type VectorFilter,
   type VectorMetadata,
   type VectorRecord,
-  type VectorStore,
+  type VectorBase,
 } from '@leyyo/vector';
 
 /** The options of a LangChain vector store. */
 export interface LangChainVectorOptions {
-  /** The Leyyo vector store, by its name in the pool (`vectors`) or itself. */
-  readonly store: string | VectorStore;
+  /** The Leyyo vector store, by its name in the pool (`vectors`) or itself; `main` when missing. */
+  readonly store?: string | VectorBase;
   /** The collection of the documents; it must exist. */
   readonly collection: string;
   /** The metadata field that keeps the text of a document; `text` when missing. */
@@ -32,14 +33,14 @@ const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
  */
 export class LangChainVectorStore extends BaseVectorStore {
   declare FilterType: VectorFilter;
-  private readonly _store: string | VectorStore;
+  private readonly _store: string | VectorBase;
   private readonly _collection: string;
   private readonly _textKey: string;
 
   /** Takes the embeddings that turn texts into vectors and where the documents are. */
   constructor(embeddings: EmbeddingsInterface, options: LangChainVectorOptions) {
     super(embeddings, options);
-    this._store = options.store;
+    this._store = options.store ?? VECTOR_DEFAULT_NAME;
     this._collection = options.collection;
     this._textKey = options.textKey ?? 'text';
   }
@@ -81,7 +82,7 @@ export class LangChainVectorStore extends BaseVectorStore {
   }
 
   /** The Leyyo store under it. */
-  get store(): VectorStore {
+  get store(): VectorBase {
     return typeof this._store === 'string' ? vectors.get(this._store) : this._store;
   }
 

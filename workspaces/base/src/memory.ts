@@ -1,15 +1,17 @@
 import { VectorQueryError, type VectorErrorClass } from './errors.ts';
-import { VectorSetup, type VectorSetupOptions } from './setup.ts';
+import { VectorSetup } from './setup.ts';
 import {
-  VectorStore,
+  VectorBase,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorMatch,
   type VectorMetadata,
+  type VectorOptions,
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-} from './store.ts';
+  type VectorSettings,
+} from './base.ts';
 
 /** A collection of the memory store: its shape and its records by id. */
 export interface MemoryVectorCollection {
@@ -19,36 +21,32 @@ export interface MemoryVectorCollection {
   readonly records: Map<string, VectorRecord>;
 }
 
-/** The collections of a memory store, by name; the `native` of `MemoryVectorStore`. */
+/** The collections of a memory store, by name; the `native` of `VectorMemory`. */
 export type MemoryVectorData = Map<string, MemoryVectorCollection>;
 
-/** Options a memory setup collects, by setup method. */
-export interface MemoryVectorSetupOptions extends VectorSetupOptions {
-  readonly memory?: true;
-}
+/** The options of a memory store: only how long a call may take. */
+export type VectorMemoryOptions = VectorOptions;
 
-/** The setup of `MemoryVectorStore`: `.vector(...)`, `.memory()`, `.attach()`. */
-export class MemoryVectorSetup extends VectorSetup<MemoryVectorStore, MemoryVectorSetupOptions> {
-  /** Keeps the records in the process; required. */
-  memory(): this {
-    return this.set('memory', true);
-  }
-}
+/** The setup of `VectorMemory`: `.configure(...)` with its options, `.attach()`. */
+export class VectorMemorySetup extends VectorSetup<VectorMemory, VectorMemoryOptions> {}
 
 /**
- * A vector store in the process, for tests and small sets: `MemoryVectorStore.create().memory()
- * .attach()`. It searches every record (exact, no index) and is as strict as the strictest store:
+ * A vector store in the process, for tests and small sets: `VectorMemory.create().configure({})
+ * .attach()`. It has no config. It searches every record (exact, no index) and is as strict as the strictest store:
  * a vector of another dimension and a filter on a field the collection did not declare, or with a
  * value of another type, are `VectorQueryError`. Its records are gone when it closes.
  */
-export class MemoryVectorStore extends VectorStore<MemoryVectorData> {
+export class VectorMemory extends VectorBase<MemoryVectorData> {
   /** The setup of a memory store. */
-  static create(name?: string): MemoryVectorSetup {
-    return new MemoryVectorSetup(name, (o, n) => new MemoryVectorStore(n, o), ['memory']);
+  static create(name?: string): VectorMemorySetup {
+    return new VectorMemorySetup(name, (settings, n) => new VectorMemory(n, settings), undefined);
   }
 
-  protected constructor(name: string | undefined, options: Readonly<MemoryVectorSetupOptions>) {
-    super('memory', name, options.vector?.timeoutMs);
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorMemoryOptions, VectorMemoryOptions>,
+  ) {
+    super('memory', name, settings);
   }
 
   protected open(): Promise<MemoryVectorData> {

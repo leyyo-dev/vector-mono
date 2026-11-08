@@ -39,17 +39,52 @@ The SQLite driver of `@leyyo/vector`, in the process, with sqlite-vec on the `no
 `@leyyo/sql-sqlite`. Applications import sqlite-vec from here (`sqliteVec`).
 
 ```ts
-import { SqliteDatabase } from '@leyyo/sql-sqlite';
-import { SqliteVectorStore } from '@leyyo/vector-sqlite';
+import { VECTOR_SQLITE_CONFIG, VectorSqlite } from '@leyyo/vector-sqlite';
 
-SqliteDatabase.create('local')
-  .sql({ file: './data/app.db' })
-  .sqlite({ allowExtension: true })
+// VECTOR_SQLITE_*, or SQL_SQLITE_*
+const docs = VectorSqlite.create().configure(VECTOR_SQLITE_CONFIG).attach();
+
+// or the options in code, with node:sqlite's own options
+VectorSqlite.create('local')
+  .configure({ file: './data/vectors.db' })
+  .native({ timeout: 1000 })
   .attach();
-SqliteVectorStore.create('docs').database('local').attach();
 ```
 
 A collection is a table (`id`, `embedding`, `metadata` as JSON) with a row in
 `leyyo_vector_collections`; queries are exact and filters run on the JSON. sqlite-vec has no dot
-product: collections are `cosine` or `euclidean`. Connecting loads the extension, so the database
-must allow extensions.
+product: collections are `cosine` or `euclidean`. `VECTOR_SQLITE_*` (`VectorSqliteConfig`) is the
+config of `@leyyo/sql-sqlite` under its own prefix: a key that is not set falls back to
+`SQL_SQLITE_*`. The store always opens a connection of its own with extensions allowed, loads
+sqlite-vec into it and closes it with itself; it never shares an attached `SqlSqlite`, which
+does not allow extensions. A `:memory:` database lives as long as the store's connection.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                        | Type                 | Default                             | Secret | Aliases |
+| -------------------------- | -------------------- | ----------------------------------- | ------ | ------- |
+| `VECTOR_SQLITE_FILE`       | text                 | (required), else `SQL_SQLITE_FILE`  |        |         |
+| `VECTOR_SQLITE_FALSE`      | boolean              | (required), else `SQL_SQLITE_FALSE` |        |         |
+| `VECTOR_SQLITE_TIMEOUT_MS` | integer \| undefined | (optional)                          |        |         |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                         | Message                                              |
+| ---------------------------- | ---------------------------------------------------- |
+| `leyyo.vector.sqlite.no-vec` | sqlite-vec cannot be loaded into the SQLite database |
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

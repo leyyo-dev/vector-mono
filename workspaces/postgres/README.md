@@ -35,17 +35,61 @@
 
 # @leyyo/vector-postgres
 
-The PostgreSQL driver of `@leyyo/vector`, with pgvector, over a database of
+The PostgreSQL driver of `@leyyo/vector`, with pgvector, on a connection of
 `@leyyo/sql-postgres`.
 
 ```ts
-import { PostgresDatabase } from '@leyyo/sql-postgres';
-import { PostgresVectorStore } from '@leyyo/vector-postgres';
+import { VECTOR_POSTGRES_CONFIG, VectorPostgres } from '@leyyo/vector-postgres';
 
-PostgresDatabase.create('main').sql({ host, database, user, password }).attach();
-PostgresVectorStore.create('docs').database('main').postgres({ schema: 'vectors' }).attach();
+// VECTOR_POSTGRES_*, or SQL_POSTGRES_* (except the password)
+const docs = VectorPostgres.create().configure(VECTOR_POSTGRES_CONFIG).attach();
+
+// or the options in code
+VectorPostgres.create('docs')
+  .configure({ host, database, user, password, schema: 'vectors' })
+  .attach();
 ```
 
-A collection is a table (`id`, `embedding vector(n)`, `metadata jsonb`) with an HNSW index of its
-metric. Creating a collection creates the `vector` extension when it is missing. The pool belongs
-to the SQL database: closing the vector store leaves it open.
+A collection is a table (`id`, `embedding vector(n)`, `metadata jsonb`) of `schema` (`public` when
+missing) with an HNSW index of its metric. Creating a collection creates the `vector` extension
+when it is missing. `VECTOR_POSTGRES_*` (`VectorPostgresConfig`) is the config of
+`@leyyo/sql-postgres` under its own prefix: a key that is not set falls back to `SQL_POSTGRES_*`,
+except the password. At bootstrap the store shares an attached `SqlPostgres` with the same
+connection parameters (and no `.native(...)`; `schema` and `timeoutMs` don't count), or opens one
+of its own, which it closes with itself; a shared one stays its own host's.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                                    | Type                 | Default                                              | Secret | Aliases      |
+| -------------------------------------- | -------------------- | ---------------------------------------------------- | ------ | ------------ |
+| `VECTOR_POSTGRES_HOST`                 | text                 | (required), else `SQL_POSTGRES_HOST`                 |        | `PGHOST`     |
+| `VECTOR_POSTGRES_PORT`                 | integer \| undefined | (optional), else `SQL_POSTGRES_PORT`                 |        | `PGPORT`     |
+| `VECTOR_POSTGRES_DATABASE`             | text                 | (required), else `SQL_POSTGRES_DATABASE`             |        | `PGDATABASE` |
+| `VECTOR_POSTGRES_USER`                 | text                 | (required), else `SQL_POSTGRES_USER`                 |        | `PGUSER`     |
+| `VECTOR_POSTGRES_PASSWORD`             | text \| undefined    | (optional)                                           | secret |              |
+| `VECTOR_POSTGRES_POOL_MIN`             | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_MIN`             |        |              |
+| `VECTOR_POSTGRES_POOL_MAX`             | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_MAX`             |        |              |
+| `VECTOR_POSTGRES_POOL_IDLE_TIMEOUT_MS` | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_IDLE_TIMEOUT_MS` |        |              |
+| `VECTOR_POSTGRES_CONNECT_TIMEOUT_MS`   | integer \| undefined | (optional), else `SQL_POSTGRES_CONNECT_TIMEOUT_MS`   |        |              |
+| `VECTOR_POSTGRES_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional), else `SQL_POSTGRES_STATEMENT_TIMEOUT_MS` |        |              |
+| `VECTOR_POSTGRES_SSL`                  | boolean \| undefined | (optional), else `SQL_POSTGRES_SSL`                  |        |              |
+| `VECTOR_POSTGRES_SCHEMA`               | text \| undefined    | (optional)                                           |        |              |
+| `VECTOR_POSTGRES_TIMEOUT_MS`           | integer \| undefined | (optional)                                           |        |              |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

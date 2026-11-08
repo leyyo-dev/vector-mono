@@ -1,13 +1,14 @@
 import {
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   type VectorErrorClass,
   type VectorMatch,
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
 
 /** A fake native client: what was called, and what the next call throws. */
@@ -32,48 +33,35 @@ export class FakeLibraryError extends Error {
 }
 
 /** The options of the fake driver's own methods. */
-export interface FakeOptions {
-  readonly hasFilter?: boolean;
-  readonly metrics?: readonly VectorMetric[];
+export interface FakeOptions extends VectorOptions {
+  readonly hasFilter?: boolean | undefined;
+  readonly metrics?: readonly VectorMetric[] | undefined;
 }
 
-/** Options a fake setup collects, by setup method. */
-export interface FakeSetupOptions extends VectorSetupOptions {
-  readonly fake?: FakeOptions;
-  readonly other?: FakeOptions;
-}
-
-/** The setup of `FakeStore`: `.fake(...)` or `.other(...)`, never both. */
-export class FakeSetup extends VectorSetup<FakeStore, FakeSetupOptions> {
-  /** The fake's own options. */
-  fake(options: FakeOptions): this {
-    return this.set('fake', options);
-  }
-
-  /** The fake's second mode. */
-  other(options: FakeOptions): this {
-    return this.set('other', options);
-  }
-}
+/** The setup of `FakeStore`: `.configure(...)` with its options only. */
+export class FakeSetup extends VectorSetup<FakeStore, FakeOptions> {}
 
 /** A vector driver over the fake client, for the tests of the base; it has one collection, `items`. */
-export class FakeStore extends VectorStore<FakeClient> {
+export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   /** When set, `open` fails with it. */
   failOpen: Error | undefined;
-  /** The options the setup collected. */
-  readonly options: Readonly<FakeSetupOptions>;
   override readonly hasFilter: boolean;
   override readonly metrics: readonly VectorMetric[];
 
   static create(name?: string): FakeSetup {
-    return new FakeSetup(name, (o, n) => new FakeStore(n, o), ['fake', 'other']);
+    return new FakeSetup(name, (settings, n) => new FakeStore(n, settings), undefined);
   }
 
-  protected constructor(name: string | undefined, options: Readonly<FakeSetupOptions>) {
-    super('fake', name, options.vector?.timeoutMs);
-    this.options = options;
-    this.hasFilter = (options.fake ?? options.other)?.hasFilter ?? true;
-    this.metrics = (options.fake ?? options.other)?.metrics ?? ['cosine', 'euclidean', 'dot'];
+  protected constructor(name: string, settings: VectorSettings<FakeOptions, FakeOptions>) {
+    super('fake', name, settings);
+    const options = 'options' in settings ? settings.options : {};
+    this.hasFilter = options.hasFilter ?? true;
+    this.metrics = options.metrics ?? ['cosine', 'euclidean', 'dot'];
+  }
+
+  /** The options of the store, for the tests. */
+  get options(): FakeOptions {
+    return this.resolved();
   }
 
   protected open(): Promise<FakeClient> {
@@ -170,6 +158,6 @@ export class FakeStore extends VectorStore<FakeClient> {
 /** Another driver class, for the class checks of the pool. */
 export class OtherStore extends FakeStore {
   static override create(name?: string): FakeSetup {
-    return new FakeSetup(name, (o, n) => new OtherStore(n, o), ['fake', 'other']);
+    return new FakeSetup(name, (settings, n) => new OtherStore(n, settings), undefined);
   }
 }

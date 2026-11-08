@@ -6,13 +6,13 @@ import {
   type VectorMatch,
   type VectorMetric,
   type VectorRecord,
-  type VectorStore,
+  type VectorBase,
 } from '@leyyo/vector';
 
 /** What the suite runs on. */
 export interface VectorSuiteTarget {
   /** Creates an attached, unopened store; the name is unique per call. */
-  readonly attach: (name: string) => VectorStore;
+  readonly attach: (name: string) => VectorBase;
   /**
    * How long a written record may take to show in reads and queries, for stores that index in the
    * background (Pinecone, MongoDB); the suite retries its checks until then. 0 by default.
@@ -57,7 +57,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
   const suffix = `${String(process.pid)}_${String(Date.now())}`;
   const collection = `leyyo_suite_${suffix}`;
   const dropped = `${collection}_x`;
-  let store: VectorStore;
+  let store: VectorBase;
 
   /** `it` with the timeout of a remote store, skipped for a gap of the target. */
   const test =

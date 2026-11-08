@@ -5,12 +5,13 @@ import {
   type ClientConfig,
   type ResStatus,
 } from '@zilliz/milvus2-sdk-node';
+import { logger } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -21,21 +22,32 @@ import {
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorMilvusConfig, type VectorMilvusOptions } from './config/milvus.config.ts';
 
-/** Options a Milvus setup collects, by setup method. */
-export interface MilvusVectorSetupOptions extends VectorSetupOptions {
-  readonly milvus?: ClientConfig;
-}
+/** The keys of the client's options that the options of the store set. */
+const OWN_KEYS = ['address', 'token', 'username', 'password', 'database', 'ssl'] as const;
 
-/** The setup of `MilvusVectorStore`: `.vector(...)`, `.milvus({ address, token })`, `.attach()`. */
-export class MilvusVectorSetup extends VectorSetup<MilvusVectorStore, MilvusVectorSetupOptions> {
-  /** The options of Milvus's `MilvusClient`, passed through; required. */
-  milvus(options: ClientConfig): this {
-    return this.set('milvus', options);
-  }
-}
+/**
+ * The library's own options of `.native(...)`: TLS files, the gRPC channel, retries, the client's
+ * own timeout, logging (`error` when missing). The address, the credentials, the database and
+ * `ssl` are the options'.
+ */
+export type VectorMilvusNative = Omit<ClientConfig, (typeof OWN_KEYS)[number]>;
+
+/**
+ * The setup of `VectorMilvus`: `.configure(...)`, `.native(...)` with the options of the client,
+ * `.attach()`.
+ */
+export class VectorMilvusSetup extends VectorSetup<
+  VectorMilvus,
+  VectorMilvusOptions,
+  VectorMilvusOptions,
+  VectorMilvusNative
+> {}
+
+const log = logger.named('leyyo.vector.milvus');
 
 /** The metric types of Milvus. */
 type MilvusMetric = 'COSINE' | 'L2' | 'IP';
@@ -66,28 +78,55 @@ interface Row {
 }
 
 /**
- * A Milvus store: `MilvusVectorStore.create('docs').milvus({ address, token }).attach()`; Zilliz
- * Cloud too. A collection has the fields `id` (VarChar), `embedding` (float vector) and `metadata`
- * (JSON), an index of its metric, and is loaded when it is created; reads and queries run with
- * strong consistency.
+ * A Milvus store: `VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach()` reads
+ * `VECTOR_MILVUS_*`, `.configure({ address, token })` takes the options; Zilliz Cloud too. A
+ * collection has the fields `id` (VarChar), `embedding` (float vector) and `metadata` (JSON), an
+ * index of its metric, and is loaded when it is created; reads and queries run with strong
+ * consistency.
  */
-export class MilvusVectorStore extends VectorStore<MilvusClient> {
-  private readonly _options: ClientConfig;
+export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> {
+  private readonly _library: VectorMilvusNative;
   private readonly _metrics = new Map<string, MilvusMetric>();
 
   /** The setup of a Milvus store. */
-  static create(name?: string): MilvusVectorSetup {
-    return new MilvusVectorSetup(name, (o, n) => new MilvusVectorStore(n, o), ['milvus']);
+  static create(name?: string): VectorMilvusSetup {
+    return new VectorMilvusSetup(
+      name,
+      (settings, n, library) => new VectorMilvus(n, settings, library),
+      VectorMilvusConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<MilvusVectorSetupOptions>) {
-    super('milvus', name, options.vector?.timeoutMs);
-    // attach() checks that .milvus(...) was called.
-    this._options = options.milvus ?? { address: '' };
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorMilvusOptions, VectorMilvusOptions>,
+    library: VectorMilvusNative | undefined,
+  ) {
+    super('milvus', name, settings, library);
+    this._library = library ?? {};
   }
 
+  /** Creates the client; the options win over `.native(...)`. */
   protected async open(): Promise<MilvusClient> {
-    const client = new MilvusClient({ logLevel: 'error', ...this._options });
+    const options = this.resolved();
+    const given = this._library as Partial<ClientConfig>;
+    const own: Partial<ClientConfig> = {};
+    for (const key of OWN_KEYS) {
+      const value = options[key];
+      if (value === undefined) {
+        continue;
+      }
+      if (given[key] !== undefined) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+      Object.assign(own, { [key]: value });
+    }
+    const client = new MilvusClient({
+      logLevel: 'error',
+      ...this._library,
+      ...own,
+      address: options.address,
+    });
     try {
       await client.connectPromise;
       await this.check(client);
@@ -199,7 +238,7 @@ export class MilvusVectorStore extends VectorStore<MilvusClient> {
       collection_name: collection,
       data: [...search.vector],
       limit: search.limit,
-      output_fields: search.includeVectors ? ['metadata', 'embedding'] : ['metadata'],
+      output_fields: search.includeVectors ? ['id', 'metadata', 'embedding'] : ['id', 'metadata'],
       consistency_level: ConsistencyLevelEnum.Strong,
       ...(search.filter.length === 0
         ? {}
@@ -226,7 +265,18 @@ export class MilvusVectorStore extends VectorStore<MilvusClient> {
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
     if (!(e instanceof Error)) {
-      return undefined;
+      // The SDK throws the answer of a failed call, e.g. of an unknown collection on upsert.
+      const status = (e as { status?: Partial<ResStatus> } | null)?.status;
+      if (status?.error_code === undefined) {
+        return undefined;
+      }
+      if (AUTH_STATUSES.has(status.error_code) || AUTH_STATUSES.has(status.code ?? -1)) {
+        return VectorAuthenticationError;
+      }
+      if (QUOTA_STATUSES.has(status.error_code) || QUOTA_STATUSES.has(status.code ?? -1)) {
+        return VectorQuotaError;
+      }
+      return VectorQueryError;
     }
     const code = (e as { code?: unknown }).code;
     if (typeof code === 'number') {

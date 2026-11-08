@@ -5,12 +5,13 @@ import {
   type IndexModel,
   type PineconeConfiguration,
 } from '@pinecone-database/pinecone';
+import { logger } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -20,30 +21,31 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorPineconeConfig, type VectorPineconeOptions } from './config/pinecone.config.ts';
 
-/** The options of `.pinecone(...)`. */
-export interface PineconeVectorOptions extends PineconeConfiguration {
-  /** Where new indexes run; managed on AWS `us-east-1` when missing. */
-  readonly deployment?: IndexDeploymentRequest;
-}
+/** The keys of the client's options that the options of the store set. */
+const OWN_KEYS = ['apiKey', 'controllerHostUrl'] as const;
 
-/** Options a Pinecone setup collects, by setup method. */
-export interface PineconeVectorSetupOptions extends VectorSetupOptions {
-  readonly pinecone?: PineconeVectorOptions;
-}
+/**
+ * The library's own options of `.native(...)`: headers, retries, a fetch of its own, the source
+ * tag. The API key and the control plane are the options'.
+ */
+export type VectorPineconeNative = Omit<PineconeConfiguration, (typeof OWN_KEYS)[number]>;
 
-/** The setup of `PineconeVectorStore`: `.vector(...)`, `.pinecone({ apiKey })`, `.attach()`. */
-export class PineconeVectorSetup extends VectorSetup<
-  PineconeVectorStore,
-  PineconeVectorSetupOptions
-> {
-  /** The options of Pinecone's client, passed through, and where new indexes run; required. */
-  pinecone(options: PineconeVectorOptions): this {
-    return this.set('pinecone', options);
-  }
-}
+/**
+ * The setup of `VectorPinecone`: `.configure(...)`, `.native(...)` with the options of the
+ * client, `.attach()`.
+ */
+export class VectorPineconeSetup extends VectorSetup<
+  VectorPinecone,
+  VectorPineconeOptions,
+  VectorPineconeOptions,
+  VectorPineconeNative
+> {}
+
+const log = logger.named('leyyo.vector.pinecone');
 
 /** The metrics of Pinecone. */
 type PineconeMetric = 'cosine' | 'euclidean' | 'dotproduct';
@@ -64,12 +66,6 @@ const OPERATORS = {
   in: '$in',
   'not-in': '$nin',
 } as const;
-
-const DEFAULT_DEPLOYMENT: IndexDeploymentRequest = {
-  deploymentType: 'managed',
-  cloud: 'aws',
-  region: 'us-east-1',
-};
 
 /** The dense vector field of every index. */
 const VECTOR_FIELD = 'values';
@@ -100,31 +96,48 @@ interface KnownIndex {
 }
 
 /**
- * A Pinecone store: `PineconeVectorStore.create('docs').pinecone({ apiKey }).attach()`. A
- * collection is a Pinecone index (its name with `-` for `_`: `my_docs` is `my-docs`), created
- * managed and waited for until it is ready. Pinecone is eventually consistent: a written
- * record may take a moment to show in reads and queries.
+ * A Pinecone store: `VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach()` reads
+ * `VECTOR_PINECONE_*`, `.configure({ apiKey })` takes the options. A collection is a Pinecone
+ * index (its name with `-` for `_`: `my_docs` is `my-docs`), created managed (on AWS `us-east-1`
+ * unless `cloud` and `region` say otherwise, or in a BYOC `environment`) and waited for until it
+ * is ready. Pinecone is eventually consistent: a written record may take a moment to show in reads
+ * and queries.
  */
-export class PineconeVectorStore extends VectorStore<Pinecone> {
-  private readonly _options: PineconeConfiguration;
-  private readonly _deployment: IndexDeploymentRequest;
+export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> {
+  private readonly _library: VectorPineconeNative;
   private readonly _indexes = new Map<string, KnownIndex>();
 
   /** The setup of a Pinecone store. */
-  static create(name?: string): PineconeVectorSetup {
-    return new PineconeVectorSetup(name, (o, n) => new PineconeVectorStore(n, o), ['pinecone']);
+  static create(name?: string): VectorPineconeSetup {
+    return new VectorPineconeSetup(
+      name,
+      (settings, n, library) => new VectorPinecone(n, settings, library),
+      VectorPineconeConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<PineconeVectorSetupOptions>) {
-    super('pinecone', name, options.vector?.timeoutMs);
-    // attach() checks that .pinecone(...) was called.
-    const { deployment, ...client } = options.pinecone ?? { apiKey: '' };
-    this._options = client;
-    this._deployment = deployment ?? DEFAULT_DEPLOYMENT;
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorPineconeOptions, VectorPineconeOptions>,
+    library: VectorPineconeNative | undefined,
+  ) {
+    super('pinecone', name, settings, library);
+    this._library = library ?? {};
   }
 
+  /** Creates the client; the API key and the control plane of the options win over `.native(...)`. */
   protected async open(): Promise<Pinecone> {
-    const client = new Pinecone(this._options);
+    const { apiKey, controllerHostUrl } = this.resolved();
+    for (const key of OWN_KEYS) {
+      if ((this._library as Partial<PineconeConfiguration>)[key] !== undefined) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+    }
+    const client = new Pinecone({
+      ...this._library,
+      apiKey,
+      ...(controllerHostUrl === undefined ? {} : { controllerHostUrl }),
+    });
     await client.indexes.list();
     return client;
   }
@@ -159,7 +172,7 @@ export class PineconeVectorStore extends VectorStore<Pinecone> {
           },
         },
       },
-      deployment: this._deployment,
+      deployment: this._deploymentOf(),
       waitUntilReady: true,
     });
   }
@@ -286,5 +299,14 @@ export class PineconeVectorStore extends VectorStore<Pinecone> {
       case 'euclidean':
         return Math.sqrt(Math.max(score, 0));
     }
+  }
+
+  /** Where new indexes run: a BYOC environment, or managed in a cloud and a region. */
+  private _deploymentOf(): IndexDeploymentRequest {
+    const { cloud, region, environment } = this.resolved();
+    if (environment !== undefined) {
+      return { deploymentType: 'byoc', environment };
+    }
+    return { deploymentType: 'managed', cloud: cloud ?? 'aws', region: region ?? 'us-east-1' };
   }
 }

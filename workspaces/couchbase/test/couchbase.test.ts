@@ -1,53 +1,119 @@
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { config, envSource } from '@leyyo/core';
 import { documents } from '@leyyo/document';
-import { CouchbaseStore } from '@leyyo/document-couchbase';
+import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
 import { vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { CouchbaseVectorStore } from '@leyyo/vector-couchbase';
+import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';
 
-// Runs against Couchbase 8 when COUCHBASE_VECTOR_URL is set
-// (couchbase://user:password@host/bucket, the scope `_default`); skipped otherwise.
-const url = process.env['COUCHBASE_VECTOR_URL'];
+// Runs against Couchbase 8 when VECTOR_COUCHBASE_URL (or DOCUMENT_COUCHBASE_URL) is set, with
+// the username and bucket of the same keys and VECTOR_COUCHBASE_PASSWORD; skipped otherwise.
 
-/** The store's options from a connection URL. */
-function storeOf(value: string): {
-  url: string;
-  username: string;
-  password: string;
-  bucket: string;
-} {
-  const parsed = new URL(value);
-  return {
-    url: `${parsed.protocol}//${parsed.host}`,
-    username: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
-    bucket: parsed.pathname.slice(1),
-  };
-}
+/** A key of the tests: `VECTOR_COUCHBASE_*`, else `DOCUMENT_COUCHBASE_*`, as the config falls back. */
+const key = (field: string): string | undefined =>
+  process.env[`VECTOR_COUCHBASE_${field}`] ?? process.env[`DOCUMENT_COUCHBASE_${field}`];
 
-describe.skipIf(url === undefined)('[2] the shared suite on Couchbase', () => {
-  const store = CouchbaseStore.create('vector-suite')
-    .couchbase(storeOf(url ?? 'couchbase://x:x@127.0.0.1/x'))
-    .attach();
+const url = key('URL');
+
+/** The server of the tests; the password only from `VECTOR_COUCHBASE_PASSWORD`, like a secret. */
+const server: DocumentCouchbaseOptions | undefined =
+  url === undefined
+    ? undefined
+    : {
+        url,
+        username: key('USERNAME') ?? 'Administrator',
+        password: process.env['VECTOR_COUCHBASE_PASSWORD'],
+        bucket: key('BUCKET') ?? 'leyyo_test',
+      };
+
+/** A cluster nobody listens on. */
+const NOWHERE: DocumentCouchbaseOptions = {
+  url: 'couchbase://127.0.0.1:1',
+  username: 'x',
+  password: 'x',
+  bucket: 'x',
+};
+
+describe.skipIf(server === undefined)('[2] the shared suite on Couchbase', () => {
+  // The vector stores share this attached store (dsr.5.5); attached when the suite runs, so a
+  // skipped suite leaves the pool empty.
+  let store: DocumentCouchbase | undefined;
+  beforeAll(() => {
+    store = DocumentCouchbase.create('vector-suite')
+      .configure(server ?? NOWHERE)
+      .attach();
+  });
 
   // Registered before the suite's own afterAll, so it runs after it: the suite drops first.
   afterAll(async () => {
-    await store.close();
+    await store?.close();
   });
 
   vectorSuite(2, {
-    attach: (name) => CouchbaseVectorStore.create(name).store(store).attach(),
+    attach: (name) =>
+      VectorCouchbase.create(name)
+        .configure(server ?? NOWHERE)
+        .attach(),
   });
 });
 
 describe('[3.1] Couchbase', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vectors.$testReset();
     documents.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
   });
 
-  it('[3.1.1] a missing store stops connect with a developer error', async () => {
-    const store = CouchbaseVectorStore.create().store('missing').attach();
-    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.document.not-found' });
+  it('[3.1.2] shares an attached store with the same parameters, else opens its own', async () => {
+    const root = DocumentCouchbase.create('app').configure(NOWHERE).attach();
+    const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    const shared = VectorCouchbase.create('shared').configure(NOWHERE).attach();
+    // Shared: the root is opened (the stub leaves it closed, so its cluster is not there yet).
+    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.document.not-open' });
+    expect(opened).toHaveBeenCalledOnce();
+    // Another bucket: a store of its own, opened with the SDK's options of .native(...).
+    const own = vi.spyOn(DocumentCouchbase.prototype, 'connect').mockResolvedValue();
+    const other = VectorCouchbase.create('other')
+      .configure({ ...NOWHERE, bucket: 'y' })
+      .native({ timeouts: { connectTimeout: 500 } })
+      .attach();
+    await expect(other.connect()).rejects.toMatchObject({ code: 'leyyo.document.not-open' });
+    expect(own).toHaveBeenCalledOnce();
+    const ownStore = own.mock.contexts[0] as DocumentCouchbase;
+    expect(ownStore).not.toBe(root);
+    expect(ownStore.$leyyo.library).toEqual({ timeouts: { connectTimeout: 500 } });
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
+  it('[3.1.3] several matching stores stop connect with a developer error', async () => {
+    DocumentCouchbase.create('one').configure(NOWHERE).attach();
+    DocumentCouchbase.create('two').configure(NOWHERE).attach();
+    const store = VectorCouchbase.create().configure(NOWHERE).attach();
+    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.vector.ambiguous-share' });
+  });
+
+  it('[3.1.4] the config falls back to DOCUMENT_COUCHBASE_*, except the secret password', () => {
+    vi.stubEnv('DOCUMENT_COUCHBASE_URL', 'couchbase://db');
+    vi.stubEnv('DOCUMENT_COUCHBASE_USERNAME', 'app');
+    vi.stubEnv('DOCUMENT_COUCHBASE_PASSWORD', 'not-read');
+    vi.stubEnv('DOCUMENT_COUCHBASE_BUCKET', 'app');
+    vi.stubEnv('VECTOR_COUCHBASE_BUCKET', 'vectors');
+    vi.stubEnv('VECTOR_COUCHBASE_TIMEOUT_MS', '2000');
+    for (const field of ['URL', 'USERNAME', 'PASSWORD', 'SCOPE']) {
+      vi.stubEnv(`VECTOR_COUCHBASE_${field}`, undefined);
+    }
+    const store = VectorCouchbase.create().configure(VECTOR_COUCHBASE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    const options = store.$leyyo.options();
+    expect(options).toMatchObject({
+      url: 'couchbase://db',
+      username: 'app',
+      bucket: 'vectors',
+      scope: '_default',
+      timeoutMs: 2000,
+    });
+    expect(options.password).toBeUndefined();
   });
 });

@@ -1,0 +1,31 @@
+import { Config, Field, Secret } from '@leyyo/core';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorQdrantConfig`, its token in `.configure(...)`. */
+export const VECTOR_QDRANT_CONFIG = 'leyyo.vector.qdrant.VectorQdrantConfig';
+
+/**
+ * The options of a Qdrant store. The other options of the client (its own request timeout,
+ * headers, connections) go to `.native(...)`.
+ */
+export interface VectorQdrantOptions extends VectorOptions {
+  /** The address of the server, e.g. `http://localhost:6333`; a path is the prefix of the API. */
+  readonly url: string;
+  /** The API key; missing for a server without authentication. */
+  readonly apiKey?: string | undefined;
+}
+
+/**
+ * The config of a Qdrant store, `VECTOR_QDRANT_*`, read only when a store uses it
+ * (`.configure(VECTOR_QDRANT_CONFIG)`). The Qdrant client reads no environment variable, so there
+ * are no aliases.
+ */
+@Config(VECTOR_QDRANT_CONFIG, { prefix: 'VECTOR_QDRANT', onDemand: true })
+export class VectorQdrantConfig implements VectorQdrantOptions {
+  /** `VECTOR_QDRANT_URL`: the address of the server. */
+  @Field('text') url!: string;
+  /** `VECTOR_QDRANT_API_KEY`: the API key; missing without authentication. */
+  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  /** `VECTOR_QDRANT_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

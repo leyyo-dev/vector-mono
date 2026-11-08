@@ -1,0 +1,56 @@
+import { Config, Field, Secret } from '@leyyo/core';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorWeaviateConfig`, its token in `.configure(...)`. */
+export const VECTOR_WEAVIATE_CONFIG = 'leyyo.vector.weaviate.VectorWeaviateConfig';
+
+/**
+ * The options of a Weaviate store: the HTTP and the gRPC address and the API key. The other
+ * options of the client (other credentials, headers, proxies, its own timeouts) go to
+ * `.native(...)`.
+ */
+export interface VectorWeaviateOptions extends VectorOptions {
+  /** The host of the REST API, e.g. `localhost`. */
+  readonly httpHost: string;
+  /** The port of the REST API; 8080 when missing. */
+  readonly httpPort?: number | undefined;
+  /** A path in front of the REST API, e.g. `/weaviate` behind a proxy. */
+  readonly httpPath?: string | undefined;
+  /** Whether the REST API is reached over TLS; `false` when missing. */
+  readonly httpSecure?: boolean | undefined;
+  /** The host of the gRPC API; `httpHost` when missing. */
+  readonly grpcHost?: string | undefined;
+  /** The port of the gRPC API; 50051 when missing. */
+  readonly grpcPort?: number | undefined;
+  /** Whether the gRPC API is reached over TLS; `httpSecure` when missing. */
+  readonly grpcSecure?: boolean | undefined;
+  /** The API key; missing for anonymous access or other credentials of `.native(...)`. */
+  readonly apiKey?: string | undefined;
+}
+
+/**
+ * The config of a Weaviate store, `VECTOR_WEAVIATE_*`, read only when a store uses it
+ * (`.configure(VECTOR_WEAVIATE_CONFIG)`). The Weaviate client reads no environment variable, so
+ * there are no aliases.
+ */
+@Config(VECTOR_WEAVIATE_CONFIG, { prefix: 'VECTOR_WEAVIATE', onDemand: true })
+export class VectorWeaviateConfig implements VectorWeaviateOptions {
+  /** `VECTOR_WEAVIATE_HTTP_HOST`: the host of the REST API. */
+  @Field('text') httpHost!: string;
+  /** `VECTOR_WEAVIATE_HTTP_PORT`: the port of the REST API; 8080 when missing. */
+  @Field('integer | undefined') httpPort: number | undefined;
+  /** `VECTOR_WEAVIATE_HTTP_PATH`: a path in front of the REST API. */
+  @Field('text | undefined') httpPath: string | undefined;
+  /** `VECTOR_WEAVIATE_HTTP_SECURE`: whether the REST API is reached over TLS. */
+  @Field('boolean | undefined') httpSecure: boolean | undefined;
+  /** `VECTOR_WEAVIATE_GRPC_HOST`: the host of the gRPC API; the HTTP host when missing. */
+  @Field('text | undefined') grpcHost: string | undefined;
+  /** `VECTOR_WEAVIATE_GRPC_PORT`: the port of the gRPC API; 50051 when missing. */
+  @Field('integer | undefined') grpcPort: number | undefined;
+  /** `VECTOR_WEAVIATE_GRPC_SECURE`: whether the gRPC API is reached over TLS. */
+  @Field('boolean | undefined') grpcSecure: boolean | undefined;
+  /** `VECTOR_WEAVIATE_API_KEY`: the API key; missing for anonymous access. */
+  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  /** `VECTOR_WEAVIATE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

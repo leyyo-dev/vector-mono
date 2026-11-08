@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { QdrantClient, type QdrantClientParams, type Schemas } from '@qdrant/js-client-rest';
+import { logger } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -15,21 +16,34 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorQdrantConfig, type VectorQdrantOptions } from './config/qdrant.config.ts';
 
-/** Options a Qdrant setup collects, by setup method. */
-export interface QdrantVectorSetupOptions extends VectorSetupOptions {
-  readonly qdrant?: QdrantClientParams;
-}
+/**
+ * The library's own options of `.native(...)`: the client's request timeout, headers, connections,
+ * the version check. The address and the API key are the options'.
+ */
+export type VectorQdrantNative = Omit<
+  QdrantClientParams,
+  'url' | 'host' | 'port' | 'https' | 'prefix' | 'apiKey'
+>;
 
-/** The setup of `QdrantVectorStore`: `.vector(...)`, `.qdrant({ url, apiKey })`, `.attach()`. */
-export class QdrantVectorSetup extends VectorSetup<QdrantVectorStore, QdrantVectorSetupOptions> {
-  /** The options of Qdrant's `QdrantClient`, passed through; required. */
-  qdrant(options: QdrantClientParams): this {
-    return this.set('qdrant', options);
-  }
-}
+/**
+ * The setup of `VectorQdrant`: `.configure(...)`, `.native(...)` with the options of the client,
+ * `.attach()`.
+ */
+export class VectorQdrantSetup extends VectorSetup<
+  VectorQdrant,
+  VectorQdrantOptions,
+  VectorQdrantOptions,
+  VectorQdrantNative
+> {}
+
+const log = logger.named('leyyo.vector.qdrant');
+
+/** The keys of the client's options that the options of the store set. */
+const OWN_KEYS = ['url', 'host', 'port', 'https', 'prefix', 'apiKey'] as const;
 
 /** The payload key that keeps the id of a record; a metadata field never starts with `_`. */
 const ID_KEY = '_id';
@@ -50,27 +64,51 @@ const INDEXES = { string: 'keyword', number: 'float', boolean: 'bool' } as const
 const MESSAGE_STATUS = /^Unexpected Response: (\d{3})/;
 
 /**
- * A Qdrant store: `QdrantVectorStore.create('docs').qdrant({ url, apiKey }).attach()`. A
- * collection is a Qdrant collection; the declared fields get payload indexes. Qdrant takes UUIDs
- * or numbers as ids, so another id becomes a UUID v5 of it and is kept in the payload; a `cosine`
- * collection keeps its vectors at unit length, so they come back normalized.
+ * A Qdrant store: `VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach()` reads
+ * `VECTOR_QDRANT_*`, `.configure({ url, apiKey })` takes the options. A collection is a Qdrant
+ * collection; the declared fields get payload indexes. Qdrant takes UUIDs or numbers as ids, so
+ * another id becomes a UUID v5 of it and is kept in the payload; a `cosine` collection keeps its
+ * vectors at unit length, so they come back normalized.
  */
-export class QdrantVectorStore extends VectorStore<QdrantClient> {
-  private readonly _options: QdrantClientParams;
+export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> {
+  private readonly _library: VectorQdrantNative;
 
   /** The setup of a Qdrant store. */
-  static create(name?: string): QdrantVectorSetup {
-    return new QdrantVectorSetup(name, (o, n) => new QdrantVectorStore(n, o), ['qdrant']);
+  static create(name?: string): VectorQdrantSetup {
+    return new VectorQdrantSetup(
+      name,
+      (settings, n, library) => new VectorQdrant(n, settings, library),
+      VectorQdrantConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<QdrantVectorSetupOptions>) {
-    super('qdrant', name, options.vector?.timeoutMs);
-    // attach() checks that .qdrant(...) was called.
-    this._options = options.qdrant ?? {};
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorQdrantOptions, VectorQdrantOptions>,
+    library: VectorQdrantNative | undefined,
+  ) {
+    super('qdrant', name, settings, library);
+    this._library = library ?? {};
   }
 
+  /** Creates the client; the url and the API key of the options win over `.native(...)`. */
   protected async open(): Promise<QdrantClient> {
-    const client = new QdrantClient({ checkCompatibility: false, ...this._options });
+    const { url, apiKey } = this.resolved();
+    for (const key of OWN_KEYS) {
+      if ((this._library as QdrantClientParams)[key] !== undefined) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+    }
+    // Only the url of the options gives the address: the client refuses a url with a host.
+    const library = Object.fromEntries(
+      Object.entries(this._library).filter(([k]) => !(OWN_KEYS as readonly string[]).includes(k)),
+    ) as VectorQdrantNative;
+    const client = new QdrantClient({
+      checkCompatibility: false,
+      ...library,
+      url,
+      ...(apiKey === undefined ? {} : { apiKey }),
+    });
     await client.getCollections();
     return client;
   }

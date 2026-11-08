@@ -1,0 +1,24 @@
+import { Config, Field } from '@leyyo/core';
+import { SqlSqliteConfig, type SqlSqliteOptions } from '@leyyo/sql-sqlite';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorSqliteConfig`, its token in `.configure(...)`. */
+export const VECTOR_SQLITE_CONFIG = 'leyyo.vector.sqlite.VectorSqliteConfig';
+
+/** The options of a SQLite vector store: those of the connection of `@leyyo/sql-sqlite` it runs on. */
+export interface VectorSqliteOptions extends SqlSqliteOptions, VectorOptions {}
+
+/**
+ * The config of a SQLite vector store, `VECTOR_SQLITE_*`, read only when a store uses it
+ * (`.configure(VECTOR_SQLITE_CONFIG)`). It is `SqlSqliteConfig` under its own prefix: a key that is
+ * not set falls back to `SQL_SQLITE_*`.
+ */
+@Config(VECTOR_SQLITE_CONFIG, {
+  prefix: 'VECTOR_SQLITE',
+  onDemand: true,
+  fallback: 'SQL_SQLITE',
+})
+export class VectorSqliteConfig extends SqlSqliteConfig implements VectorSqliteOptions {
+  /** `VECTOR_SQLITE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

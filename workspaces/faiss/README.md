@@ -36,11 +36,45 @@ The Faiss driver of `@leyyo/vector`, in the process, on `faiss-node`. Applicatio
 here (`faiss`).
 
 ```ts
-import { FaissVectorStore } from '@leyyo/vector-faiss';
+import { VECTOR_FAISS_CONFIG, VectorFaiss } from '@leyyo/vector-faiss';
 
-FaissVectorStore.create('docs').faiss({ folder: './data/faiss' }).attach(); // {} for memory only
+VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach(); // reads VECTOR_FAISS_*
+VectorFaiss.create('docs').configure({ folder: './data/faiss' }).attach(); // {} for memory only
 ```
+
+| Key                       | Option      | Meaning                                                    |
+| ------------------------- | ----------- | ---------------------------------------------------------- |
+| `VECTOR_FAISS_FOLDER`     | `folder`    | the folder of the collections; in memory only when missing |
+| `VECTOR_FAISS_TIMEOUT_MS` | `timeoutMs` | how long a call may take                                   |
+
+The config is read only when a store uses it. A store named other than `main` reads
+`VECTOR_FAISS_<NAME>_*` (`VECTOR_FAISS_DOCS_FOLDER`).
 
 Every collection is an exact flat index, built again on the first query after a change. Faiss has
 no filters, so queries take none. With a folder, the collections are read at connect and written
 at close.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                       | Type                 | Default    | Secret | Aliases |
+| ------------------------- | -------------------- | ---------- | ------ | ------- |
+| `VECTOR_FAISS_FOLDER`     | text \| undefined    | (optional) |        |         |
+| `VECTOR_FAISS_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

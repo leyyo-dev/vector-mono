@@ -1,7 +1,7 @@
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { Token } from '@leyyo/core';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { config, ConfigLoadError, envSource } from '@leyyo/core';
 import { sqls, type SqlServerOptions } from '@leyyo/sql';
-import { PostgresDatabase } from '@leyyo/sql-postgres';
+import { SqlPostgres } from '@leyyo/sql-postgres';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
@@ -10,11 +10,11 @@ import {
   vectors,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { PostgresVectorStore } from '@leyyo/vector-postgres';
+import { VECTOR_POSTGRES_CONFIG, VectorPostgres } from '@leyyo/vector-postgres';
+import { server } from './server.ts';
 
-// Runs against a real server with pgvector when PGVECTOR_URL is set
-// (postgres://user:password@host:port/database); skipped otherwise.
-const url = process.env['PGVECTOR_URL'];
+// Runs against a real server with pgvector when VECTOR_POSTGRES_HOST (or SQL_POSTGRES_HOST) is
+// set, with VECTOR_POSTGRES_PASSWORD; skipped otherwise.
 
 /** A server nobody listens on. */
 const NOWHERE: SqlServerOptions = {
@@ -26,39 +26,40 @@ const NOWHERE: SqlServerOptions = {
   connectTimeoutMs: 1000,
 };
 
-/** The options of `.sql(...)` from a connection URL. */
-function optionsOf(value: string): SqlServerOptions {
-  const parsed = new URL(value);
-  return {
-    host: parsed.hostname,
-    ...(parsed.port === '' ? {} : { port: Number(parsed.port) }),
-    database: parsed.pathname.slice(1),
-    user: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
-  };
-}
+describe.skipIf(server === undefined)('[2] the shared suite on PostgreSQL', () => {
+  // The vector stores share this attached connection (dsr.5.5); attached when the suite runs, so a
+  // skipped suite leaves the pool empty.
+  let sql: SqlPostgres | undefined;
+  beforeAll(() => {
+    sql = SqlPostgres.create('vector-suite')
+      .configure(server ?? NOWHERE)
+      .attach();
+  });
 
-describe.skipIf(url === undefined)('[2] the shared suite on PostgreSQL', () => {
-  const sql = PostgresDatabase.create('vector-suite')
-    .sql(url === undefined ? NOWHERE : optionsOf(url))
-    .attach();
-
+  // Registered before the suite's own afterAll, so it runs after it: the suite drops first.
   afterAll(async () => {
-    await sql.close();
+    await sql?.close();
   });
 
   vectorSuite(2, {
-    attach: (name) => PostgresVectorStore.create(name).database('vector-suite').attach(),
+    attach: (name) =>
+      VectorPostgres.create(name)
+        .configure(server ?? NOWHERE)
+        .attach(),
   });
 
   it('[2.7.1] a table that is not a collection is VectorQueryError', async () => {
-    const store = PostgresVectorStore.create('plain').database(sql).attach();
+    const store = VectorPostgres.create('plain')
+      .configure(server ?? NOWHERE)
+      .attach();
     await store.connect();
+    expect(store.database).toBe(sql);
     const table = `leyyo_plain_${String(process.pid)}`;
-    await sql.execute(`CREATE TABLE ${table} (id text)`);
+    await sql?.execute(`CREATE TABLE ${table} (id text)`);
     await expect(store.query(table, { vector: [1], limit: 1 })).rejects.toThrow(VectorQueryError);
-    await sql.execute(`DROP TABLE ${table}`);
+    await sql?.execute(`DROP TABLE ${table}`);
     await store.close();
+    expect(sql?.isConnected).toBe(true);
   });
 });
 
@@ -66,39 +67,79 @@ describe('[3.1] PostgreSQL', () => {
   afterEach(() => {
     vectors.$testReset();
     sqls.$testReset();
-  });
-
-  it('[3.1.1] takes the database by its name, `default` without one, or itself', async () => {
-    const main = PostgresDatabase.create().sql(NOWHERE).attach();
-    const other = PostgresDatabase.create('other').sql(NOWHERE).attach();
-    for (const setup of [
-      PostgresVectorStore.create('a'),
-      PostgresVectorStore.create('b').database('other'),
-      PostgresVectorStore.create('c').database(other),
-    ]) {
-      await expect(setup.attach().connect()).rejects.toThrow(VectorUnavailableError);
-    }
-    expect(main.isConnected).toBe(false);
-    const byToken = PostgresVectorStore.create('d')
-      .database(new Token<PostgresDatabase>('other-db'))
-      .attach();
-    await expect(byToken.connect()).rejects.toThrow();
-  });
-
-  it('[3.1.2] a missing database stops connect with a developer error', async () => {
-    const store = PostgresVectorStore.create().database('missing').attach();
-    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.sql.not-found' });
+    config.$testReset();
+    vi.unstubAllEnvs();
   });
 
   it('[3.1.3] maps the errors of pg through the mapping of @leyyo/sql-postgres', () => {
-    const store = PostgresVectorStore.create().attach();
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pgError = (code: string): Error => Object.assign(new Error('pg failed'), { code });
-    // Before connect the database is not known: everything is VectorDatabaseError.
+    // Before connect the connection is not known: everything is VectorDatabaseError.
     expect(store.mapError(pgError('42P01'))).toBeInstanceOf(VectorDatabaseError);
-    (store as unknown as { _resolved: PostgresDatabase })._resolved = PostgresDatabase.create('pg')
-      .sql(NOWHERE)
-      .attach();
+    (store as unknown as { _database: SqlPostgres })._database = SqlPostgres.create('pg')
+      .configure(NOWHERE)
+      .$leyyo.build();
     expect(store.mapError(pgError('42P01'))).toBeInstanceOf(VectorQueryError);
     expect(store.mapError(pgError('28P01'))).toBeInstanceOf(VectorAuthenticationError);
+  });
+
+  it('[3.1.4] shares an attached connection with the same parameters, else opens its own', async () => {
+    const root = SqlPostgres.create('app').configure(NOWHERE).attach();
+    const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    const shared = VectorPostgres.create('shared').configure(NOWHERE).attach();
+    // Shared: the root is opened (the stub leaves it closed, so its pool is not there yet).
+    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.sql.not-open' });
+    expect(opened).toHaveBeenCalledOnce();
+    expect(shared.database).toBe(root);
+    // The schema is the store's own field: it does not keep the connection from being shared.
+    const schema = VectorPostgres.create('schema')
+      .configure({ ...NOWHERE, schema: 'vectors' })
+      .attach();
+    await expect(schema.connect()).rejects.toMatchObject({ code: 'leyyo.sql.not-open' });
+    expect(opened).toHaveBeenCalledTimes(2);
+    const other = VectorPostgres.create('other')
+      .configure({ ...NOWHERE, database: 'y' })
+      .attach();
+    await expect(other.connect()).rejects.toThrow(VectorUnavailableError);
+    expect(other.database).toBeUndefined();
+    expect(other.isConnected).toBe(false);
+  });
+
+  it('[3.1.5] several matching connections stop connect with a developer error', async () => {
+    SqlPostgres.create('one').configure(NOWHERE).attach();
+    SqlPostgres.create('two').configure(NOWHERE).attach();
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
+    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.vector.ambiguous-share' });
+  });
+
+  it('[3.1.6] the config falls back to SQL_POSTGRES_*, except the secret password', async () => {
+    vi.stubEnv('SQL_POSTGRES_HOST', 'db');
+    vi.stubEnv('SQL_POSTGRES_DATABASE', 'app');
+    vi.stubEnv('SQL_POSTGRES_USER', 'app');
+    vi.stubEnv('SQL_POSTGRES_PASSWORD', 'not-read');
+    vi.stubEnv('VECTOR_POSTGRES_SCHEMA', 'vectors');
+    vi.stubEnv('VECTOR_POSTGRES_TIMEOUT_MS', '2000');
+    for (const key of ['PGHOST', 'PGDATABASE', 'PGUSER']) {
+      vi.stubEnv(key, undefined);
+    }
+    for (const field of ['HOST', 'DATABASE', 'USER', 'PASSWORD']) {
+      vi.stubEnv(`VECTOR_POSTGRES_${field}`, undefined);
+    }
+    const store = VectorPostgres.create().configure(VECTOR_POSTGRES_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    const options = store.$leyyo.options();
+    expect(options).toMatchObject({
+      host: 'db',
+      database: 'app',
+      user: 'app',
+      schema: 'vectors',
+      timeoutMs: 2000,
+    });
+    expect(options.password).toBeUndefined();
+    const empty = VectorPostgres.create('none').configure(VECTOR_POSTGRES_CONFIG).attach();
+    vi.stubEnv('SQL_POSTGRES_HOST', undefined);
+    config.$testReset();
+    config.load({ sources: [envSource()] });
+    await expect(empty.connect()).rejects.toBeInstanceOf(ConfigLoadError);
   });
 });

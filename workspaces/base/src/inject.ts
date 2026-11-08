@@ -1,10 +1,10 @@
 import { builtin, registry } from '@leyyo/core';
-import type { VectorStore } from './store.ts';
-import { vectors, type VectorStoreClass } from './pool.ts';
+import type { VectorBase } from './base.ts';
+import { vectors, type VectorBaseClass } from './pool.ts';
 
 /** What `@InjectVector` was given. */
 interface InjectVectorOptions {
-  readonly cls?: VectorStoreClass<VectorStore>;
+  readonly cls?: VectorBaseClass<VectorBase>;
   readonly name?: string;
 }
 
@@ -15,7 +15,7 @@ const injectVectorDef = builtin('leyyo.vector.InjectVector', () =>
     category: 'di',
     tags: ['vector'],
     replace: ({ cls, name }) => ({
-      get: (): VectorStore => (cls === undefined ? vectors.get(name) : vectors.get(cls, name)),
+      get: (): VectorBase => (cls === undefined ? vectors.get(name) : vectors.get(cls, name)),
     }),
   }),
 );
@@ -28,13 +28,13 @@ type VectorAccessorDecorator<T> = <This>(
 
 /**
  * Injects a vector store of the pool, read on every access, so the order of setup and
- * bootstrap does not matter: `@InjectVector('docs') accessor store!: VectorStore`, typed with
- * `@InjectVector(QdrantVectorStore, 'docs') accessor qdrant!: QdrantVectorStore`. Without a name it is
- * `default`; a missing connection, or one of another class, throws on access.
+ * bootstrap does not matter: `@InjectVector('docs') accessor store!: VectorBase`, typed with
+ * `@InjectVector(VectorQdrant, 'docs') accessor qdrant!: VectorQdrant`. Without a name it is
+ * `main`; a missing connection, or one of another class, throws on access.
  */
 export const InjectVector = injectVectorDef.factory(
-  <D extends VectorStore = VectorStore>(
-    clsOrName?: VectorStoreClass<D> | string,
+  <D extends VectorBase = VectorBase>(
+    clsOrName?: VectorBaseClass<D> | string,
     name?: string,
   ): VectorAccessorDecorator<D> => {
     const options: InjectVectorOptions =

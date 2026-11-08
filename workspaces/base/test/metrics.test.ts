@@ -16,7 +16,7 @@ describe('[7.1] metrics', () => {
     const service = new MetricsService();
     vectorMetrics.attach(service);
     vectorMetrics.attach(service);
-    const store = FakeStore.create('main').fake({}).attach();
+    const store = FakeStore.create('main').configure({}).attach();
     await store.connect();
     await store.createCollection('items', { dimension: 2 });
     await store.hasCollection('items');
@@ -63,7 +63,7 @@ describe('[7.1] metrics', () => {
   });
 
   it('[7.1.2] nothing is measured before the metrics are attached', async () => {
-    const store = FakeStore.create('quiet').fake({}).attach();
+    const store = FakeStore.create('quiet').configure({}).attach();
     await store.connect();
     await store.ping();
     config.load({ sources: [{ name: 'test', keys: () => [], get: () => undefined }] });

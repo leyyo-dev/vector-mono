@@ -38,11 +38,51 @@ The Qdrant driver of `@leyyo/vector`, on `@qdrant/js-client-rest`. Applications 
 client from here (`qdrant`) and never install it themselves.
 
 ```ts
-import { QdrantVectorStore } from '@leyyo/vector-qdrant';
+import { VECTOR_QDRANT_CONFIG, VectorQdrant } from '@leyyo/vector-qdrant';
 
-QdrantVectorStore.create('docs').qdrant({ url: 'http://localhost:6333', apiKey }).attach();
+VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach(); // reads VECTOR_QDRANT_*
+VectorQdrant.create('docs')
+  .configure({ url: 'http://localhost:6333', apiKey, timeoutMs: 5_000 })
+  .native({ timeout: 10_000 })
+  .attach();
 ```
+
+| Key                        | Field       | Notes                                     |
+| -------------------------- | ----------- | ----------------------------------------- |
+| `VECTOR_QDRANT_URL`        | `url`       | required; a path is the prefix of the API |
+| `VECTOR_QDRANT_API_KEY`    | `apiKey`    | secret; missing without authentication    |
+| `VECTOR_QDRANT_TIMEOUT_MS` | `timeoutMs` | how long a call may take                  |
+
+A store named other than `main` reads `VECTOR_QDRANT_<NAME>_*`. The client reads no environment
+variable, so there are no aliases. `.native(...)` takes the rest of the client's options (its
+request timeout, headers, connections); the url and the API key of the options win.
 
 A collection is a Qdrant collection; the declared fields get payload indexes. An id that is not a
 UUID becomes a UUID v5 of it, kept in the payload. A `cosine` collection keeps its vectors at unit
 length, so they come back normalized.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                        | Type                 | Default    | Secret | Aliases |
+| -------------------------- | -------------------- | ---------- | ------ | ------- |
+| `VECTOR_QDRANT_URL`        | text                 | (required) |        |         |
+| `VECTOR_QDRANT_API_KEY`    | text \| undefined    | (optional) | secret |         |
+| `VECTOR_QDRANT_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

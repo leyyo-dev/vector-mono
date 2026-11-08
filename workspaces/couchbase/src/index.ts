@@ -1,8 +1,13 @@
 import './guard.ts';
 
 export {
-  CouchbaseVectorSetup,
-  CouchbaseVectorStore,
-  type CouchbaseVectorNative,
-  type CouchbaseVectorSetupOptions,
+  VECTOR_COUCHBASE_CONFIG,
+  VectorCouchbaseConfig,
+  type VectorCouchbaseOptions,
+} from './config/couchbase.config.ts';
+export {
+  VectorCouchbase,
+  VectorCouchbaseSetup,
+  type VectorCouchbaseConnection,
+  type VectorCouchbaseNative,
 } from './couchbase.ts';

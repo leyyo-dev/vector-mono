@@ -37,10 +37,58 @@ The Milvus driver of `@leyyo/vector`, on `@zilliz/milvus2-sdk-node`; Zilliz Clou
 Applications import the client from here (`milvus`).
 
 ```ts
-import { MilvusVectorStore } from '@leyyo/vector-milvus';
+import { VECTOR_MILVUS_CONFIG, VectorMilvus } from '@leyyo/vector-milvus';
 
-MilvusVectorStore.create('docs').milvus({ address: 'localhost:19530', token }).attach();
+VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach(); // reads VECTOR_MILVUS_*
+VectorMilvus.create('docs')
+  .configure({ address: 'localhost:19530', token })
+  .native({ tls: { rootCertPath } })
+  .attach();
 ```
+
+| Key                        | Field       | Notes                                       |
+| -------------------------- | ----------- | ------------------------------------------- |
+| `VECTOR_MILVUS_ADDRESS`    | `address`   | required; `host:19530` or a Zilliz endpoint |
+| `VECTOR_MILVUS_TOKEN`      | `token`     | secret; `user:password` or a Zilliz API key |
+| `VECTOR_MILVUS_USERNAME`   | `username`  | instead of a token                          |
+| `VECTOR_MILVUS_PASSWORD`   | `password`  | secret                                      |
+| `VECTOR_MILVUS_DATABASE`   | `database`  | `default` when missing                      |
+| `VECTOR_MILVUS_SSL`        | `ssl`       | TLS; from the address when missing          |
+| `VECTOR_MILVUS_TIMEOUT_MS` | `timeoutMs` | how long a call may take                    |
+
+A store named other than `main` reads `VECTOR_MILVUS_<NAME>_*`. The client reads no environment
+variable, so there are no aliases. `.native(...)` takes the rest of the client's options (TLS
+files, the gRPC channel, retries, its timeout, logging); the options win.
 
 A collection has the fields `id` (VarChar), `embedding` and `metadata` (JSON), an HNSW index of
 its metric, and is loaded when it is created; reads and queries run with strong consistency.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                        | Type                 | Default    | Secret | Aliases |
+| -------------------------- | -------------------- | ---------- | ------ | ------- |
+| `VECTOR_MILVUS_ADDRESS`    | text                 | (required) |        |         |
+| `VECTOR_MILVUS_TOKEN`      | text \| undefined    | (optional) | secret |         |
+| `VECTOR_MILVUS_USERNAME`   | text \| undefined    | (optional) |        |         |
+| `VECTOR_MILVUS_PASSWORD`   | text \| undefined    | (optional) | secret |         |
+| `VECTOR_MILVUS_DATABASE`   | text \| undefined    | (optional) |        |         |
+| `VECTOR_MILVUS_SSL`        | boolean \| undefined | (optional) |        |         |
+| `VECTOR_MILVUS_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

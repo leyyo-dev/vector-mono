@@ -36,10 +36,57 @@ The Chroma driver of `@leyyo/vector`, on `chromadb`. Applications import the cli
 (`chroma`).
 
 ```ts
-import { ChromaVectorStore } from '@leyyo/vector-chroma';
+import { VECTOR_CHROMA_CONFIG, VectorChroma } from '@leyyo/vector-chroma';
 
-ChromaVectorStore.create('docs').chroma({ host: 'localhost', port: 8000 }).attach();
+VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach(); // reads VECTOR_CHROMA_*
+VectorChroma.create('docs')
+  .configure({ host: 'localhost', port: 8000 })
+  .native({ headers: { 'X-Team': 'search' } })
+  .attach();
 ```
+
+| Key                        | Field       | Notes                                      |
+| -------------------------- | ----------- | ------------------------------------------ |
+| `VECTOR_CHROMA_HOST`       | `host`      | required                                   |
+| `VECTOR_CHROMA_PORT`       | `port`      | 8000 when missing                          |
+| `VECTOR_CHROMA_SSL`        | `ssl`       | HTTPS; `false` when missing                |
+| `VECTOR_CHROMA_TENANT`     | `tenant`    | alias `CHROMA_TENANT`                      |
+| `VECTOR_CHROMA_DATABASE`   | `database`  | alias `CHROMA_DATABASE`                    |
+| `VECTOR_CHROMA_API_KEY`    | `apiKey`    | secret, sent as `x-chroma-token`; no alias |
+| `VECTOR_CHROMA_TIMEOUT_MS` | `timeoutMs` | how long a call may take                   |
+
+A store named other than `main` reads `VECTOR_CHROMA_<NAME>_*`. `.native(...)` takes the rest of
+the client's options (headers, fetch options); the options win.
 
 A collection is a Chroma collection without an embedding function. An upsert replaces a known
 record (delete and add), since Chroma's own upsert merges metadata.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                        | Type                 | Default    | Secret | Aliases           |
+| -------------------------- | -------------------- | ---------- | ------ | ----------------- |
+| `VECTOR_CHROMA_HOST`       | text                 | (required) |        |                   |
+| `VECTOR_CHROMA_PORT`       | integer \| undefined | (optional) |        |                   |
+| `VECTOR_CHROMA_SSL`        | boolean \| undefined | (optional) |        |                   |
+| `VECTOR_CHROMA_TENANT`     | text \| undefined    | (optional) |        | `CHROMA_TENANT`   |
+| `VECTOR_CHROMA_DATABASE`   | text \| undefined    | (optional) |        | `CHROMA_DATABASE` |
+| `VECTOR_CHROMA_API_KEY`    | text \| undefined    | (optional) | secret |                   |
+| `VECTOR_CHROMA_TIMEOUT_MS` | integer \| undefined | (optional) |        |                   |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

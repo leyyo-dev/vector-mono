@@ -1,25 +1,24 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config, ConfigLoadError, envSource } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { AwsVectorStore } from '@leyyo/vector-aws';
+import { VECTOR_AWS_CONFIG, VectorAws } from '@leyyo/vector-aws';
 
-// Runs against Amazon S3 Vectors when S3_VECTORS_BUCKET names a vector bucket (credentials and
-// region from the environment, as the AWS SDK reads them); skipped otherwise.
-const bucket = process.env['S3_VECTORS_BUCKET'];
+// Runs against Amazon S3 Vectors when VECTOR_AWS_BUCKET names a vector bucket (with
+// VECTOR_AWS_REGION; credentials from the environment, as the AWS SDK reads them); skipped
+// otherwise.
+const bucket = process.env['VECTOR_AWS_BUCKET'];
+const region = process.env['VECTOR_AWS_REGION'];
 
-/** A client that reaches nobody. */
-const NOWHERE = {
-  endpoint: 'http://127.0.0.1:1',
-  region: 'us-east-1',
-  credentials: { accessKeyId: 'x', secretAccessKey: 'x' },
-  maxAttempts: 1,
-};
+/** Options of a store that reaches nobody, and the client's credentials and tries. */
+const NOWHERE = { bucket: 'x', endpoint: 'http://127.0.0.1:1', region: 'us-east-1' };
+const NOWHERE_CLIENT = { credentials: { accessKeyId: 'x', secretAccessKey: 'x' }, maxAttempts: 1 };
 
 describe.skipIf(bucket === undefined)('[2] the shared suite on S3 Vectors', () => {
   vectorSuite(2, {
     attach: (name) =>
-      AwsVectorStore.create(name)
-        .s3vectors({ vectorBucketName: bucket ?? '' })
+      VectorAws.create(name)
+        .configure({ bucket: bucket ?? '', ...(region === undefined ? {} : { region }) })
         .attach(),
   });
 });
@@ -30,17 +29,61 @@ describe('[3.1] S3 Vectors', () => {
   });
 
   it('[3.1.1] an endpoint that cannot be reached stops connect', async () => {
-    const store = AwsVectorStore.create('missing')
-      .s3vectors({ vectorBucketName: 'x', client: NOWHERE })
-      .attach();
+    const store = VectorAws.create('missing').configure(NOWHERE).native(NOWHERE_CLIENT).attach();
     await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
     expect(store.isConnected).toBe(false);
   });
 
   it('[3.1.2] has no dot collections', () => {
-    const store = AwsVectorStore.create('metrics')
-      .s3vectors({ vectorBucketName: 'x', client: NOWHERE })
-      .attach();
+    const store = VectorAws.create('metrics').configure(NOWHERE).native(NOWHERE_CLIENT).attach();
     expect(store.metrics).toEqual(['cosine', 'euclidean']);
+  });
+});
+
+describe('[3.2] config', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
+  });
+
+  it('[3.2.1] VECTOR_AWS_* wins over the SDK variables, which are aliases', () => {
+    // The keys themselves would win over their aliases.
+    vi.stubEnv('VECTOR_AWS_REGION', undefined);
+    vi.stubEnv('VECTOR_AWS_ENDPOINT', undefined);
+    vi.stubEnv('VECTOR_AWS_BUCKET', 'vectors');
+    vi.stubEnv('VECTOR_AWS_TIMEOUT_MS', '5000');
+    vi.stubEnv('AWS_REGION', 'eu-west-1');
+    vi.stubEnv('AWS_ENDPOINT_URL_S3VECTORS', 'http://s3vectors:4566');
+    vi.stubEnv('VECTOR_AWS_DOCS_BUCKET', 'docs');
+    vi.stubEnv('VECTOR_AWS_DOCS_REGION', 'eu-central-1');
+    const main = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
+    const docs = VectorAws.create('docs').configure(VECTOR_AWS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(main.$leyyo.options()).toMatchObject({
+      bucket: 'vectors',
+      region: 'eu-west-1',
+      endpoint: 'http://s3vectors:4566',
+      timeoutMs: 5000,
+    });
+    expect(docs.$leyyo.options()).toMatchObject({ bucket: 'docs', region: 'eu-central-1' });
+  });
+
+  it('[3.2.2] AWS_ENDPOINT_URL is the last alias of the endpoint', () => {
+    for (const key of ['VECTOR_AWS_ENDPOINT', 'AWS_ENDPOINT_URL_S3VECTORS']) {
+      vi.stubEnv(key, undefined);
+    }
+    vi.stubEnv('VECTOR_AWS_BUCKET', 'vectors');
+    vi.stubEnv('AWS_ENDPOINT_URL', 'http://aws:4566');
+    const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({ endpoint: 'http://aws:4566' });
+  });
+
+  it('[3.2.3] a missing bucket stops connect with the config error', async () => {
+    vi.stubEnv('VECTOR_AWS_BUCKET', undefined);
+    const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
   });
 });

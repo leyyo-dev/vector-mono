@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-aws",
-  "version": "4.1.3",
+  "version": "4.1.4",
   "description": "The Amazon S3 Vectors driver of the Leyyo vector base, on @aws-sdk/client-s3vectors",
   "keywords": [
     "leyyo",
@@ -56,11 +56,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.64",
+    "@leyyo/core": "^4.1.78",
     "@leyyo/vector": "^4.1.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.64",
+    "@leyyo/core": "^4.1.78",
     "@leyyo/vector": "*"
   },
   "dependencies": {

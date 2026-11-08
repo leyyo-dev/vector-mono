@@ -1,16 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config, envSource } from '@leyyo/core';
+import { cache } from '@leyyo/cache';
+import { CacheRedis } from '@leyyo/cache-redis';
 import { VectorQueryError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { RedisVectorStore } from '@leyyo/vector-redis';
+import { VECTOR_REDIS_CONFIG, VectorRedis } from '@leyyo/vector-redis';
 
-// Runs when REDIS_VECTOR_URL names a Redis 8 (or Redis Stack); skipped otherwise.
-const url = process.env['REDIS_VECTOR_URL'];
+// Runs when VECTOR_REDIS_URL names a Redis 8 (or Redis Stack); skipped otherwise.
+const url = process.env['VECTOR_REDIS_URL'];
 
 describe.skipIf(url === undefined)('[2] the shared suite on Redis', () => {
   vectorSuite(2, {
     attach: (name) =>
-      RedisVectorStore.create(name)
-        .redis({ url: url ?? '' })
+      VectorRedis.create(name)
+        .configure({ url: url ?? '' })
         .attach(),
   });
 });
@@ -18,19 +21,24 @@ describe.skipIf(url === undefined)('[2] the shared suite on Redis', () => {
 describe('[3.1] Redis', () => {
   afterEach(() => {
     vectors.$testReset();
+    cache.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
   });
 
   it('[3.1.1] a server that cannot be reached stops connect', async () => {
-    const store = RedisVectorStore.create('missing')
-      .redis({ url: 'redis://127.0.0.1:1', socket: { reconnectStrategy: false } })
+    const store = VectorRedis.create('missing')
+      .configure({ url: 'redis://127.0.0.1:1' })
+      .native({ socket: { reconnectStrategy: false } })
       .attach();
     await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
     expect(store.isConnected).toBe(false);
+    expect(store.connection).toBeUndefined();
   });
 
   it.skipIf(url === undefined)('[3.1.2] keeps texts with commas and spaces whole', async () => {
-    const store = RedisVectorStore.create('tags')
-      .redis({ url: url ?? '', keyPrefix: `vt${String(process.pid)}:` })
+    const store = VectorRedis.create('tags')
+      .configure({ url: url ?? '', keyPrefix: `vt${String(process.pid)}:` })
       .attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, fields: { title: 'string' } });
@@ -53,5 +61,40 @@ describe('[3.1] Redis', () => {
     ).rejects.toThrow(VectorQueryError);
     await store.dropCollection('docs');
     await store.close();
+  });
+
+  it('[3.1.3] shares an attached cache connection with the same url and prefix', async () => {
+    const root = CacheRedis.create('app').configure({ url: 'redis://127.0.0.1:1' }).attach();
+    const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    const shared = VectorRedis.create('shared')
+      .configure({ url: 'redis://127.0.0.1:1', keyPrefix: 'docs:' })
+      .attach();
+    // Shared: the root is opened (the stub leaves it closed, so its client is not there yet).
+    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.cache.not-open' });
+    expect(opened).toHaveBeenCalledOnce();
+    expect(root.isConnected).toBe(false);
+  });
+
+  it('[3.1.4] several matching cache connections stop connect with a developer error', async () => {
+    CacheRedis.create('one').configure({ url: 'redis://127.0.0.1:1' }).attach();
+    CacheRedis.create('two').configure({ url: 'redis://127.0.0.1:1' }).attach();
+    const store = VectorRedis.create().configure({ url: 'redis://127.0.0.1:1' }).attach();
+    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.vector.ambiguous-share' });
+  });
+
+  it('[3.1.5] the config falls back to CACHE_REDIS_*, except the secret URL', () => {
+    vi.stubEnv('CACHE_REDIS_URL', 'redis://not-read:6379');
+    vi.stubEnv('CACHE_REDIS_PREFIX', 'svc');
+    vi.stubEnv('VECTOR_REDIS_URL', 'redis://vectors:6379');
+    vi.stubEnv('VECTOR_REDIS_KEY_PREFIX', 'docs:');
+    vi.stubEnv('VECTOR_REDIS_TIMEOUT_MS', '2000');
+    const store = VectorRedis.create().configure(VECTOR_REDIS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({
+      url: 'redis://vectors:6379',
+      prefix: 'svc',
+      keyPrefix: 'docs:',
+      timeoutMs: 2000,
+    });
   });
 });

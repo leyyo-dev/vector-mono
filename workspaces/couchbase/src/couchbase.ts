@@ -1,13 +1,18 @@
-import { container, DeveloperError, Token } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import { DocumentUnavailableError, documents } from '@leyyo/document';
-import { couchbase, CouchbaseStore } from '@leyyo/document-couchbase';
+import {
+  couchbase,
+  DocumentCouchbase,
+  type DocumentCouchbaseNative,
+  type DocumentCouchbaseOptions,
+} from '@leyyo/document-couchbase';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -17,30 +22,29 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorCouchbaseConfig, type VectorCouchbaseOptions } from './config/couchbase.config.ts';
 
-/** The cluster, bucket and scope of a Couchbase store; the `native` of `CouchbaseVectorStore`. */
-export type CouchbaseVectorNative = CouchbaseStore['connected'];
+/** The cluster, bucket and scope of a Couchbase store; the `native` of `VectorCouchbase`. */
+export type VectorCouchbaseConnection = DocumentCouchbase['connected'];
 
-/** Options a Couchbase vector setup collects, by setup method. */
-export interface CouchbaseVectorSetupOptions extends VectorSetupOptions {
-  readonly store?: string | Token<CouchbaseStore> | CouchbaseStore;
-}
+/**
+ * The library's own options of `.native(...)`: the SDK's connect options and the durability of
+ * transactions, as `@leyyo/document-couchbase` takes them.
+ */
+export type VectorCouchbaseNative = DocumentCouchbaseNative;
 
-/** The setup of `CouchbaseVectorStore`: `.store(...)`, `.vector(...)`, `.attach()`; all optional. */
-export class CouchbaseVectorSetup extends VectorSetup<
-  CouchbaseVectorStore,
-  CouchbaseVectorSetupOptions
-> {
-  /**
-   * The store of `@leyyo/document-couchbase` it works on, by its name, a DI token or itself
-   * (`prv.6.3`); `default` when left out.
-   */
-  store(store: string | Token<CouchbaseStore> | CouchbaseStore): this {
-    return this.set('store', store);
-  }
-}
+/**
+ * The setup of `VectorCouchbase`: `.configure(...)`, `.native(...)` with the SDK's connect options
+ * for a store of its own, `.attach()`.
+ */
+export class VectorCouchbaseSetup extends VectorSetup<
+  VectorCouchbase,
+  VectorCouchbaseOptions,
+  VectorCouchbaseOptions,
+  VectorCouchbaseNative
+> {}
 
 /** The metric names of SQL++'s `VECTOR_DISTANCE`. */
 const METRICS: Readonly<Record<VectorMetric, string>> = {
@@ -79,6 +83,18 @@ const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   FeatureNotAvailableError: VectorQueryError,
 };
 
+/** How often, and how far apart, a call on a new collection is tried until the services know it. */
+const READY_TRIES = 40;
+const READY_WAIT_MS = 250;
+
+/** The errors of the SDK while a new collection is not known yet. */
+const NOT_READY = [
+  couchbase.CollectionNotFoundError,
+  couchbase.BucketNotFoundError,
+  couchbase.IndexFailureError,
+  couchbase.UnambiguousTimeoutError,
+];
+
 /** What a collection keeps in `leyyo_vector_collections`. */
 interface CollectionMeta {
   readonly dimension: number;
@@ -106,35 +122,60 @@ function quote(name: string): string {
 
 /**
  * Collections in Couchbase 8 with SQL++'s `VECTOR_DISTANCE`, over a store of
- * `@leyyo/document-couchbase`: `CouchbaseVectorStore.create('docs').store('main').attach()`. A
- * collection is a Couchbase collection of the store's scope, with a primary index; a record is
- * the document `{ embedding, metadata }` under its id, and `leyyo_vector_collections` keeps the
- * dimension and metric of every collection. Queries are exact (every document is compared, with
- * `request_plus` consistency); the vector indexes of Couchbase 8 are a later phase. The cluster
- * belongs to the store's own host: closing this store leaves it open.
+ * `@leyyo/document-couchbase`: `VectorCouchbase.create().configure(VECTOR_COUCHBASE_CONFIG).attach()`
+ * reads `VECTOR_COUCHBASE_*`, `.configure({ url, username, password, bucket })` takes the options.
+ * At bootstrap it shares an attached `DocumentCouchbase` with the same parameters (and no
+ * `.native(...)`), or opens one of its own, which it closes with itself. A collection is a
+ * Couchbase collection of the store's scope, with a primary index; a record is the document
+ * `{ embedding, metadata }` under its id, and `leyyo_vector_collections` keeps the dimension and
+ * metric of every collection. Queries are exact (every document is compared, with `request_plus`
+ * consistency); the vector indexes of Couchbase 8 are a later phase.
  */
-export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
-  private readonly _store: string | Token<CouchbaseStore> | CouchbaseStore | undefined;
+export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, VectorCouchbaseOptions> {
+  private readonly _library: VectorCouchbaseNative | undefined;
   private readonly _metas = new Map<string, CollectionMeta>();
+  private _store: DocumentCouchbase | undefined;
+  private _isOwned = false;
 
   /** The setup of a Couchbase vector store. */
-  static create(name?: string): CouchbaseVectorSetup {
-    return new CouchbaseVectorSetup(name, (o, n) => new CouchbaseVectorStore(n, o), []);
+  static create(name?: string): VectorCouchbaseSetup {
+    return new VectorCouchbaseSetup(
+      name,
+      (settings, n, library) => new VectorCouchbase(n, settings, library),
+      VectorCouchbaseConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<CouchbaseVectorSetupOptions>) {
-    super('couchbase', name, options.vector?.timeoutMs);
-    this._store = options.store;
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorCouchbaseOptions, VectorCouchbaseOptions>,
+    library: VectorCouchbaseNative | undefined,
+  ) {
+    super('couchbase', name, settings, library);
+    this._library = library;
+  }
+
+  /** The store of `@leyyo/document-couchbase` it works on, its own or a shared one, once it is open. */
+  get store(): DocumentCouchbase | undefined {
+    return this._store;
   }
 
   /**
-   * Resolves the store and opens it when it is not.
-   * @throws {DeveloperError} `leyyo.document.not-found`,
-   * `leyyo.vector.couchbase.not-a-couchbase-store` for a store of another driver.
+   * Shares an attached Couchbase store with the same parameters, or opens one of its own, and
+   * creates `leyyo_vector_collections` when it is missing.
+   * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several attached stores match.
    */
-  protected async open(): Promise<CouchbaseVectorNative> {
-    const store = this._resolve();
+  protected async open(): Promise<VectorCouchbaseConnection> {
+    const setup = DocumentCouchbase.create(this.name).configure(this._serverOf());
+    const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
+    const attached = documents
+      .list()
+      .filter((d): d is DocumentCouchbase => d instanceof DocumentCouchbase);
+    const shared = this.shareOf(own, attached);
+    const store = shared ?? own;
     try {
+      // A shared store may not be open yet when this store starts first; opening it again is
+      // nothing, and its own host closes it.
       await store.connect();
     } catch (e) {
       if (e instanceof DeveloperError) {
@@ -144,40 +185,60 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
         e instanceof DocumentUnavailableError ? VectorUnavailableError : VectorDatabaseError;
       throw cls.from(e, { store: this.name, op: 'connect' });
     }
+    try {
+      // A read of a missing collection waits for the SDK's timeout, so the collection of the metas
+      // is made at once, like the table of `@leyyo/vector-sqlite`.
+      await this._ensureCollection(store.connected, COLLECTIONS);
+    } catch (e) {
+      if (shared === undefined) {
+        await own.close();
+      }
+      throw e;
+    }
+    this._store = store;
+    this._isOwned = shared === undefined;
     return store.connected;
   }
 
-  protected shut(): Promise<void> {
+  protected async shut(): Promise<void> {
+    const store = this._store;
+    const isOwned = this._isOwned;
+    this._store = undefined;
+    this._isOwned = false;
     this._metas.clear();
-    return Promise.resolve();
+    if (isOwned) {
+      await store?.close();
+    }
   }
 
-  protected async check(native: CouchbaseVectorNative): Promise<void> {
+  protected async check(native: VectorCouchbaseConnection): Promise<void> {
     await native.cluster.ping();
   }
 
   protected async existsCollection(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
   ): Promise<boolean> {
     return (await this._findMeta(native, collection)) !== undefined;
   }
 
   protected async makeCollection(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
     await this._ensureCollection(native, COLLECTIONS);
     await this._ensureCollection(native, collection);
-    await native.scope.query(`CREATE PRIMARY INDEX IF NOT EXISTS ON ${quote(collection)}`);
+    await this._untilReady(() =>
+      native.scope.query(`CREATE PRIMARY INDEX IF NOT EXISTS ON ${quote(collection)}`),
+    );
     const meta: CollectionMeta = { dimension: shape.dimension, metric: shape.metric };
     await native.scope.collection(COLLECTIONS).upsert(collection, meta);
     this._metas.set(collection, meta);
   }
 
   protected async removeCollection(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
   ): Promise<void> {
     this._metas.delete(collection);
@@ -193,7 +254,7 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
   }
 
   protected async upsertRecords(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
     records: readonly VectorRecord[],
   ): Promise<void> {
@@ -211,7 +272,7 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
   }
 
   protected async fetchRecords(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
@@ -234,7 +295,7 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
   }
 
   protected async deleteRecords(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
     ids: readonly string[],
   ): Promise<void> {
@@ -254,7 +315,7 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
   }
 
   protected async searchRecords(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
     search: VectorSearch,
   ): Promise<VectorMatch[]> {
@@ -281,10 +342,15 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
     }));
   }
 
-  protected async countRecords(native: CouchbaseVectorNative, collection: string): Promise<number> {
+  protected async countRecords(
+    native: VectorCouchbaseConnection,
+    collection: string,
+  ): Promise<number> {
     await this._metaOf(native, collection, 'count');
     const result = await native.scope.query<number>(
-      `SELECT RAW COUNT(*) FROM ${quote(collection)}`,
+      // Without a condition Couchbase answers from the collection's stats, which lag behind
+      // writes; the condition makes it scan the primary index with `request_plus`.
+      `SELECT RAW COUNT(*) FROM ${quote(collection)} WHERE META().id IS NOT MISSING`,
       { scanConsistency: couchbase.QueryScanConsistency.RequestPlus },
     );
     return result.rows[0] ?? 0;
@@ -295,7 +361,7 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
   }
 
   /** Creates a collection of the scope; nothing when it exists. */
-  private async _ensureCollection(native: CouchbaseVectorNative, name: string): Promise<void> {
+  private async _ensureCollection(native: VectorCouchbaseConnection, name: string): Promise<void> {
     try {
       await native.bucket.collections().createCollection(name, native.scope.name);
     } catch (e) {
@@ -303,11 +369,33 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
         throw e;
       }
     }
+    // A new collection needs a moment before it takes requests.
+    await this._untilReady(() => native.scope.collection(name).exists('leyyo_probe'));
+  }
+
+  /**
+   * Runs a call until the services know a new collection: again while it fails with a not-found or
+   * timeout error of the SDK, at most `READY_TRIES` times.
+   */
+  private async _untilReady(call: () => Promise<unknown>): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await call();
+        return;
+      } catch (e) {
+        if (attempt >= READY_TRIES || !NOT_READY.some((c) => e instanceof c)) {
+          throw e;
+        }
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, READY_WAIT_MS);
+        });
+      }
+    }
   }
 
   /** The dimension and metric of a collection, or `undefined` when it is not one. */
   private async _findMeta(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
   ): Promise<CollectionMeta | undefined> {
     const known = this._metas.get(collection);
@@ -336,7 +424,7 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
    * @throws {VectorQueryError} when it does not exist.
    */
   private async _metaOf(
-    native: CouchbaseVectorNative,
+    native: VectorCouchbaseConnection,
     collection: string,
     op: string,
   ): Promise<CollectionMeta> {
@@ -378,25 +466,16 @@ export class CouchbaseVectorStore extends VectorStore<CouchbaseVectorNative> {
     }
   }
 
-  private _resolve(): CouchbaseStore {
-    const given = this._store;
-    const value: unknown =
-      given === undefined || typeof given === 'string'
-        ? documents.get(given)
-        : given instanceof Token
-          ? container.get(given)
-          : given;
-    if (!(value instanceof CouchbaseStore)) {
-      throw new DeveloperError(
-        'leyyo.vector.couchbase.not-a-couchbase-store',
-        'Only a store of @leyyo/document-couchbase can carry the vector collections',
-        {
-          store: this.name,
-          ...(typeof given === 'string' ? { given } : {}),
-          ...(given instanceof Token ? { token: given.toString() } : {}),
-        },
-      );
-    }
-    return value;
+  /** The connection parameters of the options: those of `@leyyo/document-couchbase` (`dsr.5.5`). */
+  private _serverOf(): DocumentCouchbaseOptions {
+    const o = this.resolved();
+    return {
+      url: o.url,
+      username: o.username,
+      password: o.password,
+      bucket: o.bucket,
+      scope: o.scope,
+      scanLimit: o.scanLimit,
+    };
   }
 }

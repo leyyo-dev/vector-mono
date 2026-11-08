@@ -1,0 +1,33 @@
+import { Config, Field } from '@leyyo/core';
+import { CacheRedisConfig, type CacheRedisOptions } from '@leyyo/cache-redis';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorRedisConfig`, its token in `.configure(...)`. */
+export const VECTOR_REDIS_CONFIG = 'leyyo.vector.redis.VectorRedisConfig';
+
+/**
+ * The options of a Redis vector store: those of the connection of `@leyyo/cache-redis` it runs on
+ * (`url`, `prefix`; the keys of the store use `keyPrefix` instead), and the start of its keys.
+ */
+export interface VectorRedisOptions extends CacheRedisOptions, VectorOptions {
+  /** The start of every key and index of the store; `vector:` when missing. */
+  readonly keyPrefix?: string | undefined;
+}
+
+/**
+ * The config of a Redis vector store, `VECTOR_REDIS_*`, read only when a store uses it
+ * (`.configure(VECTOR_REDIS_CONFIG)`). It is `CacheRedisConfig` under its own prefix: a key that is
+ * not set falls back to `CACHE_REDIS_*`, except the URL, which is a secret (`VECTOR_REDIS_URL` is
+ * set on its own).
+ */
+@Config(VECTOR_REDIS_CONFIG, {
+  prefix: 'VECTOR_REDIS',
+  onDemand: true,
+  fallback: 'CACHE_REDIS',
+})
+export class VectorRedisConfig extends CacheRedisConfig implements VectorRedisOptions {
+  /** `VECTOR_REDIS_KEY_PREFIX`: the start of every key and index; `vector:` when missing. */
+  @Field('text | undefined') keyPrefix: string | undefined;
+  /** `VECTOR_REDIS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

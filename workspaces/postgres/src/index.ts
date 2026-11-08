@@ -1,8 +1,8 @@
 import './guard.ts';
 
 export {
-  PostgresVectorSetup,
-  PostgresVectorStore,
-  type PostgresVectorOptions,
-  type PostgresVectorSetupOptions,
-} from './postgres.ts';
+  VECTOR_POSTGRES_CONFIG,
+  VectorPostgresConfig,
+  type VectorPostgresOptions,
+} from './config/postgres.config.ts';
+export { VectorPostgres, VectorPostgresSetup } from './postgres.ts';

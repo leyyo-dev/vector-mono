@@ -1,32 +1,29 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config, ConfigLoadError, envSource } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { WeaviateVectorStore } from '@leyyo/vector-weaviate';
+import { VECTOR_WEAVIATE_CONFIG, VectorWeaviate } from '@leyyo/vector-weaviate';
 
-// Runs when WEAVIATE_URL (the HTTP address) is set; WEAVIATE_GRPC_PORT is 50051 by default.
-const url = process.env['WEAVIATE_URL'];
-const grpcPort = Number(process.env['WEAVIATE_GRPC_PORT'] ?? '50051');
+// Runs against a server when VECTOR_WEAVIATE_HTTP_HOST is set (with VECTOR_WEAVIATE_HTTP_PORT,
+// VECTOR_WEAVIATE_GRPC_PORT and VECTOR_WEAVIATE_API_KEY when needed); skipped otherwise.
+const env = process.env;
+const httpHost = env['VECTOR_WEAVIATE_HTTP_HOST'];
+const server = {
+  httpHost: httpHost ?? '',
+  ...(env['VECTOR_WEAVIATE_HTTP_PORT'] === undefined
+    ? {}
+    : { httpPort: Number(env['VECTOR_WEAVIATE_HTTP_PORT']) }),
+  ...(env['VECTOR_WEAVIATE_GRPC_PORT'] === undefined
+    ? {}
+    : { grpcPort: Number(env['VECTOR_WEAVIATE_GRPC_PORT']) }),
+  ...(env['VECTOR_WEAVIATE_API_KEY'] === undefined
+    ? {}
+    : { apiKey: env['VECTOR_WEAVIATE_API_KEY'] }),
+};
 
-/** The connection options of an HTTP address. */
-function optionsOf(address: string): Record<string, string | number | boolean> {
-  const parsed = new URL(address);
-  const secure = parsed.protocol === 'https:';
-  return {
-    httpHost: parsed.hostname,
-    httpPort: Number(parsed.port || (secure ? 443 : 80)),
-    httpSecure: secure,
-    grpcHost: parsed.hostname,
-    grpcPort,
-    grpcSecure: secure,
-  };
-}
-
-describe.skipIf(url === undefined)('[2] the shared suite on Weaviate', () => {
+describe.skipIf(httpHost === undefined)('[2] the shared suite on Weaviate', () => {
   vectorSuite(2, {
-    attach: (name) =>
-      WeaviateVectorStore.create(name)
-        .weaviate(optionsOf(url ?? ''))
-        .attach(),
+    attach: (name) => VectorWeaviate.create(name).configure(server).attach(),
   });
 });
 
@@ -36,10 +33,47 @@ describe('[3.1] Weaviate', () => {
   });
 
   it('[3.1.1] a server that cannot be reached stops connect', async () => {
-    const store = WeaviateVectorStore.create('missing')
-      .weaviate({ httpHost: '127.0.0.1', httpPort: 1, grpcHost: '127.0.0.1', grpcPort: 1 })
+    const store = VectorWeaviate.create('missing')
+      .configure({ httpHost: '127.0.0.1', httpPort: 1, grpcPort: 1 })
       .attach();
     await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
     expect(store.isConnected).toBe(false);
   }, 30_000);
+});
+
+describe('[3.2] config', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
+  });
+
+  it('[3.2.1] reads VECTOR_WEAVIATE_*, and VECTOR_WEAVIATE_<NAME>_* for a named store', () => {
+    vi.stubEnv('VECTOR_WEAVIATE_HTTP_HOST', 'weaviate');
+    vi.stubEnv('VECTOR_WEAVIATE_HTTP_PORT', '8082');
+    vi.stubEnv('VECTOR_WEAVIATE_HTTP_SECURE', 'true');
+    vi.stubEnv('VECTOR_WEAVIATE_GRPC_PORT', '50052');
+    vi.stubEnv('VECTOR_WEAVIATE_API_KEY', 'secret');
+    vi.stubEnv('VECTOR_WEAVIATE_TIMEOUT_MS', '5000');
+    vi.stubEnv('VECTOR_WEAVIATE_DOCS_HTTP_HOST', 'docs');
+    const main = VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach();
+    const docs = VectorWeaviate.create('docs').configure(VECTOR_WEAVIATE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(main.$leyyo.options()).toMatchObject({
+      httpHost: 'weaviate',
+      httpPort: 8082,
+      httpSecure: true,
+      grpcPort: 50052,
+      apiKey: 'secret',
+      timeoutMs: 5000,
+    });
+    expect(docs.$leyyo.options()).toMatchObject({ httpHost: 'docs' });
+  });
+
+  it('[3.2.2] a missing config stops connect with the config error', async () => {
+    vi.stubEnv('VECTOR_WEAVIATE_HTTP_HOST', undefined);
+    const store = VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
 });

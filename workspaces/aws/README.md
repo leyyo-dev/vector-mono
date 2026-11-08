@@ -35,12 +35,52 @@ The Amazon S3 Vectors driver of `@leyyo/vector`, on `@aws-sdk/client-s3vectors`.
 the client from here (`s3vectors`).
 
 ```ts
-import { AwsVectorStore } from '@leyyo/vector-aws';
+import { VECTOR_AWS_CONFIG, VectorAws } from '@leyyo/vector-aws';
 
-AwsVectorStore.create('docs')
-  .s3vectors({ vectorBucketName: 'my-vectors', client: { region: 'eu-central-1' } })
+VectorAws.create().configure(VECTOR_AWS_CONFIG).attach(); // reads VECTOR_AWS_*
+VectorAws.create('docs')
+  .configure({ bucket: 'my-vectors', region: 'eu-central-1' })
+  .native({ maxAttempts: 5 })
   .attach();
 ```
 
+| Key                     | Field       | Notes                                                    |
+| ----------------------- | ----------- | -------------------------------------------------------- |
+| `VECTOR_AWS_BUCKET`     | `bucket`    | required; the vector bucket must exist                   |
+| `VECTOR_AWS_REGION`     | `region`    | alias `AWS_REGION`; the SDK's own when missing           |
+| `VECTOR_AWS_ENDPOINT`   | `endpoint`  | aliases `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
+| `VECTOR_AWS_TIMEOUT_MS` | `timeoutMs` | how long a call may take                                 |
+
+A store named other than `main` reads `VECTOR_AWS_<NAME>_*`. The credentials come from the AWS
+SDK's default chain or `.native({ credentials })`; `.native(...)` takes every option of the
+`S3VectorsClient`, and the region and the endpoint of the options win.
+
 A collection is a vector index of the bucket (`my_docs` is `my-docs`); every metadata field is
 filterable. S3 Vectors has no dot product: collections are `cosine` or `euclidean`.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                     | Type                 | Default    | Secret | Aliases                                          |
+| ----------------------- | -------------------- | ---------- | ------ | ------------------------------------------------ |
+| `VECTOR_AWS_BUCKET`     | text                 | (required) |        |                                                  |
+| `VECTOR_AWS_REGION`     | text \| undefined    | (optional) |        | `AWS_REGION`                                     |
+| `VECTOR_AWS_ENDPOINT`   | text \| undefined    | (optional) |        | `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
+| `VECTOR_AWS_TIMEOUT_MS` | integer \| undefined | (optional) |        |                                                  |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

@@ -5,12 +5,13 @@ import {
   type Metadata,
   type Where,
 } from 'chromadb';
+import { logger } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -20,21 +21,34 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorChromaConfig, type VectorChromaOptions } from './config/chroma.config.ts';
 
-/** Options a Chroma setup collects, by setup method. */
-export interface ChromaVectorSetupOptions extends VectorSetupOptions {
-  readonly chroma?: ChromaClientArgs;
-}
+/** The keys of the client's options that the options of the store set. */
+const OWN_KEYS = ['host', 'port', 'ssl', 'tenant', 'database'] as const;
 
-/** The setup of `ChromaVectorStore`: `.vector(...)`, `.chroma({ host, port })`, `.attach()`. */
-export class ChromaVectorSetup extends VectorSetup<ChromaVectorStore, ChromaVectorSetupOptions> {
-  /** The options of Chroma's `ChromaClient`, passed through; required. */
-  chroma(options: ChromaClientArgs): this {
-    return this.set('chroma', options);
-  }
-}
+/** The header that carries the token of the options. */
+const TOKEN_HEADER = 'x-chroma-token';
+
+/**
+ * The library's own options of `.native(...)`: headers and fetch options. The address, the tenant,
+ * the database and the token are the options'.
+ */
+export type VectorChromaNative = Omit<ChromaClientArgs, (typeof OWN_KEYS)[number] | 'path'>;
+
+/**
+ * The setup of `VectorChroma`: `.configure(...)`, `.native(...)` with the options of the client,
+ * `.attach()`.
+ */
+export class VectorChromaSetup extends VectorSetup<
+  VectorChroma,
+  VectorChromaOptions,
+  VectorChromaOptions,
+  VectorChromaNative
+> {}
+
+const log = logger.named('leyyo.vector.chroma');
 
 /** The distance spaces of Chroma. */
 type ChromaSpace = 'cosine' | 'l2' | 'ip';
@@ -72,25 +86,61 @@ const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
 };
 
 /**
- * A Chroma store: `ChromaVectorStore.create('docs').chroma({ host, port }).attach()`. A collection
- * is a Chroma collection without an embedding function; the vectors come from the application.
+ * A Chroma store: `VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach()` reads
+ * `VECTOR_CHROMA_*`, `.configure({ host, port })` takes the options. A collection is a Chroma
+ * collection without an embedding function; the vectors come from the application.
  */
-export class ChromaVectorStore extends VectorStore<ChromaClient> {
-  private readonly _options: ChromaClientArgs;
+export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> {
+  private readonly _library: VectorChromaNative;
 
   /** The setup of a Chroma store. */
-  static create(name?: string): ChromaVectorSetup {
-    return new ChromaVectorSetup(name, (o, n) => new ChromaVectorStore(n, o), ['chroma']);
+  static create(name?: string): VectorChromaSetup {
+    return new VectorChromaSetup(
+      name,
+      (settings, n, library) => new VectorChroma(n, settings, library),
+      VectorChromaConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<ChromaVectorSetupOptions>) {
-    super('chroma', name, options.vector?.timeoutMs);
-    // attach() checks that .chroma(...) was called.
-    this._options = options.chroma ?? {};
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorChromaOptions, VectorChromaOptions>,
+    library: VectorChromaNative | undefined,
+  ) {
+    super('chroma', name, settings, library);
+    this._library = library ?? {};
   }
 
+  /** Creates the client; the options win over `.native(...)`. */
   protected async open(): Promise<ChromaClient> {
-    const client = new ChromaClient(this._options);
+    const options = this.resolved();
+    const given = this._library as ChromaClientArgs;
+    const own: ChromaClientArgs = {};
+    for (const key of OWN_KEYS) {
+      const value = options[key];
+      if (value === undefined) {
+        continue;
+      }
+      if (given[key] !== undefined) {
+        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+      }
+      Object.assign(own, { [key]: value });
+    }
+    let headers = given.headers;
+    if (options.apiKey !== undefined) {
+      if (headers?.[TOKEN_HEADER] !== undefined) {
+        log.warn(`the ${TOKEN_HEADER} header of .native(...) is overridden by the options`, {
+          store: this.name,
+        });
+      }
+      headers = { ...headers, [TOKEN_HEADER]: options.apiKey };
+    }
+    const client = new ChromaClient({
+      ...given,
+      ...own,
+      host: options.host,
+      ...(headers === undefined ? {} : { headers }),
+    });
     await client.heartbeat();
     return client;
   }

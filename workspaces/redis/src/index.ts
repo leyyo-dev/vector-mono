@@ -1,10 +1,13 @@
 import './guard.ts';
 
 export {
-  RedisVectorSetup,
-  RedisVectorStore,
+  VECTOR_REDIS_CONFIG,
+  VectorRedisConfig,
+  type VectorRedisOptions,
+} from './config/redis.config.ts';
+export {
+  VectorRedis,
+  VectorRedisSetup,
   type RedisClientOptions,
   type RedisVectorClient,
-  type RedisVectorOptions,
-  type RedisVectorSetupOptions,
 } from './redis.ts';

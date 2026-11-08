@@ -1,28 +1,31 @@
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { DeveloperError } from '@leyyo/core';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { config, DeveloperError, envSource } from '@leyyo/core';
 import { sqls } from '@leyyo/sql';
-import { SqliteDatabase } from '@leyyo/sql-sqlite';
+import { SqlSqlite } from '@leyyo/sql-sqlite';
 import { VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { SqliteVectorStore } from '@leyyo/vector-sqlite';
+import { VECTOR_SQLITE_CONFIG, VectorSqlite } from '@leyyo/vector-sqlite';
 
 // SQLite runs in the process, so the shared suite always runs, in memory.
 describe('[2] the shared suite on SQLite', () => {
-  const sql = SqliteDatabase.create('vector-suite')
-    .sql({ file: ':memory:' })
-    .sqlite({ allowExtension: true })
-    .attach();
-
-  afterAll(async () => {
-    await sql.close();
-  });
-
   vectorSuite(2, {
-    attach: (name) => SqliteVectorStore.create(name).database('vector-suite').attach(),
+    attach: (name) => VectorSqlite.create(name).configure({ file: ':memory:' }).attach(),
   });
 });
 
 describe('[3.1] SQLite', () => {
+  let folder = '';
+  beforeAll(() => {
+    folder = mkdtempSync(join(tmpdir(), 'vector-sqlite-'));
+  });
+
+  afterAll(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
   afterEach(async () => {
     for (const store of vectors.list()) {
       await store.close();
@@ -32,20 +35,13 @@ describe('[3.1] SQLite', () => {
     }
     vectors.$testReset();
     sqls.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
   });
 
-  it('[3.1.1] a database that does not allow extensions stops connect', async () => {
-    SqliteDatabase.create('plain').sql({ file: ':memory:' }).attach();
-    const store = SqliteVectorStore.create().database('plain').attach();
-    await expect(store.connect()).rejects.toThrow(DeveloperError);
-  });
-
-  it('[3.1.2] refuses dot collections and keeps the collections of the database', async () => {
-    const sql = SqliteDatabase.create()
-      .sql({ file: ':memory:' })
-      .sqlite({ allowExtension: true })
-      .attach();
-    const store = SqliteVectorStore.create().attach();
+  it('[3.1.2] refuses dot collections and keeps the collections of the file', async () => {
+    const file = join(folder, 'keep.db');
+    const store = VectorSqlite.create().configure({ file }).attach();
     await store.connect();
     await expect(store.createCollection('docs', { dimension: 2, metric: 'dot' })).rejects.toThrow(
       DeveloperError,
@@ -53,9 +49,36 @@ describe('[3.1] SQLite', () => {
     await store.createCollection('docs', { dimension: 2 });
     await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
     await store.close();
+    expect(store.database).toBeUndefined();
     await store.connect();
     expect(await store.count('docs')).toBe(1);
-    expect(sql.isConnected).toBe(true);
     await expect(store.count('missing_docs')).rejects.toThrow(VectorQueryError);
+  });
+
+  it('[3.1.3] the config falls back to SQL_SQLITE_*', () => {
+    vi.stubEnv('SQL_SQLITE_FILE', './app.db');
+    vi.stubEnv('VECTOR_SQLITE_FILE', undefined);
+    vi.stubEnv('VECTOR_SQLITE_TIMEOUT_MS', '2000');
+    const store = VectorSqlite.create().configure(VECTOR_SQLITE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    expect(store.$leyyo.options()).toMatchObject({
+      file: './app.db',
+      isReadOnly: false,
+      timeoutMs: 2000,
+    });
+  });
+
+  it('[3.1.4] opens a connection of its own with the options of .native(...), never an attached one', async () => {
+    const file = join(folder, 'own.db');
+    const root = SqlSqlite.create('app').configure({ file }).attach();
+    const opened = vi.spyOn(root, 'connect');
+    const store = VectorSqlite.create().configure({ file }).native({ timeout: 100 }).attach();
+    await store.connect();
+    expect(opened).not.toHaveBeenCalled();
+    expect(store.database).not.toBe(root);
+    expect(store.database?.isConnected).toBe(true);
+    const database = store.database;
+    await store.close();
+    expect(database?.isConnected).toBe(false);
   });
 });

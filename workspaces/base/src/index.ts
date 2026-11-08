@@ -19,21 +19,21 @@ export {
   type VectorOperation,
 } from './metrics.ts';
 export {
-  MemoryVectorSetup,
-  MemoryVectorStore,
+  VectorMemory,
+  VectorMemorySetup,
   type MemoryVectorCollection,
   type MemoryVectorData,
-  type MemoryVectorSetupOptions,
+  type VectorMemoryOptions,
 } from './memory.ts';
-export { vectors, type VectorPool, type VectorStoreClass } from './pool.ts';
+export { vectors, type VectorPool, type VectorBaseClass } from './pool.ts';
+export { VectorSetup, type VectorFactory, type VectorSetupLeyyo } from './setup.ts';
 export {
-  VectorSetup,
-  type VectorFactory,
+  VECTOR_DEFAULT_NAME,
+  VectorBase,
+  type VectorBaseLeyyo,
   type VectorOptions,
-  type VectorSetupOptions,
-} from './setup.ts';
-export {
-  VectorStore,
+  type VectorRoot,
+  type VectorSettings,
   type VectorCollectionShape,
   type VectorCollectionSpec,
   type VectorCondition,
@@ -44,7 +44,7 @@ export {
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-} from './store.ts';
+} from './base.ts';
 export { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 export { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 export { VectorMetricItems, type VectorMetric } from './vector-metric.ts';

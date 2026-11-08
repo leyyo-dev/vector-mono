@@ -1,0 +1,47 @@
+import { Config, Field, Secret } from '@leyyo/core';
+import type { VectorOptions } from '@leyyo/vector';
+
+/** The FQN of `VectorMilvusConfig`, its token in `.configure(...)`. */
+export const VECTOR_MILVUS_CONFIG = 'leyyo.vector.milvus.VectorMilvusConfig';
+
+/**
+ * The options of a Milvus store (Zilliz Cloud too). The other options of the client (TLS files,
+ * the gRPC channel, retries, its own timeout, logging) go to `.native(...)`.
+ */
+export interface VectorMilvusOptions extends VectorOptions {
+  /** The address of the gRPC API, e.g. `localhost:19530`, or the endpoint of Zilliz Cloud. */
+  readonly address: string;
+  /** The token (`user:password`, or the API key of Zilliz Cloud), instead of a user. */
+  readonly token?: string | undefined;
+  /** The user, with `password`; missing without authorization. */
+  readonly username?: string | undefined;
+  /** The password of `username`. */
+  readonly password?: string | undefined;
+  /** The database; `default` when missing. */
+  readonly database?: string | undefined;
+  /** Whether the server is reached over TLS; from the address when missing. */
+  readonly ssl?: boolean | undefined;
+}
+
+/**
+ * The config of a Milvus store, `VECTOR_MILVUS_*`, read only when a store uses it
+ * (`.configure(VECTOR_MILVUS_CONFIG)`). The Milvus client reads no environment variable, so there
+ * are no aliases.
+ */
+@Config(VECTOR_MILVUS_CONFIG, { prefix: 'VECTOR_MILVUS', onDemand: true })
+export class VectorMilvusConfig implements VectorMilvusOptions {
+  /** `VECTOR_MILVUS_ADDRESS`: the address of the gRPC API. */
+  @Field('text') address!: string;
+  /** `VECTOR_MILVUS_TOKEN`: the token, instead of a user. */
+  @Field('text | undefined') @Secret() token: string | undefined;
+  /** `VECTOR_MILVUS_USERNAME`: the user; missing without authorization. */
+  @Field('text | undefined') username: string | undefined;
+  /** `VECTOR_MILVUS_PASSWORD`: the password of the user. */
+  @Field('text | undefined') @Secret() password: string | undefined;
+  /** `VECTOR_MILVUS_DATABASE`: the database; `default` when missing. */
+  @Field('text | undefined') database: string | undefined;
+  /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS. */
+  @Field('boolean | undefined') ssl: boolean | undefined;
+  /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  @Field('integer | undefined') timeoutMs: number | undefined;
+}

@@ -1,4 +1,4 @@
-import { container, DeveloperError, Token } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import {
   SqlAuthenticationError,
   SqlConstraintError,
@@ -6,13 +6,13 @@ import {
   SqlUnavailableError,
   sqls,
 } from '@leyyo/sql';
-import { PostgresDatabase } from '@leyyo/sql-postgres';
+import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
   VectorQueryError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -22,45 +22,15 @@ import {
   type VectorMetric,
   type VectorRecord,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorPostgresConfig, type VectorPostgresOptions } from './config/postgres.config.ts';
 
 /** The pg pool of a PostgreSQL database. */
-type PgPool = PostgresDatabase['native'];
+type PgPool = SqlPostgres['native'];
 
-/** The options of `.postgres(...)`. */
-export interface PostgresVectorOptions {
-  /** The schema of the collection tables; `public` when missing. */
-  readonly schema?: string;
-}
-
-/** Options a PostgreSQL vector setup collects, by setup method. */
-export interface PostgresVectorSetupOptions extends VectorSetupOptions {
-  readonly database?: string | Token<PostgresDatabase> | PostgresDatabase;
-  readonly postgres?: PostgresVectorOptions;
-}
-
-/**
- * The setup of `PostgresVectorStore`: `.database(...)`, `.postgres(...)`, `.vector(...)`,
- * `.attach()`; all optional.
- */
-export class PostgresVectorSetup extends VectorSetup<
-  PostgresVectorStore,
-  PostgresVectorSetupOptions
-> {
-  /**
-   * The database of `@leyyo/sql-postgres` it works on, by its name, a DI token or itself
-   * (`prv.6.3`); `default` when left out.
-   */
-  database(database: string | Token<PostgresDatabase> | PostgresDatabase): this {
-    return this.set('database', database);
-  }
-
-  /** Where the collection tables are. */
-  postgres(options: PostgresVectorOptions): this {
-    return this.set('postgres', options);
-  }
-}
+/** The setup of `VectorPostgres`: `.configure(...)` and `.attach()`; it takes no `.native(...)`. */
+export class VectorPostgresSetup extends VectorSetup<VectorPostgres, VectorPostgresOptions> {}
 
 /** The error classes of `@leyyo/sql`, as the classes of this package. */
 const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
@@ -104,55 +74,72 @@ function vectorText(vector: readonly number[]): string {
 }
 
 /**
- * Collections in PostgreSQL tables with pgvector, over a database of `@leyyo/sql-postgres`:
- * `PostgresVectorStore.create('docs').database('main').attach()`. A collection is a table
- * (`id text`, `embedding vector(n)`, `metadata jsonb`) with an HNSW index for its metric, which
- * its comment keeps; filters run on the JSON of the metadata. Creating a collection creates the
- * `vector` extension when it is missing. The statements run on the database's pool, which belongs
- * to its own host: closing this store leaves it open.
+ * Collections in PostgreSQL tables with pgvector, over a connection of `@leyyo/sql-postgres`:
+ * `VectorPostgres.create().configure(VECTOR_POSTGRES_CONFIG).attach()` reads `VECTOR_POSTGRES_*`,
+ * `.configure({ host, database, user, password, schema })` takes the options. At bootstrap it
+ * shares an attached `SqlPostgres` with the same connection parameters (and no `.native(...)`), or
+ * opens one of its own, which it closes with itself. A collection is a table (`id text`,
+ * `embedding vector(n)`, `metadata jsonb`) with an HNSW index for its metric, which its comment
+ * keeps; filters run on the JSON of the metadata. Creating a collection creates the `vector`
+ * extension when it is missing.
  */
-export class PostgresVectorStore extends VectorStore<PgPool> {
-  private readonly _database: string | Token<PostgresDatabase> | PostgresDatabase | undefined;
-  private readonly _schema: string;
+export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   private readonly _metrics = new Map<string, VectorMetric>();
-  private _resolved: PostgresDatabase | undefined;
+  private _database: SqlPostgres | undefined;
+  private _isOwned = false;
 
   /** The setup of a PostgreSQL vector store. */
-  static create(name?: string): PostgresVectorSetup {
-    return new PostgresVectorSetup(name, (o, n) => new PostgresVectorStore(n, o), []);
+  static create(name?: string): VectorPostgresSetup {
+    return new VectorPostgresSetup(
+      name,
+      (settings, n) => new VectorPostgres(n, settings),
+      VectorPostgresConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<PostgresVectorSetupOptions>) {
-    super('postgres', name, options.vector?.timeoutMs);
-    this._database = options.database;
-    this._schema = options.postgres?.schema ?? 'public';
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorPostgresOptions, VectorPostgresOptions>,
+  ) {
+    super('postgres', name, settings);
   }
 
-  /** The database of `@leyyo/sql-postgres` it works on, once it is open. */
-  get database(): PostgresDatabase | undefined {
-    return this._resolved;
+  /** The connection of `@leyyo/sql-postgres` it works on, its own or a shared one, once it is open. */
+  get database(): SqlPostgres | undefined {
+    return this._database;
   }
 
   /**
-   * Resolves the database and opens it when it is not.
-   * @throws {DeveloperError} `leyyo.sql.not-found` and the other checks of `sqls.get`,
-   * `leyyo.vector.postgres.not-a-postgres-database` for a token of something else.
+   * Shares an attached PostgreSQL connection with the same parameters, or opens one of its own.
+   * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several attached connections
+   * match.
    */
   protected async open(): Promise<PgPool> {
-    const database = this._resolve();
+    const own = SqlPostgres.create(this.name).configure(this._serverOf()).$leyyo.build();
+    const attached = sqls.list().filter((d): d is SqlPostgres => d instanceof SqlPostgres);
+    const shared = this.shareOf(own, attached);
+    const database = shared ?? own;
     try {
+      // A shared connection may not be open yet when this store starts first; opening it again is
+      // nothing, and its own host closes it.
       await database.connect();
     } catch (e) {
       throw this._fromSql(e, 'connect');
     }
-    this._resolved = database;
+    this._database = database;
+    this._isOwned = shared === undefined;
     return database.native;
   }
 
-  protected shut(): Promise<void> {
-    this._resolved = undefined;
+  protected async shut(): Promise<void> {
+    const database = this._database;
+    const isOwned = this._isOwned;
+    this._database = undefined;
+    this._isOwned = false;
     this._metrics.clear();
-    return Promise.resolve();
+    if (isOwned) {
+      await database?.close();
+    }
   }
 
   protected async check(native: PgPool): Promise<void> {
@@ -269,13 +256,13 @@ export class PostgresVectorStore extends VectorStore<PgPool> {
 
   /** The class of `@leyyo/sql-postgres`'s mapping, as a class of this package. */
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
-    const mapped = this._resolved?.mapError(e);
+    const mapped = this._database?.mapError(e);
     return SQL_CLASSES.find(([sql]) => mapped instanceof (sql as typeof SqlQueryError))?.[1];
   }
 
   /** The quoted name of a collection table. */
   private _table(collection: string): string {
-    return `${quote(this._schema)}.${quote(collection)}`;
+    return `${quote(this.resolved().schema ?? 'public')}.${quote(collection)}`;
   }
 
   /**
@@ -346,22 +333,6 @@ export class PostgresVectorStore extends VectorStore<PgPool> {
     }
   }
 
-  private _resolve(): PostgresDatabase {
-    const given = this._database;
-    if (given === undefined || typeof given === 'string') {
-      return sqls.get(PostgresDatabase, given);
-    }
-    const value: unknown = given instanceof Token ? container.get(given) : given;
-    if (!(value instanceof PostgresDatabase)) {
-      throw new DeveloperError(
-        'leyyo.vector.postgres.not-a-postgres-database',
-        'Only a database of @leyyo/sql-postgres can carry the vector collections',
-        { store: this.name, ...(given instanceof Token ? { token: given.toString() } : {}) },
-      );
-    }
-    return value;
-  }
-
   /** An error of the database's own `connect`, as a class of this package. */
   private _fromSql(e: unknown, op: string): unknown {
     if (e instanceof DeveloperError) {
@@ -371,5 +342,21 @@ export class PostgresVectorStore extends VectorStore<PgPool> {
       SQL_CLASSES.find(([sql]) => e instanceof (sql as typeof SqlQueryError))?.[1] ??
       VectorDatabaseError;
     return cls.from(e, { store: this.name, op });
+  }
+
+  /** The connection parameters of the options: those of `@leyyo/sql-postgres` (`dsr.5.5`). */
+  private _serverOf(): SqlPostgresOptions {
+    const o = this.resolved();
+    return {
+      host: o.host,
+      port: o.port,
+      database: o.database,
+      user: o.user,
+      password: o.password,
+      pool: o.pool,
+      connectTimeoutMs: o.connectTimeoutMs,
+      statementTimeoutMs: o.statementTimeoutMs,
+      ssl: o.ssl,
+    };
   }
 }

@@ -1,113 +1,154 @@
-import { attachGuard, DeveloperError } from '@leyyo/core';
-import type { VectorStore } from './store.ts';
+import {
+  attachGuard,
+  DeveloperError,
+  sourceSettings,
+  type ConfigClass,
+  type ConfigRef,
+} from '@leyyo/core';
+import { VECTOR_DEFAULT_NAME, type VectorBase, type VectorSettings } from './base.ts';
 import { vectors, type VectorPoolImpl } from './pool.ts';
 
 // The pool with the methods the package uses itself.
 const storePool = vectors as VectorPoolImpl;
 
-/** The options of `.vector(...)`, the same for every driver. */
-export interface VectorOptions {
-  /**
-   * How long a call may take; it fails with `VectorUnavailableError` after that, while the store
-   * may still finish it.
-   */
-  readonly timeoutMs?: number;
-}
-
-/** Options a setup collects, by setup method; a driver adds its own methods'. */
-export interface VectorSetupOptions {
-  /** The options of `.vector(...)`. */
-  readonly vector?: VectorOptions;
-}
-
-/** Creates the connection from the collected options; a driver passes a closure over its constructor. */
-export type VectorFactory<D extends VectorStore, O extends VectorSetupOptions> = (
-  options: Readonly<O>,
-  name: string | undefined,
+/** Creates a vector store from where its settings come from, its name and `.native(...)`. */
+export type VectorFactory<D extends VectorBase, O extends object, C extends object, L> = (
+  settings: VectorSettings<O, C>,
+  name: string,
+  native: L | undefined,
 ) => D;
 
 /**
- * The setup of a vector store: `.vector(...)`, the driver's own method, `.attach()`. Exactly one
- * of the driver's own methods is required, when the driver names any. Each method is called at
- * most once; a setup is attached once, and one never attached stops the start.
+ * What only the packages of leyyo use of a setup (`nam.1.6`).
+ * @internal
  */
-export class VectorSetup<D extends VectorStore, O extends VectorSetupOptions> {
-  private readonly _name: string | undefined;
-  private readonly _create: VectorFactory<D, O>;
-  private readonly _required: readonly (keyof O & string)[];
-  private readonly _options: Partial<O> = {};
+export interface VectorSetupLeyyo<D extends VectorBase> {
+  /**
+   * Creates the connection without adding it to the pool, for a package that owns it: no
+   * `attachGuard`, no name in `vectors`; the package opens and closes it.
+   * @throws {DeveloperError} `leyyo.vector.missing-options`, `leyyo.vector.no-config`,
+   * `leyyo.vector.attached`.
+   */
+  build(): D;
+}
+
+/**
+ * The setup of a vector store: `.configure(...)` (required), `.native(...)` (optional), `.attach()`.
+ * Each method is called at most once; a setup is attached once, and one never attached stops the
+ * start. `L` is the type of the library's own options.
+ */
+export class VectorSetup<D extends VectorBase, O extends object, C extends object = O, L = never> {
+  private readonly _name: string;
+  private readonly _create: VectorFactory<D, O, C, L>;
+  private readonly _own: ConfigClass<C> | undefined;
+  private _given: { readonly value: O | ConfigRef<C> } | undefined;
+  private _native: { readonly value: L } | undefined;
   private _isUsed = false;
+  private _leyyo: VectorSetupLeyyo<D> | undefined;
 
   /**
-   * Takes the name given to `create`, how the connection is made and the driver's methods of
-   * which exactly one must be called (`['qdrant']`; none for `[]`).
+   * Takes the name given to `create`, how the connection is made and the driver's own config class
+   * (none for a driver without one).
    */
   constructor(
     name: string | undefined,
-    create: VectorFactory<D, O>,
-    required: readonly (keyof O & string)[],
+    create: VectorFactory<D, O, C, L>,
+    own: ConfigClass<C> | undefined,
   ) {
-    this._name = name;
+    this._name = name ?? VECTOR_DEFAULT_NAME;
     this._create = create;
-    this._required = required;
+    this._own = own;
     storePool.track(this);
   }
 
   /**
-   * The Leyyo options, the same for every driver; optional.
+   * The settings of the store: its options (`{ url, apiKey }`), or its config, read at bootstrap
+   * from the environment and the config files: the FQN token (`VECTOR_QDRANT_CONFIG`), the config
+   * class, or an arrow returning it. A store named other than `main` reads `<PREFIX>_<NAME>_*`
+   * (`VECTOR_QDRANT_DOCS_URL`).
    * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
    */
-  vector(options: VectorOptions): this {
-    return this.set('vector', options);
+  configure(value: O | ConfigRef<C>): this {
+    this._assertOpen();
+    this._assertOnce(this._given, 'configure');
+    this._given = { value };
+    return this;
+  }
+
+  /**
+   * The library's own options, which no environment variable carries (TLS objects, credentials,
+   * timeouts of the client). Leyyo's own settings win over them; the driver says which.
+   * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
+   */
+  native(options: L): this {
+    this._assertOpen();
+    this._assertOnce(this._native, 'native');
+    this._native = { value: options };
+    return this;
   }
 
   /**
    * Creates the connection and adds it to the pool; it opens at bootstrap.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
-   * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.vector.missing-options`
-   * without one of the driver's methods, `leyyo.vector.conflicting-options` with more than one,
-   * `leyyo.vector.attached`, `leyyo.vector.duplicate-name` and the checks of the connection.
+   * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.vector.missing-options` without
+   * `.configure(...)`, `leyyo.vector.no-config`, `leyyo.vector.attached`,
+   * `leyyo.vector.duplicate-name` and the checks of the connection.
    */
   attach(): D {
     this._assertOpen();
-    const name = this._name ?? 'default';
-    attachGuard.check({ kind: 'vector store', name, owner: '@leyyo/vector' });
-    const given = this._required.filter((k) => Object.hasOwn(this._options, k));
-    if (this._required.length > 0 && given.length === 0) {
-      throw new DeveloperError(
-        'leyyo.vector.missing-options',
-        'A vector setup needs the method of its driver before .attach()',
-        { name, methods: this._required },
-      );
-    }
-    if (given.length > 1) {
-      throw new DeveloperError(
-        'leyyo.vector.conflicting-options',
-        'A vector setup takes only one of the methods of its driver',
-        { name, methods: given },
-      );
-    }
-    this._isUsed = true;
-    const store = this._create(this._options as O, this._name);
-    storePool.add(this, store);
-    return store;
+    attachGuard.check({
+      kind: 'vector store',
+      name: this._name,
+      owner: '@leyyo/vector',
+    });
+    const database = this._build();
+    storePool.add(this, database);
+    return database;
   }
 
   /**
-   * Stores the options of one setup method.
-   * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
+   * The view of the setup for the packages of leyyo.
+   * @internal
    */
-  protected set<K extends keyof O>(key: K, value: O[K]): this {
-    this._assertOpen();
-    if (Object.hasOwn(this._options, key)) {
+  get $leyyo(): VectorSetupLeyyo<D> {
+    this._leyyo ??= {
+      build: () => {
+        this._assertOpen();
+        const database = this._build();
+        storePool.untrack(this);
+        return database;
+      },
+    };
+    return this._leyyo;
+  }
+
+  /** Creates the connection from what the setup was given. */
+  private _build(): D {
+    if (this._given === undefined) {
       throw new DeveloperError(
-        'leyyo.vector.repeated-option',
-        `.${String(key)}() can be called once on a vector setup`,
-        { method: String(key) },
+        'leyyo.vector.missing-options',
+        'A vector setup needs .configure(...) before .attach()',
+        { name: this._name, method: 'configure' },
       );
     }
-    this._options[key] = value;
-    return this;
+    this._isUsed = true;
+    const settings = sourceSettings.of(
+      this._given.value,
+      this._own,
+      { area: 'vector', name: this._name },
+      VECTOR_DEFAULT_NAME,
+    );
+    return this._create(settings, this._name, this._native?.value);
+  }
+
+  private _assertOnce(value: unknown, method: string): void {
+    if (value !== undefined) {
+      throw new DeveloperError(
+        'leyyo.vector.repeated-option',
+        `.${method}() can be called once on a vector setup`,
+        { method },
+      );
+    }
   }
 
   private _assertOpen(): void {

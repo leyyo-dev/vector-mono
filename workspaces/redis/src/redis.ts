@@ -1,11 +1,11 @@
-import { logger } from '@leyyo/core';
-import { createClient, type RedisSetupOptions } from '@leyyo/cache-redis';
+import { cache } from '@leyyo/cache';
+import { CacheRedis, type CacheRedisSetup, type RedisClient } from '@leyyo/cache-redis';
 import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
   VectorSetup,
-  VectorStore,
+  VectorBase,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -16,36 +16,26 @@ import {
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
-  type VectorSetupOptions,
+  type VectorSettings,
 } from '@leyyo/vector';
+import { VectorRedisConfig, type VectorRedisOptions } from './config/redis.config.ts';
 
-/** The options of node-redis's `createClient`. */
-export type RedisClientOptions = NonNullable<RedisSetupOptions['redis']>;
+/** The options of node-redis's `createClient`, as `@leyyo/cache-redis` takes them. */
+export type RedisClientOptions = Parameters<CacheRedisSetup['native']>[0];
 
 /** The node-redis client of a Redis vector store. */
-export type RedisVectorClient = ReturnType<typeof createClient>;
+export type RedisVectorClient = RedisClient;
 
-/** The options of `.redis(...)`. */
-export interface RedisVectorOptions extends RedisClientOptions {
-  /** The start of every key and index of the store; `vector:` when missing. */
-  readonly keyPrefix?: string;
-}
-
-/** Options a Redis vector setup collects, by setup method. */
-export interface RedisVectorSetupOptions extends VectorSetupOptions {
-  readonly redis?: RedisVectorOptions;
-}
-
-/** The setup of `RedisVectorStore`: `.vector(...)`, `.redis({ url })`, `.attach()`. */
-export class RedisVectorSetup extends VectorSetup<RedisVectorStore, RedisVectorSetupOptions> {
-  /**
-   * The options of node-redis's `createClient`, passed through, and the key prefix; required.
-   * Leyyo sets `disableOfflineQueue`.
-   */
-  redis(options: RedisVectorOptions): this {
-    return this.set('redis', options);
-  }
-}
+/**
+ * The setup of `VectorRedis`: `.configure(...)`, `.native(...)` with the options of node-redis for
+ * a connection of its own, `.attach()`.
+ */
+export class VectorRedisSetup extends VectorSetup<
+  VectorRedis,
+  VectorRedisOptions,
+  VectorRedisOptions,
+  RedisClientOptions
+> {}
 
 /** What the meta hash of a collection holds. */
 interface CollectionMeta {
@@ -74,54 +64,82 @@ interface SearchReply {
 /** RESP's blob string type, mapped to `Buffer` so vectors come back as bytes. */
 const BLOB_STRING = 36;
 
-const log = logger.named('leyyo.vector.redis');
-
 /**
- * Collections in Redis with its query engine (Redis 8, or Redis Stack), on the node-redis of
- * `@leyyo/cache-redis`: `RedisVectorStore.create('docs').redis({ url }).attach()`. A record is the
- * hash `vector:<collection>:<id>` with its vector as 32-bit floats and its metadata as JSON; the
- * declared fields are indexed too, and filters use them only. The collection is the index
- * `vector:<collection>` with the hash of the same name keeping its dimension and metric. Redis
- * keeps data in memory: use a Redis kept for it, with persistence, never the cache one.
+ * Collections in Redis with its query engine (Redis 8, or Redis Stack), on a connection of
+ * `@leyyo/cache-redis`: `VectorRedis.create().configure(VECTOR_REDIS_CONFIG).attach()` reads
+ * `VECTOR_REDIS_*`, `.configure({ url })` takes the options. At bootstrap it shares an attached
+ * `CacheRedis` with the same `url` and `prefix` (and no `.native(...)`), or opens one of its own,
+ * which it closes with itself. A record is the hash `vector:<collection>:<id>` with its vector as
+ * 32-bit floats and its metadata as JSON; the declared fields are indexed too, and filters use them
+ * only. The collection is the index `vector:<collection>` with the hash of the same name keeping its
+ * dimension and metric. Redis keeps data in memory: use a Redis kept for it, with persistence.
  */
-export class RedisVectorStore extends VectorStore<RedisVectorClient> {
-  private readonly _options: RedisClientOptions;
-  private readonly _prefix: string;
+export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOptions> {
+  private readonly _library: RedisClientOptions | undefined;
   private readonly _metas = new Map<string, CollectionMeta>();
+  private _connection: CacheRedis | undefined;
+  private _isOwned = false;
 
   /** The setup of a Redis vector store. */
-  static create(name?: string): RedisVectorSetup {
-    return new RedisVectorSetup(name, (o, n) => new RedisVectorStore(n, o), ['redis']);
+  static create(name?: string): VectorRedisSetup {
+    return new VectorRedisSetup(
+      name,
+      (settings, n, library) => new VectorRedis(n, settings, library),
+      VectorRedisConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<RedisVectorSetupOptions>) {
-    super('redis', name, options.vector?.timeoutMs);
-    // attach() checks that .redis(...) was called.
-    const { keyPrefix, ...client } = options.redis ?? {};
-    this._options = client;
-    this._prefix = keyPrefix ?? 'vector:';
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorRedisOptions, VectorRedisOptions>,
+    library: RedisClientOptions | undefined,
+  ) {
+    super('redis', name, settings, library);
+    this._library = library;
   }
 
+  /** The connection of `@leyyo/cache-redis` it works on, its own or a shared one, once it is open. */
+  get connection(): CacheRedis | undefined {
+    return this._connection;
+  }
+
+  /**
+   * Shares an attached cache connection with the same parameters, or opens one of its own.
+   * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several attached connections
+   * match.
+   */
   protected async open(): Promise<RedisVectorClient> {
-    const client = createClient({ ...this._options, disableOfflineQueue: true });
-    client.on('error', (e: unknown) => {
-      log.warn('redis connection failed', e instanceof Error ? e : undefined, {
-        store: this.name,
-      });
-    });
+    const { url, prefix } = this.resolved();
+    const setup = CacheRedis.create(this.name).configure({ url, prefix });
+    const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
+    const attached = cache.list().filter((c): c is CacheRedis => c instanceof CacheRedis);
+    const shared = this.shareOf(own, attached);
+    const connection = shared ?? own;
     try {
-      await client.connect();
-      await client.ping();
-      return client;
+      // A shared connection may not be open yet when this store starts first; opening it again is
+      // nothing, and its own host closes it.
+      await connection.connect();
+      await connection.native.ping();
     } catch (e) {
-      client.destroy();
+      if (shared === undefined) {
+        await own.close();
+      }
       throw e;
     }
+    this._connection = connection;
+    this._isOwned = shared === undefined;
+    return connection.native;
   }
 
-  protected async shut(native: RedisVectorClient): Promise<void> {
+  protected async shut(): Promise<void> {
+    const connection = this._connection;
+    const isOwned = this._isOwned;
+    this._connection = undefined;
+    this._isOwned = false;
     this._metas.clear();
-    await native.close();
+    if (isOwned) {
+      await connection?.close();
+    }
   }
 
   protected async check(native: RedisVectorClient): Promise<void> {
@@ -340,7 +358,7 @@ export class RedisVectorStore extends VectorStore<RedisVectorClient> {
 
   /** The index of a collection, also the key of its meta hash. */
   private _indexOf(collection: string): string {
-    return `${this._prefix}${collection}`;
+    return `${this.resolved().keyPrefix ?? 'vector:'}${collection}`;
   }
 
   /** The key of a record. */
