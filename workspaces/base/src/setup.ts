@@ -67,6 +67,12 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
     this._name = name ?? VECTOR_DEFAULT_NAME;
     this._create = create;
     this._own = own;
+    attachGuard.check({
+      kind: 'vector store',
+      name: this._name,
+      owner: '@leyyo/vector',
+      skipCreator: true,
+    });
     storePool.track(this);
   }
 
