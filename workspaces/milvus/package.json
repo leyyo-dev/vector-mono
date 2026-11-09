@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-milvus",
-  "version": "4.1.9",
+  "version": "4.1.10",
   "description": "The Milvus driver of the Leyyo vector base, on @zilliz/milvus2-sdk-node",
   "keywords": [
     "leyyo",
@@ -56,11 +56,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.108",
+    "@leyyo/core": "^4.1.127",
     "@leyyo/vector": "^4.1.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.108",
+    "@leyyo/core": "^4.1.127",
     "@leyyo/vector": "*"
   },
   "dependencies": {

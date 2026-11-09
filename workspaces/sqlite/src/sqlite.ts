@@ -141,7 +141,12 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
       throw new DeveloperError(
         'leyyo.vector.sqlite.no-vec',
         'sqlite-vec cannot be loaded into the SQLite database',
-        { store: this.name, cause: e instanceof Error ? e.message : String(e) },
+        {
+          store: this.name,
+          cause: e instanceof Error ? e.message : String(e),
+          hint: 'VectorSqlite searches with the sqlite-vec extension, loaded from the sqlite-vec package for this platform; without it the store has no vector tables.',
+          fix: 'Install the dependencies so the sqlite-vec package of this platform is present (npm install, with optional dependencies) and the Node.js version supports loading extensions into node:sqlite.\nOn a platform sqlite-vec has no build for, use another store, e.g. VectorMemory in tests.',
+        },
       );
     }
     try {

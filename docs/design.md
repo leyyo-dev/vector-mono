@@ -110,11 +110,11 @@ const matches = await docs.query('articles', {
 
 Mistakes in the code are `DeveloperError`s with a key: `leyyo.vector.invalid-name`,
 `invalid-collection`, `invalid-spec`, `invalid-record`, `invalid-id`, `invalid-query`,
-`no-filter`, and the pool's `not-found`, `wrong-class`, `duplicate-name`, `not-attached`.
+`no-filter`, and the pool's `not-found`, `wrong-class`, `duplicate-name`.
 
 ## 6. Lifecycle and health
 
-`VectorHost` opens every attached store at bootstrap (a setup never attached stops the start) and
+`VectorHost` opens every attached store at bootstrap (a setup left without `.attach()` is attached first) and
 closes them at shutdown. With `@leyyo/app-infra` loaded, every store gets a non-critical health
 check `vector-<name>` running `ping()`, and `vectorMetrics` measures the operations
 (`vector_operations_total{connection, op, result}`,

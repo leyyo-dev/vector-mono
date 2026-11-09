@@ -42,8 +42,9 @@ export interface VectorSetupLeyyo<D extends VectorBase> {
 
 /**
  * The setup of a vector store: `.configure(...)` (required), `.native(...)` and `.hook(...)`
- * (optional), `.attach()`. Each method but `.hook(...)` is called at most once; a setup is attached
- * once, and one never attached stops the start. `L` is the type of the library's own options.
+ * (optional), `.attach()` (optional). Each method but `.hook(...)` is called at most once; a setup
+ * is attached once, and one left without `.attach()` is attached at the start. `L` is the type of
+ * the library's own options.
  */
 export class VectorSetup<D extends VectorBase, O extends object, C extends object = O, L = never> {
   private readonly _name: string;
@@ -160,7 +161,12 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       throw new DeveloperError(
         'leyyo.vector.missing-options',
         'A vector setup needs .configure(...) before .attach()',
-        { name: this._name, method: 'configure' },
+        {
+          name: this._name,
+          method: 'configure',
+          hint: 'A store is built from its settings: the options themselves or the config section read at bootstrap.',
+          fix: `Configure the "${this._name}" setup before it is attached: .configure({ ... }) with the driver's options, or .configure(VECTOR_QDRANT_CONFIG) (the FQN of the driver's config).\nOr start with the static form: VectorQdrant.named('${this._name}').configure(...).`,
+        },
       );
     }
     this._isUsed = true;
@@ -178,7 +184,11 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       throw new DeveloperError(
         'leyyo.vector.repeated-option',
         `.${method}() can be called once on a vector setup`,
-        { method },
+        {
+          method,
+          hint: `Each setup method sets one group of settings; a second .${method}(...) would silently replace the first.`,
+          fix: `Call .${method}(...) once on the "${this._name}" setup with everything it needs; for a second store create another setup, e.g. VectorQdrant.named('other-name').configure(...).`,
+        },
       );
     }
   }
@@ -188,6 +198,10 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       throw new DeveloperError(
         'leyyo.vector.attached',
         'This vector setup is already attached; create a new one',
+        {
+          hint: 'A setup builds its store once, at .attach() or at bootstrap; changing it afterwards would not reach the store.',
+          fix: `Call .configure(...), .native(...) and .hook(...) before .attach() on the "${this._name}" setup; for another store create a new setup, e.g. VectorQdrant.named('other-name').configure(...).`,
+        },
       );
     }
   }

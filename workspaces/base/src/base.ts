@@ -248,6 +248,8 @@ export abstract class VectorBase<
     if (!NAME.test(given)) {
       throw new DeveloperError('leyyo.vector.invalid-name', 'A vector store name is kebab-case', {
         name: given,
+        hint: 'A store name is part of config keys (VECTOR_{DRIVER}_{NAME}_*), labels and lookups; kebab-case keeps it one form everywhere.',
+        fix: "Give the setup a kebab-case name, e.g. VectorQdrant.named('product-search').",
       });
     }
     this.tech = tech;
@@ -312,7 +314,12 @@ export abstract class VectorBase<
       throw new DeveloperError(
         'leyyo.vector.ambiguous-share',
         'Several connections have the parameters of this vector store',
-        { store: this.name, connections: matches.map((r) => r.name) },
+        {
+          store: this.name,
+          connections: matches.map((r) => r.name),
+          hint: 'A store built on another Leyyo package shares an attached connection with the same parameters; with several it cannot tell which one.',
+          fix: `Keep one attached connection with these parameters, or give the "${this.name}" store parameters of its own (another database or user) so it opens its own connection.\nOr give it .native(...): a store with its library's own options never shares.`,
+        },
       );
     }
     const shared = matches[0];
@@ -338,7 +345,11 @@ export abstract class VectorBase<
       throw new DeveloperError(
         'leyyo.vector.not-open',
         'The native client exists once the connection is open',
-        { store: this.name },
+        {
+          store: this.name,
+          hint: 'The library client is created when VectorHost opens the store at bootstrap; before that there is none.',
+          fix: `Read .native of the "${this.name}" store in a method that runs after bootstrap (a request handler, an @OnBootstrap of your own), never in a constructor or at import time.\nCheck .isConnected first when it may run earlier.`,
+        },
       );
     }
     return this._native;
@@ -475,6 +486,8 @@ export abstract class VectorBase<
         if (ids.has(record.id)) {
           throw new DeveloperError('leyyo.vector.invalid-record', 'A record id is given twice', {
             id: record.id,
+            hint: 'An upsert writes each record once by its id; two records of one id in one call would leave it unclear which one wins.',
+            fix: 'Remove the duplicates before upsert(...), keeping the record you want, e.g. [...new Map(records.map((r) => [r.id, r])).values()].',
           });
         }
         ids.add(record.id);
@@ -673,39 +686,65 @@ export abstract class VectorBase<
       throw new DeveloperError(
         'leyyo.vector.invalid-collection',
         'A collection name is snake_case, 3 to 45 characters',
-        { store: this.name, collection },
+        {
+          store: this.name,
+          collection,
+          hint: 'A collection name becomes a table, index or collection of every store; snake_case of 3 to 45 characters fits all of them.',
+          fix: "Name the collection in lowercase snake_case, a letter first, 3 to 45 characters: createCollection('product_docs', { dimension: 768 }).",
+        },
       );
     }
   }
 
   /** @throws {DeveloperError} `leyyo.vector.invalid-spec`. */
   private _shapeOf(collection: string, spec: VectorCollectionSpec): VectorCollectionShape {
-    const invalid = (reason: string): DeveloperError =>
+    const invalid = (reason: string, fix: string): DeveloperError =>
       new DeveloperError('leyyo.vector.invalid-spec', `Invalid collection spec: ${reason}`, {
         store: this.name,
         collection,
+        hint: 'A collection spec is checked the same way for every store, so a collection that works on one works on all.',
+        fix,
       });
     if (!Number.isInteger(spec.dimension) || spec.dimension < 1) {
-      throw invalid('the dimension is a positive integer');
+      throw invalid(
+        'the dimension is a positive integer',
+        `Give the dimension of your embedding model, e.g. createCollection('${collection}', { dimension: 1536 }).`,
+      );
     }
     const metric = spec.metric ?? 'cosine';
     if (!(VectorMetricItems as readonly string[]).includes(metric)) {
-      throw invalid(`unknown metric ${metric}`);
+      throw invalid(
+        `unknown metric ${metric}`,
+        `Use one of ${VectorMetricItems.join(', ')} (VectorMetricItems), or leave metric out for cosine.`,
+      );
     }
     if (!this.metrics.includes(metric)) {
       throw new DeveloperError(
         'leyyo.vector.unsupported-metric',
         'This vector store has no collections of this metric',
-        { store: this.name, tech: this.tech, metric, metrics: this.metrics },
+        {
+          store: this.name,
+          tech: this.tech,
+          metric,
+          metrics: this.metrics,
+          hint: `${this.tech} builds its collections only with the metrics in .metrics; ${metric} is not one of them.`,
+          fix: `Use one of ${this.metrics.join(', ')} for the "${this.name}" store, or a store whose .metrics has ${metric}.\nCheck .metrics in code that runs on several stores.`,
+        },
       );
     }
     const fields = spec.fields ?? {};
     for (const [field, type] of Object.entries(fields)) {
       if (!FIELD.test(field)) {
-        throw invalid(`the field name ${field} is not a letter followed by letters, digits or _`);
+        throw invalid(
+          `the field name ${field} is not a letter followed by letters, digits or _`,
+          "Name each field of fields with a letter followed by letters, digits or _, up to 64 characters, e.g. { lang: 'string', published_at: 'number' }.",
+        );
       }
       if (!(VectorFieldTypeItems as readonly string[]).includes(type)) {
-        throw invalid(`unknown type ${type} of the field ${field}`);
+        throw invalid(
+          `unknown type ${type} of the field ${field}`,
+          `Give the field ${field} one of the types ${VectorFieldTypeItems.join(', ')} (VectorFieldTypeItems).`,
+        );
       }
     }
     return { dimension: spec.dimension, metric, fields };
@@ -713,23 +752,37 @@ export abstract class VectorBase<
 
   /** @throws {DeveloperError} `leyyo.vector.invalid-record`. */
   private _assertRecord(record: VectorRecord): void {
-    const invalid = (reason: string): DeveloperError =>
+    const invalid = (reason: string, fix: string): DeveloperError =>
       new DeveloperError('leyyo.vector.invalid-record', `Invalid record: ${reason}`, {
         store: this.name,
         id: record.id,
+        hint: 'A record is checked the same way for every store, so records that one store takes every store takes.',
+        fix,
       });
     if (!this._isId(record.id)) {
-      throw invalid(`the id is a text of 1 to ${String(MAX_ID)} characters`);
+      throw invalid(
+        `the id is a text of 1 to ${String(MAX_ID)} characters`,
+        `Give every record a text id of 1 to ${String(MAX_ID)} characters; turn a number into text with String(id).`,
+      );
     }
     if (!this._isVector(record.vector)) {
-      throw invalid('the vector is a non-empty array of finite numbers');
+      throw invalid(
+        'the vector is a non-empty array of finite numbers',
+        'Pass the embedding as a plain number[] (Array.from(float32Array) for a typed array) and check the model returned no NaN.',
+      );
     }
     for (const [field, value] of Object.entries(record.metadata ?? {})) {
       if (!FIELD.test(field)) {
-        throw invalid(`the field name ${field} is not a letter followed by letters, digits or _`);
+        throw invalid(
+          `the field name ${field} is not a letter followed by letters, digits or _`,
+          'Name each metadata field with a letter followed by letters, digits or _, up to 64 characters.',
+        );
       }
       if (!this._isScalar(value)) {
-        throw invalid(`the value of ${field} is not a text, a finite number or a boolean`);
+        throw invalid(
+          `the value of ${field} is not a text, a finite number or a boolean`,
+          `Give the metadata field ${field} a text, a finite number or a boolean; leave it out when it has no value, and store a date as a number (getTime()) or an ISO text.`,
+        );
       }
     }
   }
@@ -741,46 +794,76 @@ export abstract class VectorBase<
       throw new DeveloperError(
         'leyyo.vector.invalid-id',
         `An id is a text of 1 to ${String(MAX_ID)} characters`,
-        { store: this.name, id: wrong },
+        {
+          store: this.name,
+          id: wrong,
+          hint: 'Record ids are texts of a fixed length range in every store, so get and delete take the same ids upsert wrote.',
+          fix: `Pass ids as texts of 1 to ${String(MAX_ID)} characters; turn a number into text with String(id) and leave out empty ones.`,
+        },
       );
     }
   }
 
   /** @throws {DeveloperError} `leyyo.vector.invalid-query`, `leyyo.vector.no-filter`. */
   private _searchOf(query: VectorQuery): VectorSearch {
-    const invalid = (reason: string): DeveloperError =>
+    const invalid = (reason: string, fix: string): DeveloperError =>
       new DeveloperError('leyyo.vector.invalid-query', `Invalid query: ${reason}`, {
         store: this.name,
+        hint: 'A query is checked the same way for every store, so a query that runs on one runs on all.',
+        fix,
       });
     if (!this._isVector(query.vector)) {
-      throw invalid('the vector is a non-empty array of finite numbers');
+      throw invalid(
+        'the vector is a non-empty array of finite numbers',
+        "Pass the query embedding as a plain number[] of the collection's dimension (Array.from(float32Array) for a typed array).",
+      );
     }
     if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > MAX_LIMIT) {
-      throw invalid(`the limit is an integer from 1 to ${String(MAX_LIMIT)}`);
+      throw invalid(
+        `the limit is an integer from 1 to ${String(MAX_LIMIT)}`,
+        `Ask for 1 to ${String(MAX_LIMIT)} nearest records: query('articles', { vector, limit: 10 }).`,
+      );
     }
     const filter = query.filter ?? [];
     if (filter.length > 0 && !this.hasFilter) {
       throw new DeveloperError('leyyo.vector.no-filter', 'This vector store cannot filter', {
         store: this.name,
         tech: this.tech,
+        hint: `${this.tech} searches by the vector only (hasFilter is false); it keeps no metadata to filter on.`,
+        fix: `Query the "${this.name}" store without filter and filter the results in code (ask for a larger limit), or use a store that filters.\nCheck .hasFilter in code that runs on several stores.`,
       });
     }
     for (const condition of filter) {
       const { name, op, values } = condition;
       if (!FIELD.test(name)) {
-        throw invalid(`the field name ${name} is not a letter followed by letters, digits or _`);
+        throw invalid(
+          `the field name ${name} is not a letter followed by letters, digits or _`,
+          'Filter on a field of the collection spec: a letter followed by letters, digits or _, up to 64 characters.',
+        );
       }
       if (!(VectorFilterOpItems as readonly string[]).includes(op)) {
-        throw invalid(`unknown operator ${op}`);
+        throw invalid(
+          `unknown operator ${op}`,
+          `Use one of ${VectorFilterOpItems.join(', ')} (VectorFilterOpItems): { name: '${name}', op: 'eq', values: [...] }.`,
+        );
       }
       if (ONE_VALUE.includes(op) ? values.length !== 1 : values.length === 0) {
-        throw invalid(`wrong number of values for ${op} on ${name}`);
+        throw invalid(
+          `wrong number of values for ${op} on ${name}`,
+          `${ONE_VALUE.join(', ')} take exactly one value ({ name: '${name}', op: 'eq', values: [x] }); in and not-in take one or more.`,
+        );
       }
       if (!values.every((v) => this._isScalar(v))) {
-        throw invalid(`a value for ${name} is not a text, a finite number or a boolean`);
+        throw invalid(
+          `a value for ${name} is not a text, a finite number or a boolean`,
+          `Give the condition on ${name} texts, finite numbers or booleans only, of the field's type in the spec.`,
+        );
       }
       if (NUMBER_ONLY.includes(op) && typeof values[0] !== 'number') {
-        throw invalid(`${op} on ${name} takes a number`);
+        throw invalid(
+          `${op} on ${name} takes a number`,
+          `Compare ${name} with a number ({ name: '${name}', op: '${op}', values: [100] }), or use eq, not-eq, in or not-in for texts and booleans.`,
+        );
       }
     }
     return {

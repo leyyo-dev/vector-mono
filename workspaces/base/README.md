@@ -152,7 +152,6 @@ The codes of the `DeveloperError`s the package throws: a mistake in the code or 
 | `leyyo.vector.invalid-spec`       | Invalid collection spec: ${reason}                           |
 | `leyyo.vector.missing-options`    | A vector setup needs .configure(...) before .attach()        |
 | `leyyo.vector.no-filter`          | This vector store cannot filter                              |
-| `leyyo.vector.not-attached`       | A vector setup was created but never attached                |
 | `leyyo.vector.not-found`          | No vector store of this name                                 |
 | `leyyo.vector.not-open`           | The native client exists once the connection is open         |
 | `leyyo.vector.repeated-option`    | .${method}() can be called once on a vector setup            |

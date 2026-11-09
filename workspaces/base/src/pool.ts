@@ -64,13 +64,21 @@ export class VectorPoolImpl implements VectorPool {
     if (found === undefined) {
       throw new DeveloperError('leyyo.vector.not-found', 'No vector store of this name', {
         name: given,
+        hint: 'vectors.get(...) finds only the stores of the setups created in the process; the default name is main.',
+        fix: `Create the setup before reading it, e.g. VectorQdrant.named('${given}').configure(...), or ask for the name of a setup that exists.\nUse vectors.find('${given}') when the store is optional.`,
       });
     }
     if (cls !== undefined && !Object.prototype.isPrototypeOf.call(cls.prototype, found)) {
       throw new DeveloperError(
         'leyyo.vector.wrong-class',
         'The vector store of this name is of another class',
-        { name: given, expected: cls.name, actual: found.constructor.name },
+        {
+          name: given,
+          expected: cls.name,
+          actual: found.constructor.name,
+          hint: 'vectors.get(Class, name) checks that the store of the name is of that class (or a subclass).',
+          fix: `Ask for the class the "${given}" store was created with, vectors.get(${found.constructor.name}, '${given}'), or for the name of a ${cls.name} store.\nUse vectors.get('${given}') when the base API is enough.`,
+        },
       );
     }
     return found;
@@ -114,7 +122,11 @@ export class VectorPoolImpl implements VectorPool {
       throw new DeveloperError(
         'leyyo.vector.duplicate-name',
         'A vector store of this name is already attached',
-        { name: store.name },
+        {
+          name: store.name,
+          hint: 'A store name is unique in the process; vectors.get(name) and @InjectVector(name) find one store by it.',
+          fix: `Give each setup its own name, e.g. VectorQdrant.named('${store.name}') once and VectorQdrant.named('other-name') for the second store.`,
+        },
       );
     }
     this._stores.set(store.name, store);
