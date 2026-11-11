@@ -1,6 +1,12 @@
 import type { HookSet } from '@leyyo/core';
 import { cache } from '@leyyo/cache';
-import { CacheRedis, type CacheRedisSetup, type RedisClient } from '@leyyo/cache-redis';
+import {
+  CacheRedis,
+  redisSingleServer,
+  type CacheRedisSetup,
+  type RedisClient,
+  type SingleServerUser,
+} from '@leyyo/cache-redis';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -71,7 +77,8 @@ const BLOB_STRING = 36;
  * `@leyyo/cache-redis`: `VectorRedis.create().configure(VECTOR_REDIS_CONFIG).attach()` reads
  * `VECTOR_REDIS_*`, `.configure({ url })` takes the options. At bootstrap it shares an attached
  * `CacheRedis` with the same `url` and `prefix` (and no `.native(...)`), or opens one of its own,
- * which it closes with itself. A record is the hash `vector:<collection>:<id>` with its vector as
+ * which it closes with itself. It runs on one Redis server only: a cluster or a proxy, shared or
+ * its own, is the developer error `leyyo.cache.redis.not-single-server` at the start. A record is the hash `vector:<collection>:<id>` with its vector as
  * 32-bit floats and its metadata as JSON; the declared fields are indexed too, and filters use them
  * only. The collection is the index `vector:<collection>` with the hash of the same name keeping its
  * dimension and metric. Redis keeps data in memory: use a Redis kept for it, with persistence.
@@ -107,35 +114,72 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
   }
 
   /**
-   * Shares an attached cache connection with the same parameters, or opens one of its own.
+   * Shares an attached cache connection with the same parameters, or opens one of its own, and
+   * checks that it runs on one Redis server: the Query Engine does not span the shards of a Redis
+   * Cluster, and a proxy does not pass its commands.
    * @throws {DeveloperError} `leyyo.vector.ambiguous-share` when several attached connections
    * match.
+   * @throws {DeveloperError} `leyyo.cache.redis.not-single-server` when the shared connection is
+   * set up with `.cluster()` or `.proxy()`, or the server is a cluster node or a proxy.
    */
   protected async open(): Promise<RedisVectorClient> {
     const { url, prefix } = this.resolved();
     const setup = CacheRedis.create(this.name).configure({ url, prefix });
     const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
-    // A Redis Cluster connection is never shared: the Query Engine runs on one server here.
-    const attached = cache
-      .list()
-      .filter((c): c is CacheRedis => c instanceof CacheRedis && c.topology !== 'cluster');
+    const attached = cache.list().filter((c): c is CacheRedis => c instanceof CacheRedis);
     const shared = this.shareOf(own, attached, 'cache');
-    const connection = shared ?? own;
-    try {
+    const user = { area: 'vector', name: this.name };
+    if (shared !== undefined) {
+      // What the setup says comes first, before anything connects.
+      redisSingleServer.assertShareable(shared, user);
       // A shared connection may not be open yet when this store starts first; opening it again is
       // nothing, and its own host closes it.
-      await connection.connect();
-      await connection.native.ping();
-    } catch (e) {
-      if (shared === undefined) {
+      await shared.connect();
+      // Then what the server answers. The connection is set up as a single server (checked
+      // above), so its client is a single one.
+      await redisSingleServer.verify(shared.native as RedisClient, user);
+    } else {
+      await this._probe(url, prefix, user);
+      try {
+        await own.connect();
+        await own.native.ping();
+      } catch (e) {
         await own.close();
+        throw e;
       }
-      throw e;
     }
-    this._connection = connection;
+    this._connection = shared ?? own;
     this._isOwned = shared === undefined;
-    // Neither its own connection nor a shared one is a cluster, so the client is a single one.
-    return connection.native as RedisClient;
+    // Both checks above guarantee a single server, so the client is a single one.
+    return this._connection.native as RedisClient;
+  }
+
+  /**
+   * Asks the server of its own connection what it is, before that connection opens. node-redis
+   * opens a connection with `HELLO` (RESP3) and `CLIENT SETINFO`; a proxy such as Twemproxy closes
+   * the socket on them, and node-redis reconnects forever, so the start would hang instead of
+   * failing. The probe is set up as `.proxy()` (RESP2, no client info) and does not reconnect, so
+   * it talks to a single server, a cluster node and a proxy alike, once.
+   * @throws {DeveloperError} `leyyo.cache.redis.not-single-server` for a cluster node or a proxy.
+   */
+  private async _probe(
+    url: string,
+    prefix: string | undefined,
+    user: SingleServerUser,
+  ): Promise<void> {
+    const library = this._library;
+    const probe = CacheRedis.create(this.name)
+      .configure({ url, prefix })
+      .native({ ...library, socket: { ...library?.socket, reconnectStrategy: false } })
+      .proxy()
+      .$leyyo.build();
+    try {
+      await probe.connect();
+      // A probe set up as .proxy() is a single client.
+      await redisSingleServer.verify(probe.native as RedisClient, user);
+    } finally {
+      await probe.close();
+    }
   }
 
   protected async shut(): Promise<void> {
