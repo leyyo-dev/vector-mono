@@ -63,8 +63,9 @@ is the developer error `leyyo.cache.redis.not-single-server` (of `@leyyo/cache-r
 `redisSingleServer`) at the start, also for an optional store: a shared cache connection set up
 with `.cluster()` or `.proxy()` before anything connects, and then whatever the server answers
 (`PING`, `INFO cluster`), so a URL given without `.cluster()` hides nothing. Its own connection is
-asked by a short probe first, set up as `.proxy()` without reconnecting, since a proxy closes the
-socket on the `HELLO` that node-redis opens with.
+set up with `.singleServer(...)` of `@leyyo/cache-redis`, which asks the server before it opens;
+a shared cache connection set up as one server has asked its own server the same way, and gives
+`leyyo.cache.redis.wrong-topology` when it is wrong.
 
 <!-- lists:start -->
 
