@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-chroma",
-  "version": "4.1.10",
+  "version": "4.1.11",
   "description": "The Chroma driver of the Leyyo vector base, on chromadb",
   "keywords": [
     "leyyo",
@@ -55,11 +55,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.127",
+    "@leyyo/core": "^4.1.188",
     "@leyyo/vector": "^4.1.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.127",
+    "@leyyo/core": "^4.1.188",
     "@leyyo/vector": "*"
   },
   "dependencies": {

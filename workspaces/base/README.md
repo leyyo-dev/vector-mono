@@ -100,6 +100,21 @@ A hook is attached at three levels (`docs/hooks.md` of leyyo/common-mono, sectio
   connection: a shared root reports to its own setup's hooks, and a root the store opens for
   itself to the defaults.
 
+## Optional stores
+
+Every store is required: one that cannot open at bootstrap stops the start. A store the
+application can run without says so where it is defined:
+
+```ts
+VectorQdrant.named('docs').configure(VECTOR_QDRANT_CONFIG).optional();
+```
+
+When it cannot open, it is logged once as down (`connections` of `@leyyo/core`) and tried again in
+the background; its operations fail at once with `VectorUnavailableError` until it is back, logged
+once too. An operation that fails with `VectorUnavailableError` (or `VectorAuthenticationError`)
+marks it down the same way. Its health check shows `required: false`, and `usedBy` lists the
+classes that inject it (`@InjectVector`).
+
 ## Health and metrics
 
 When the application has imported `@leyyo/app-infra`, `VectorHost` gives every store a

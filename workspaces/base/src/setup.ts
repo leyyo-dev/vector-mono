@@ -1,5 +1,6 @@
 import {
   attachGuard,
+  connections,
   DeveloperError,
   HookSet,
   sourceSettings,
@@ -54,6 +55,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
   private _native: { readonly value: L } | undefined;
   private _hooks: HookSet<VectorHook> | undefined;
   private _isUsed = false;
+  private _isOptional = false;
   private _leyyo: VectorSetupLeyyo<D> | undefined;
 
   /**
@@ -100,6 +102,20 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
     this._assertOpen();
     this._assertOnce(this._native, 'native');
     this._native = { value: options };
+    return this;
+  }
+
+  /**
+   * Makes the store optional: the application starts without it. When it cannot open, it is
+   * logged once as down and tried again in the background; its operations fail at once with
+   * `VectorUnavailableError` until it is back. Every store is required otherwise.
+   * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
+   */
+  optional(): this {
+    this._assertOpen();
+    this._assertOnce(this._isOptional ? true : undefined, 'optional');
+    this._isOptional = true;
+    connections.markOptional('vector', this._name);
     return this;
   }
 

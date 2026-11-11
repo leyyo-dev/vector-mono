@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   BaseError,
+  connections,
   DeveloperError,
   logger,
   sourceSettings,
@@ -649,13 +650,21 @@ export abstract class VectorBase<
     work: () => Promise<T>,
     isMissing?: (value: T) => boolean,
   ): Promise<T> {
+    // The state of an optional store: down, its operations fail at once (not the ping, which tells
+    // whether it is back, nor the open of the host).
+    const connection = op === 'connect' ? undefined : connections.find('vector', this.name);
+    if (op !== 'ping') {
+      connection?.assertUp();
+    }
     const startedAt = performance.now();
     try {
       const value = await work();
       const result = isMissing?.(value) === true ? 'not-found' : 'ok';
       vectorMetrics.measured(this.name, op, result, (performance.now() - startedAt) / 1000);
+      connection?.report();
       return value;
     } catch (e) {
+      connection?.report(e);
       vectorMetrics.measured(this.name, op, 'error', (performance.now() - startedAt) / 1000);
       throw e;
     }

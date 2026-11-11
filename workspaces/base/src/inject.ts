@@ -1,4 +1,4 @@
-import { builtin, registry } from '@leyyo/core';
+import { builtin, connections, registry } from '@leyyo/core';
 import type { VectorBase } from './base.ts';
 import { vectors, type VectorBaseClass } from './pool.ts';
 
@@ -15,7 +15,12 @@ const injectVectorDef = builtin('leyyo.vector.InjectVector', () =>
     category: 'di',
     tags: ['vector'],
     replace: ({ cls, name }) => ({
-      get: (): VectorBase => (cls === undefined ? vectors.get(name) : vectors.get(cls, name)),
+      get(this: object): VectorBase {
+        const store = cls === undefined ? vectors.get(name) : vectors.get(cls, name);
+        // The class that injects it uses it (`usedBy` of /infra/ready).
+        connections.find('vector', store.name)?.use(this.constructor.name);
+        return store;
+      },
     }),
   }),
 );
