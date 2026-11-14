@@ -59,7 +59,8 @@ A store named other than `main` reads `VECTOR_CHROMA_<NAME>_*`. `.native(...)` t
 the client's options (headers, fetch options); the options win.
 
 A collection is a Chroma collection without an embedding function. An upsert replaces a known
-record (delete and add), since Chroma's own upsert merges metadata.
+record in one call of Chroma's upsert, so a failed write never loses the stored record; since
+Chroma merges metadata, the keys the new record lacks are sent as `null`, which removes them.
 
 <!-- lists:start -->
 

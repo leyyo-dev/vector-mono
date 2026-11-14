@@ -52,7 +52,11 @@ VectorPostgres.create('docs')
 
 A collection is a table (`id`, `embedding vector(n)`, `metadata jsonb`) of `schema` (`public` when
 missing) with an HNSW index of its metric. Creating a collection creates the `vector` extension
-when it is missing. `VECTOR_POSTGRES_*` (`VectorPostgresConfig`) is the config of
+when it is missing, the table, its index and its comment in one transaction; more than 2000
+dimensions (the most pgvector's HNSW index takes) is the developer error
+`leyyo.vector.postgres.dimension`. A query runs in a transaction that sets `hnsw.ef_search` to its
+limit (40 at least), and with a filter on pgvector 0.8 or later `hnsw.iterative_scan` to
+`strict_order`, so it finds up to its limit also when the filter drops rows of the index scan. `VECTOR_POSTGRES_*` (`VectorPostgresConfig`) is the config of
 `@leyyo/sql-postgres` under its own prefix: a key that is not set falls back to `SQL_POSTGRES_*`,
 except the password. At bootstrap the store shares an attached `SqlPostgres` with the same
 connection parameters (and no `.native(...)`; `schema` and `timeoutMs` don't count), or opens one

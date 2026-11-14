@@ -1,15 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, connections, Injectable } from '@leyyo/core';
+import { config, connections, Injectable, ServiceUnavailableError } from '@leyyo/core';
 import '@leyyo/app-infra';
 import { health } from '@leyyo/app-infra';
 import {
   InjectVector,
+  VectorAuthenticationError,
   VectorHost,
+  VectorTimeoutError,
   VectorUnavailableError,
   vectors,
   type VectorBase,
 } from '@leyyo/vector';
-import { FakeStore } from './fake.ts';
+import { fakeLibraryError, FakeStore } from './fake.ts';
 
 // The metrics are not reset here: infra's shared registry keeps their names, so attaching them
 // again after a reset would be a duplicate.
@@ -83,6 +85,23 @@ describe('[5.1] health checks', () => {
       required: true,
       usedBy: ['FriendFinder'],
     });
+    await host.close();
+  });
+
+  it('[5.1.6] refused credentials or a timed-out call fail that call only; the store stays up', async () => {
+    config.load({ sources: [{ name: 'test', keys: () => [], get: () => undefined }] });
+    const cache = FakeStore.create('cache').configure({}).optional().attach();
+    const host = new VectorHost();
+    await host.connect();
+    cache.native.next = fakeLibraryError('auth', 'forbidden');
+    const denied = await cache.count('items').catch((e: unknown) => e);
+    expect(denied).toBeInstanceOf(VectorAuthenticationError);
+    expect(denied).not.toBeInstanceOf(ServiceUnavailableError);
+    cache.native.next = fakeLibraryError('timeout', 'took too long');
+    const late = await cache.count('items').catch((e: unknown) => e);
+    expect(late).toBeInstanceOf(VectorTimeoutError);
+    expect(connections.find('vector', 'cache')?.isUp).toBe(true);
+    expect(await cache.count('items')).toBe(0);
     await host.close();
   });
 });

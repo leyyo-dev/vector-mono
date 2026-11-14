@@ -8,22 +8,23 @@ import {
 } from '@leyyo/cache-redis';
 import {
   VectorAuthenticationError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
+  VectorQuotaError,
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorRedisConfig, type VectorRedisOptions } from './config/redis.config.ts';
 
@@ -235,7 +236,9 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     const meta = await this._metaOf(native, collection, 'upsert');
     const wrong = records.find((r) => r.vector.length !== meta.dimension);
     if (wrong !== undefined) {
-      throw this._wrongDimension(collection, 'upsert', wrong.vector.length);
+      throw this.queryError(collection, 'upsert', 'wrong-dimension', {
+        dimension: wrong.vector.length,
+      });
     }
     const multi = native.multi();
     for (const record of records) {
@@ -290,7 +293,9 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
   ): Promise<VectorMatch[]> {
     const meta = await this._metaOf(native, collection, 'query');
     if (search.vector.length !== meta.dimension) {
-      throw this._wrongDimension(collection, 'query', search.vector.length);
+      throw this.queryError(collection, 'query', 'wrong-dimension', {
+        dimension: search.vector.length,
+      });
     }
     // Redis finds nothing for a field it does not index; the base's rule is an error.
     const undeclared = search.filter.find((c) => meta.fields[c.name] === undefined);
@@ -368,11 +373,20 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     if (e.name === 'ErrorReply' || e.name === 'SimpleError' || e.name === 'BlobError') {
       return VectorQueryError;
     }
+    // node-redis's own errors keep the name `Error`; their class tells them apart. A command that
+    // ran out of time; a socket or a connection that timed out is a broken connection.
+    const kind = e.constructor.name;
+    if (kind === 'TimeoutError' || kind === 'CommandTimeoutDuringMaintenanceError') {
+      return VectorTimeoutError;
+    }
     const code = (e as { code?: unknown }).code;
-    return e.name.includes('Socket') ||
-      e.name.includes('Timeout') ||
-      e.name === 'ClientClosedError' ||
-      e.name === 'ClientOfflineError' ||
+    return [e.name, kind].some(
+      (n) =>
+        n.includes('Socket') ||
+        n.includes('Timeout') ||
+        n === 'ClientClosedError' ||
+        n === 'ClientOfflineError',
+    ) ||
       (typeof code === 'string' && code.startsWith('E'))
       ? VectorUnavailableError
       : undefined;
@@ -414,16 +428,6 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     };
     this._metas.set(collection, meta);
     return meta;
-  }
-
-  private _wrongDimension(collection: string, op: string, dimension: number): VectorQueryError {
-    return new VectorQueryError({
-      store: this.name,
-      op,
-      collection,
-      dimension,
-      reason: 'wrong-dimension',
-    });
   }
 
   /** One condition in the query syntax of Redis. */

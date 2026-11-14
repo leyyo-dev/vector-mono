@@ -15,21 +15,22 @@ import {
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
+  VectorQuotaError,
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorAwsConfig, type VectorAwsOptions } from './config/aws.config.ts';
 
@@ -80,8 +81,8 @@ const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   ServiceQuotaExceededException: VectorQuotaError,
   ServiceUnavailableException: VectorUnavailableError,
   InternalServerException: VectorUnavailableError,
-  RequestTimeoutException: VectorUnavailableError,
-  TimeoutError: VectorUnavailableError,
+  RequestTimeoutException: VectorTimeoutError,
+  TimeoutError: VectorTimeoutError,
   NotFoundException: VectorQueryError,
   ValidationException: VectorQueryError,
   ConflictException: VectorQueryError,

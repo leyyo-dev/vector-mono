@@ -8,22 +8,23 @@ import {
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
+  VectorQuotaError,
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorMilvusConfig, type VectorMilvusOptions } from './config/milvus.config.ts';
 
@@ -61,8 +62,15 @@ const METRICS: Readonly<Record<VectorMetric, MilvusMetric>> = {
 
 const COMPARISONS = { eq: '==', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
 
+/**
+ * The expression of reads and deletes by id: the ids go as a template value, never into the text,
+ * so an id with `"` or `\` cannot change the expression (the SDK's own `ids` joins them unquoted).
+ */
+const IDS_FILTER = 'id in {ids}';
+
 /** gRPC status codes: unavailable, deadline exceeded, resource exhausted, auth. */
-const GRPC_UNAVAILABLE = new Set([4, 14]);
+const GRPC_UNAVAILABLE = new Set([14]);
+const GRPC_DEADLINE_EXCEEDED = 4;
 const GRPC_AUTH = new Set([7, 16]);
 const GRPC_QUOTA = 8;
 
@@ -83,7 +91,8 @@ interface Row {
  * `VECTOR_MILVUS_*`, `.configure({ address, token })` takes the options; Zilliz Cloud too. A
  * collection has the fields `id` (VarChar), `embedding` (float vector) and `metadata` (JSON), an
  * index of its metric, and is loaded when it is created; reads and queries run with strong
- * consistency.
+ * consistency. Reads and deletes by id pass the ids as a template value of `id in {ids}`, never in
+ * the text of the expression.
  */
 export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> {
   private readonly _library: VectorMilvusNative;
@@ -207,9 +216,10 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
     collection: string,
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
-    const result = await native.get({
+    const result = await native.query({
       collection_name: collection,
-      ids: [...ids],
+      filter: IDS_FILTER,
+      exprValues: { ids: [...ids] },
       output_fields: ['id', 'embedding', 'metadata'],
       consistency_level: ConsistencyLevelEnum.Strong,
     });
@@ -226,7 +236,11 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
     collection: string,
     ids: readonly string[],
   ): Promise<void> {
-    const result = await native.delete({ collection_name: collection, ids: [...ids] });
+    const result = await native.delete({
+      collection_name: collection,
+      filter: IDS_FILTER,
+      exprValues: { ids: [...ids] },
+    });
     this._ok(result.status, 'delete');
   }
 
@@ -281,6 +295,9 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
       return VectorQueryError;
     }
     const code = (e as { code?: unknown }).code;
+    if (code === GRPC_DEADLINE_EXCEEDED || /DEADLINE_EXCEEDED/i.test(e.message)) {
+      return VectorTimeoutError;
+    }
     if (typeof code === 'number') {
       if (GRPC_UNAVAILABLE.has(code)) {
         return VectorUnavailableError;
@@ -292,7 +309,7 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
         return VectorQuotaError;
       }
     }
-    return /ECONNREFUSED|UNAVAILABLE|DEADLINE_EXCEEDED|Failed to connect/i.test(e.message)
+    return /ECONNREFUSED|UNAVAILABLE|Failed to connect/i.test(e.message)
       ? VectorUnavailableError
       : undefined;
   }

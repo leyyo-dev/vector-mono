@@ -3,21 +3,22 @@ import { QdrantClient, type QdrantClientParams, type Schemas } from '@qdrant/js-
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
+  VectorQuotaError,
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorQdrantConfig, type VectorQdrantOptions } from './config/qdrant.config.ts';
 
@@ -225,7 +226,7 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
       return undefined;
     }
     if (e.name === 'QdrantClientTimeoutError' || e.name === 'TimeoutError') {
-      return VectorUnavailableError;
+      return VectorTimeoutError;
     }
     if (e.name === 'QdrantClientResourceExhaustedError') {
       return VectorQuotaError;
@@ -237,6 +238,9 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     }
     if (status === 401 || status === 403) {
       return VectorAuthenticationError;
+    }
+    if (status === 408 || status === 504) {
+      return VectorTimeoutError;
     }
     if (status === 429) {
       return VectorQuotaError;

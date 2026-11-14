@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +57,30 @@ describe('[3.1] Faiss', () => {
     expect(await store.hasCollection('docs')).toBe(false);
     await expect(store.count('docs')).rejects.toThrow(VectorQueryError);
     await store.close();
+  });
+
+  it('[3.1.3] a broken collection file is left out; the others open', async () => {
+    const own = mkdtempSync(join(tmpdir(), 'leyyo-faiss-'));
+    try {
+      writeFileSync(join(own, 'broken.json'), '{"shape":{"dimension":2');
+      writeFileSync(join(own, 'wrong.json'), '[1, 2]');
+      const store = VectorFaiss.create('broken').configure({ folder: own }).attach();
+      await store.connect();
+      await store.createCollection('docs', { dimension: 2 });
+      await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+      expect(await store.hasCollection('broken')).toBe(false);
+      await store.close();
+      // Written through a temporary file, which is gone afterwards.
+      expect(readdirSync(own).sort()).toEqual(['broken.json', 'docs.json', 'wrong.json']);
+      expect(JSON.parse(readFileSync(join(own, 'docs.json'), 'utf8'))).toMatchObject({
+        records: [{ id: 'a' }],
+      });
+      await store.connect();
+      expect(await store.count('docs')).toBe(1);
+      await store.close();
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
   });
 });
 

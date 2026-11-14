@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { config } from '@leyyo/core';
 import { MetricsService } from '@leyyo/app-infra';
 import { vectorMetrics, vectors } from '@leyyo/vector';
-import { FakeLibraryError, FakeStore } from './fake.ts';
+import { fakeLibraryError, FakeStore } from './fake.ts';
 
 afterEach(() => {
   vectorMetrics.$testReset();
@@ -23,7 +23,7 @@ describe('[7.1] metrics', () => {
     await store.upsert('items', [{ id: 'doc-42', vector: [0.25, 0.75], metadata: { lang: 'en' } }]);
     await store.get('items', ['doc-42']);
     await store.get('items', ['doc-43']);
-    store.native.next = new FakeLibraryError('quota', 'too many');
+    store.native.next = fakeLibraryError('quota', 'too many');
     await expect(store.query('items', { vector: [0.25, 0.75], limit: 1 })).rejects.toThrow();
     await store.query('items', { vector: [0.25, 0.75], limit: 1 });
     await store.count('items');

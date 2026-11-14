@@ -26,6 +26,49 @@ describe('[3.1] Chroma', () => {
     await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
     expect(store.isConnected).toBe(false);
   });
+
+  it('[3.1.2] an upsert is one call of Chroma upsert, removing the keys a record lost', async () => {
+    const store = VectorChroma.create('upsert').configure({ host: '127.0.0.1' }).attach();
+    const calls: string[] = [];
+    let sent: unknown;
+    const target = {
+      get: () => {
+        calls.push('get');
+        return Promise.resolve({ ids: ['a'], metadatas: [{ kind: 'old', stale: 1 }] });
+      },
+      upsert: (args: unknown) => {
+        calls.push('upsert');
+        sent = args;
+        return Promise.resolve();
+      },
+      delete: () => {
+        calls.push('delete');
+        return Promise.resolve();
+      },
+      add: () => {
+        calls.push('add');
+        return Promise.resolve();
+      },
+    };
+    const native = { getCollection: () => Promise.resolve(target) };
+    await (
+      store as unknown as {
+        upsertRecords(n: unknown, c: string, r: readonly unknown[]): Promise<void>;
+      }
+    ).upsertRecords(native, 'items', [
+      { id: 'a', vector: [1, 2], metadata: { kind: 'new' } },
+      { id: 'b', vector: [3, 4] },
+    ]);
+    expect(calls).toEqual(['get', 'upsert']);
+    expect(sent).toEqual({
+      ids: ['a', 'b'],
+      embeddings: [
+        [1, 2],
+        [3, 4],
+      ],
+      metadatas: [{ kind: 'new', stale: null }, null],
+    });
+  });
 });
 
 describe('[3.2] config', () => {

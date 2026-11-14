@@ -1,11 +1,13 @@
 import './guard.ts';
 import './literals.ts';
 
+export { vectorDriverTool } from './driver-tool.ts';
 export {
   VectorAuthenticationError,
   VectorDatabaseError,
   VectorQueryError,
   VectorQuotaError,
+  VectorTimeoutError,
   VectorUnavailableError,
   type VectorErrorClass,
 } from './errors.ts';

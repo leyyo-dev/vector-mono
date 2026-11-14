@@ -52,7 +52,9 @@ The config is read only when a store uses it. A store named other than `main` re
 
 Every collection is an exact flat index, built again on the first query after a change. Faiss has
 no filters, so queries take none. With a folder, the collections are read at connect and written
-at close.
+at close, each to a temporary file renamed over the old one, so a crash never leaves half a file. A
+file that cannot be read at connect is logged as an error and its collection left out; the store
+opens with the others.
 
 <!-- lists:start -->
 

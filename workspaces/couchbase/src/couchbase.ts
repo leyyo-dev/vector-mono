@@ -8,22 +8,23 @@ import {
 } from '@leyyo/document-couchbase';
 import {
   VectorAuthenticationError,
-  VectorDatabaseError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
+  VectorDatabaseError,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
+  VectorQuotaError,
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorCouchbaseConfig, type VectorCouchbaseOptions } from './config/couchbase.config.ts';
 
@@ -60,9 +61,9 @@ const RANGES = { gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
 const COLLECTIONS = 'leyyo_vector_collections';
 
 const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
-  TimeoutError: VectorUnavailableError,
-  AmbiguousTimeoutError: VectorUnavailableError,
-  UnambiguousTimeoutError: VectorUnavailableError,
+  TimeoutError: VectorTimeoutError,
+  AmbiguousTimeoutError: VectorTimeoutError,
+  UnambiguousTimeoutError: VectorTimeoutError,
   RequestCanceledError: VectorUnavailableError,
   ServiceNotAvailableError: VectorUnavailableError,
   ConnectionClosedError: VectorUnavailableError,
@@ -263,7 +264,7 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
     const meta = await this._metaOf(native, collection, 'upsert');
     const wrong = records.find((r) => r.vector.length !== meta.dimension);
     if (wrong !== undefined) {
-      throw this._queryError(collection, 'upsert', 'wrong-dimension');
+      throw this.queryError(collection, 'upsert', 'wrong-dimension');
     }
     const target = native.scope.collection(collection);
     await Promise.all(
@@ -323,7 +324,7 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
   ): Promise<VectorMatch[]> {
     const meta = await this._metaOf(native, collection, 'query');
     if (search.vector.length !== meta.dimension) {
-      throw this._queryError(collection, 'query', 'wrong-dimension');
+      throw this.queryError(collection, 'query', 'wrong-dimension');
     }
     const parameters: Record<string, unknown> = {
       vector: [...search.vector],
@@ -432,13 +433,9 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
   ): Promise<CollectionMeta> {
     const meta = await this._findMeta(native, collection);
     if (meta === undefined) {
-      throw this._queryError(collection, op, 'no-collection');
+      throw this.queryError(collection, op, 'no-collection');
     }
     return meta;
-  }
-
-  private _queryError(collection: string, op: string, reason: string): VectorQueryError {
-    return new VectorQueryError({ store: this.name, op, collection, reason });
   }
 
   /** One condition on the metadata in SQL++; its values go to `parameters`. */

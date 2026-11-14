@@ -95,7 +95,11 @@ export class VectorMemory extends VectorBase<MemoryVectorData> {
     const { shape, records: stored } = this._collectionOf(native, collection, 'upsert');
     const wrong = records.find((r) => r.vector.length !== shape.dimension);
     if (wrong !== undefined) {
-      return Promise.reject(this._wrongDimension(collection, 'upsert', wrong.vector.length));
+      return Promise.reject(
+        this.queryError(collection, 'upsert', 'wrong-dimension', {
+          dimension: wrong.vector.length,
+        }),
+      );
     }
     for (const record of records) {
       stored.set(record.id, {
@@ -135,7 +139,11 @@ export class VectorMemory extends VectorBase<MemoryVectorData> {
   ): Promise<VectorMatch[]> {
     const { shape, records } = this._collectionOf(native, collection, 'query');
     if (search.vector.length !== shape.dimension) {
-      return Promise.reject(this._wrongDimension(collection, 'query', search.vector.length));
+      return Promise.reject(
+        this.queryError(collection, 'query', 'wrong-dimension', {
+          dimension: search.vector.length,
+        }),
+      );
     }
     for (const condition of search.filter) {
       const type = shape.fields[condition.name];
@@ -184,16 +192,6 @@ export class VectorMemory extends VectorBase<MemoryVectorData> {
       throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
     }
     return found;
-  }
-
-  private _wrongDimension(collection: string, op: string, dimension: number): VectorQueryError {
-    return new VectorQueryError({
-      store: this.name,
-      op,
-      collection,
-      dimension,
-      reason: 'wrong-dimension',
-    });
   }
 
   /** Whether metadata meets one condition; a record without the field meets only the negations. */

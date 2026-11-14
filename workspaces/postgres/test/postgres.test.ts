@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, type DeveloperError } from '@leyyo/core';
 import { sqls, type SqlServerOptions } from '@leyyo/sql';
 import { SqlPostgres } from '@leyyo/sql-postgres';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
   VectorQueryError,
-  VectorUnavailableError,
   vectors,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_POSTGRES_CONFIG, VectorPostgres } from '@leyyo/vector-postgres';
@@ -81,6 +82,7 @@ describe('[3.1] PostgreSQL', () => {
       .$leyyo.build();
     expect(store.mapError(pgError('42P01'))).toBeInstanceOf(VectorQueryError);
     expect(store.mapError(pgError('28P01'))).toBeInstanceOf(VectorAuthenticationError);
+    expect(store.mapError(pgError('57014'))).toBeInstanceOf(VectorTimeoutError);
   });
 
   it('[3.1.4] shares an attached connection with the same parameters, else opens its own', async () => {
@@ -141,5 +143,107 @@ describe('[3.1] PostgreSQL', () => {
     config.$testReset();
     config.load({ sources: [envSource()] });
     await expect(empty.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+});
+
+/** A pg pool that runs nothing: it records the statements and gives the rows set for them. */
+class FakePool {
+  readonly statements: string[] = [];
+  released = 0;
+  version = '0.8.0';
+
+  query(sql: string): Promise<{ rows: unknown[] }> {
+    this.statements.push(sql);
+    if (sql.startsWith('SELECT obj_description')) {
+      return Promise.resolve({ rows: [{ comment: '{"leyyo":"vector","metric":"cosine"}' }] });
+    }
+    if (sql.includes('pg_extension')) {
+      return Promise.resolve({ rows: [{ version: this.version }] });
+    }
+    return Promise.resolve({ rows: [] });
+  }
+
+  connect(): Promise<{ query: (sql: string) => Promise<unknown>; release: () => void }> {
+    return Promise.resolve({
+      query: (sql: string) => this.query(sql),
+      release: () => {
+        this.released += 1;
+      },
+    });
+  }
+}
+
+/** The protected members of a store the tests call with a fake pool. */
+interface Internals {
+  makeCollection(
+    n: unknown,
+    c: string,
+    shape: { dimension: number; metric: string },
+  ): Promise<void>;
+  searchRecords(n: unknown, c: string, search: unknown): Promise<unknown[]>;
+}
+
+describe('[3.2] PostgreSQL statements', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  const internals = (store: VectorPostgres): Internals => store as unknown as Internals;
+
+  it('[3.2.1] a query covers its limit with ef_search, and scans on with a filter', async () => {
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
+    const pool = new FakePool();
+    const search = { vector: [1, 0], limit: 500, filter: [], includeVectors: false };
+    await internals(store).searchRecords(pool, 'docs', search);
+    expect(pool.statements.slice(1, 3)).toEqual(['BEGIN', 'SET LOCAL hnsw.ef_search = 500']);
+    expect(pool.statements.at(-1)).toBe('COMMIT');
+    pool.statements.length = 0;
+    const filtered = { ...search, limit: 5, filter: [{ name: 'kind', op: 'eq', values: ['a'] }] };
+    await internals(store).searchRecords(pool, 'docs', filtered);
+    expect(pool.statements).toContain('SET LOCAL hnsw.ef_search = 40');
+    expect(pool.statements).toContain("SET LOCAL hnsw.iterative_scan = 'strict_order'");
+    expect(pool.released).toBe(2);
+  });
+
+  it('[3.2.2] pgvector before 0.8 gets no iterative scan', async () => {
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
+    const pool = new FakePool();
+    pool.version = '0.7.4';
+    const search = {
+      vector: [1, 0],
+      limit: 5,
+      filter: [{ name: 'kind', op: 'eq', values: ['a'] }],
+      includeVectors: false,
+    };
+    await internals(store).searchRecords(pool, 'docs', search);
+    expect(pool.statements.some((i) => i.includes('iterative_scan'))).toBe(false);
+  });
+
+  it('[3.2.3] a collection is created in one transaction, if it does not exist yet', async () => {
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
+    const pool = new FakePool();
+    await internals(store).makeCollection(pool, 'docs', { dimension: 3, metric: 'cosine' });
+    expect(pool.statements[0]).toBe('BEGIN');
+    expect(pool.statements.at(-1)).toBe('COMMIT');
+    expect(pool.statements.filter((i) => i.startsWith('CREATE TABLE IF NOT EXISTS'))).toHaveLength(
+      1,
+    );
+    expect(pool.statements.filter((i) => i.startsWith('CREATE INDEX IF NOT EXISTS'))).toHaveLength(
+      1,
+    );
+    expect(pool.released).toBe(1);
+  });
+
+  it('[3.2.4] more dimensions than an HNSW index takes is refused before anything runs', async () => {
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
+    const pool = new FakePool();
+    const error = await internals(store)
+      .makeCollection(pool, 'docs', { dimension: 3072, metric: 'cosine' })
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect((error as DeveloperError).code).toBe('leyyo.vector.postgres.dimension');
+    expect(pool.statements).toEqual([]);
   });
 });

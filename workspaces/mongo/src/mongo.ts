@@ -8,21 +8,22 @@ import {
 } from '@leyyo/document-mongodb';
 import {
   VectorAuthenticationError,
-  VectorDatabaseError,
-  VectorQueryError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
+  VectorDatabaseError,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorMongoConfig, type VectorMongoOptions } from './config/mongo.config.ts';
 
@@ -210,7 +211,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     const shape = await this._indexShapeOf(native, collection, 'upsert');
     const wrong = records.find((r) => r.vector.length !== shape.dimension);
     if (wrong !== undefined) {
-      throw this._queryError(collection, 'upsert', 'wrong-dimension');
+      throw this.queryError(collection, 'upsert', 'wrong-dimension');
     }
     await native.collection<VectorDocument>(collection).bulkWrite(
       records.map((r) => ({
@@ -257,7 +258,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
   ): Promise<VectorMatch[]> {
     const shape = await this._indexShapeOf(native, collection, 'query');
     if (search.vector.length !== shape.dimension) {
-      throw this._queryError(collection, 'query', 'wrong-dimension');
+      throw this.queryError(collection, 'query', 'wrong-dimension');
     }
     const found = await native
       .collection<VectorDocument>(collection)
@@ -298,6 +299,9 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     if (!(e instanceof Error)) {
       return undefined;
     }
+    if (e.name === 'MongoNetworkTimeoutError' || e.name === 'MongoOperationTimeoutError') {
+      return VectorTimeoutError;
+    }
     if (
       e.name.startsWith('MongoNetwork') ||
       e.name === 'MongoServerSelectionError' ||
@@ -308,6 +312,10 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
       return VectorUnavailableError;
     }
     const code = (e as { code?: unknown }).code;
+    // MaxTimeMSExpired: the operation outlived its `maxTimeMS`.
+    if (code === 50) {
+      return VectorTimeoutError;
+    }
     if (typeof code === 'number' && AUTH_CODES.has(code)) {
       return VectorAuthenticationError;
     }
@@ -330,7 +338,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
       return known;
     }
     if (!(await this.existsCollection(native, collection))) {
-      throw this._queryError(collection, op, 'no-collection');
+      throw this.queryError(collection, op, 'no-collection');
     }
     const indexes: mongodb.Document[] = await native
       .collection(collection)
@@ -340,7 +348,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
       ?.fields;
     const vector = fields?.find((f) => f['type'] === 'vector');
     if (vector === undefined) {
-      throw this._queryError(collection, op, 'no-index');
+      throw this.queryError(collection, op, 'no-index');
     }
     const shape: IndexShape = {
       dimension: Number(vector['numDimensions']),
@@ -352,7 +360,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
 
   /**
    * Waits until the search index of a new collection answers queries.
-   * @throws {VectorUnavailableError} when it does not in time.
+   * @throws {VectorTimeoutError} when it does not in time.
    */
   private async _waitQueryable(target: mongodb.Collection, collection: string): Promise<void> {
     const until = Date.now() + (this.resolved().indexWaitMs ?? 60_000);
@@ -363,16 +371,12 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    throw new VectorUnavailableError({
+    throw new VectorTimeoutError({
       store: this.name,
       op: 'create-collection',
       collection,
       reason: 'index-not-ready',
     });
-  }
-
-  private _queryError(collection: string, op: string, reason: string): VectorQueryError {
-    return new VectorQueryError({ store: this.name, op, collection, reason });
   }
 
   /** The conditions on the metadata, in MongoDB's form. */

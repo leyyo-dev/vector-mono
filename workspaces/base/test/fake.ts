@@ -1,14 +1,16 @@
 import {
-  VectorQuotaError,
-  VectorSetup,
+  VectorAuthenticationError,
   VectorBase,
   type VectorErrorClass,
   type VectorMatch,
   type VectorMetric,
+  type VectorOptions,
+  VectorQuotaError,
   type VectorRecord,
   type VectorSearch,
-  type VectorOptions,
   type VectorSettings,
+  VectorSetup,
+  VectorTimeoutError,
 } from '@leyyo/vector';
 
 /** A fake native client: what was called, and what the next call throws. */
@@ -23,14 +25,22 @@ export interface FakeClient {
 }
 
 /** An error of the fake library, with the kind the fake maps it by. */
-export class FakeLibraryError extends Error {
-  readonly kind: 'quota' | 'other';
+export type FakeLibraryError = Error & { readonly kind: FakeErrorKind };
 
-  constructor(kind: 'quota' | 'other', message = '') {
-    super(message);
-    this.kind = kind;
-  }
+/** The kinds of errors of the fake library, by which the fake maps them. */
+export type FakeErrorKind = 'quota' | 'auth' | 'timeout' | 'other';
+
+/** An error of the fake library, as the library would throw it. */
+export function fakeLibraryError(kind: FakeErrorKind, message = ''): FakeLibraryError {
+  return Object.assign(new Error(message), { kind });
 }
+
+/** The error classes of the kinds of the fake library; `other` has none. */
+const CLASSES: Readonly<Record<string, VectorErrorClass>> = {
+  quota: VectorQuotaError,
+  auth: VectorAuthenticationError,
+  timeout: VectorTimeoutError,
+};
 
 /** The options of the fake driver's own methods. */
 export interface FakeOptions extends VectorOptions {
@@ -45,6 +55,10 @@ export class FakeSetup extends VectorSetup<FakeStore, FakeOptions> {}
 export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   /** When set, `open` fails with it. */
   failOpen: Error | undefined;
+  /** When set, `open` waits for it before it gives the client. */
+  openGate: Promise<void> | undefined;
+  /** Every client `open` gave. */
+  readonly opened: FakeClient[] = [];
   override readonly hasFilter: boolean;
   override readonly metrics: readonly VectorMetric[];
 
@@ -64,11 +78,14 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
     return this.resolved();
   }
 
-  protected open(): Promise<FakeClient> {
+  protected async open(): Promise<FakeClient> {
+    await this.openGate;
     if (this.failOpen !== undefined) {
-      return Promise.reject(this.failOpen);
+      throw this.failOpen;
     }
-    return Promise.resolve({ calls: [], records: new Map(), isClosed: false });
+    const client: FakeClient = { calls: [], records: new Map(), isClosed: false };
+    this.opened.push(client);
+    return client;
   }
 
   protected shut(native: FakeClient): Promise<void> {
@@ -139,7 +156,8 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
-    return e instanceof FakeLibraryError && e.kind === 'quota' ? VectorQuotaError : undefined;
+    const kind = e instanceof Error ? (e as { kind?: unknown }).kind : undefined;
+    return typeof kind === 'string' ? CLASSES[kind] : undefined;
   }
 
   /** Records the call, waits for `hold`, then throws `next` once or gives the value. */

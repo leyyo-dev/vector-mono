@@ -1,8 +1,14 @@
-import { BaseError, ErrorDef, ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
+import {
+  BaseError,
+  ErrorDef,
+  GatewayTimeoutError,
+  ServiceUnavailableError,
+  TooManyRequestsError,
+} from '@leyyo/core';
 
 /**
- * The store could not be reached, the connection broke or the call timed out; retrying later may
- * help.
+ * The store could not be reached, the connection broke or it failed on its side; retrying later
+ * may help. The only class that marks an optional connection down (503).
  */
 @ErrorDef({
   message: 'Vector store {{store}} is unavailable ({{op}})',
@@ -10,12 +16,25 @@ import { BaseError, ErrorDef, ServiceUnavailableError, TooManyRequestsError } fr
 })
 export class VectorUnavailableError extends ServiceUnavailableError {}
 
-/** The store refused the credentials, or they have no right to what was asked. */
+/**
+ * The store refused the credentials, or they have no right to what was asked: a problem of the
+ * setup (500), not of the connection, so it never marks the connection down.
+ */
 @ErrorDef({
-  message: 'Vector store {{store}} refused the credentials ({{op}})',
+  message: 'Vector store {{store}} refused the credentials or a grant ({{op}})',
   fqn: 'leyyo.vector.VectorAuthenticationError',
 })
-export class VectorAuthenticationError extends ServiceUnavailableError {}
+export class VectorAuthenticationError extends BaseError {}
+
+/**
+ * One call ran out of time: the timeout of the connection (`timeoutMs`), of the library or of the
+ * store. Retrying later may help (504); the connection stays up.
+ */
+@ErrorDef({
+  message: 'Vector store {{store}} did not finish the call in time ({{op}})',
+  fqn: 'leyyo.vector.VectorTimeoutError',
+})
+export class VectorTimeoutError extends GatewayTimeoutError {}
 
 /** A rate limit, a quota or a size limit of the store stopped the call; retrying later may help. */
 @ErrorDef({
@@ -45,6 +64,7 @@ export class VectorDatabaseError extends BaseError {}
 export type VectorErrorClass =
   | typeof VectorUnavailableError
   | typeof VectorAuthenticationError
+  | typeof VectorTimeoutError
   | typeof VectorQuotaError
   | typeof VectorQueryError
   | typeof VectorDatabaseError;

@@ -7,6 +7,7 @@ import {
   VectorMetricItems,
   VectorQueryError,
   VectorQuotaError,
+  VectorTimeoutError,
   VectorUnavailableError,
 } from '@leyyo/vector';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
@@ -26,6 +27,7 @@ describe('[2.1] en texts', () => {
       VectorDatabaseError,
       VectorQueryError,
       VectorQuotaError,
+      VectorTimeoutError,
       VectorUnavailableError,
     ];
     expect(keysOf('leyyo.vector.error')).toEqual(classes.map((c) => c.name).sort());

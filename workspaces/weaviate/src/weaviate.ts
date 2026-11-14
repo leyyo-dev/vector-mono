@@ -10,22 +10,23 @@ import weaviate, {
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
+  VectorQuotaError,
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorWeaviateConfig, type VectorWeaviateOptions } from './config/weaviate.config.ts';
 
@@ -78,7 +79,7 @@ const DATA_TYPES = { string: 'text', number: 'number', boolean: 'boolean' } as c
 
 const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   WeaviateGRPCUnavailableError: VectorUnavailableError,
-  WeaviateRequestTimeoutError: VectorUnavailableError,
+  WeaviateRequestTimeoutError: VectorTimeoutError,
   WeaviateStartUpError: VectorUnavailableError,
   WeaviateUnauthenticatedError: VectorAuthenticationError,
   WeaviateInsufficientPermissionsError: VectorAuthenticationError,
@@ -297,6 +298,9 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       }
       if (code === 429) {
         return VectorQuotaError;
+      }
+      if (code === 408 || code === 504) {
+        return VectorTimeoutError;
       }
       return typeof code === 'number' && code >= 500 ? VectorUnavailableError : VectorQueryError;
     }

@@ -2,15 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DeveloperError, Injectable } from '@leyyo/core';
 import {
   InjectVector,
+  type VectorBase,
   VectorDatabaseError,
   VectorHost,
   VectorQueryError,
   VectorQuotaError,
-  VectorUnavailableError,
   vectors,
-  type VectorBase,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
-import { FakeLibraryError, FakeStore, OtherStore } from './fake.ts';
+import { fakeLibraryError, FakeStore, OtherStore } from './fake.ts';
 
 /** The key of a developer error, or `undefined` for anything else. */
 function codeOf(call: () => unknown): string | undefined {
@@ -125,13 +126,27 @@ describe('[3.3] host', () => {
 
   it('[3.3.3] a store that cannot open stops the bootstrap with a mapped error', async () => {
     const db = FakeStore.create('broken').configure({}).attach();
-    db.failOpen = new FakeLibraryError('other', 'refused');
+    db.failOpen = fakeLibraryError('other', 'refused');
     const error = await errorOf(new VectorHost().connect());
     expect(error).toBeInstanceOf(VectorDatabaseError);
     expect((error as VectorDatabaseError).params).toMatchObject({
       store: 'broken',
       op: 'connect',
     });
+  });
+
+  it('[3.3.4] a client that opens after the timeout of connect is closed when it arrives', async () => {
+    const db = FakeStore.create('late').configure({ timeoutMs: 10 }).attach();
+    let release = (): void => undefined;
+    db.openGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await expect(db.connect()).rejects.toThrow(VectorUnavailableError);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(db.opened).toHaveLength(1);
+    expect(db.opened[0]?.isClosed).toBe(true);
+    expect(db.isConnected).toBe(false);
   });
 });
 
@@ -159,7 +174,7 @@ describe('[3.4] calls and errors', () => {
 
   it('[3.4.4] maps the errors of the library, the original as the cause', async () => {
     const store = await opened();
-    const original = new FakeLibraryError('quota', 'too many requests');
+    const original = fakeLibraryError('quota', 'too many requests');
     store.native.next = original;
     const error = await errorOf(store.count('items'));
     expect(error).toBeInstanceOf(VectorQuotaError);
@@ -169,20 +184,24 @@ describe('[3.4] calls and errors', () => {
 
   it('[3.4.5] an unknown error is VectorDatabaseError; an error of the platform stays', () => {
     const store = FakeStore.create().configure({}).attach();
-    expect(store.mapError(new FakeLibraryError('other'))).toBeInstanceOf(VectorDatabaseError);
+    expect(store.mapError(fakeLibraryError('other'))).toBeInstanceOf(VectorDatabaseError);
     const own = new VectorQueryError({ store: 'x', op: 'y' });
     expect(store.mapError(own)).toBe(own);
     const developer = new DeveloperError('x.y', 'z');
     expect(store.mapError(developer)).toBe(developer);
   });
 
-  it('[3.4.6] a call longer than timeoutMs is VectorUnavailableError', async () => {
+  it('[3.4.6] a call longer than timeoutMs is VectorTimeoutError', async () => {
     const store = FakeStore.create('slow').configure({ timeoutMs: 20 }).attach();
     await store.connect();
     store.native.hold = new Promise(() => undefined);
     const error = await errorOf(store.count('items'));
-    expect(error).toBeInstanceOf(VectorUnavailableError);
-    expect((error as VectorUnavailableError).params).toMatchObject({ op: 'count', timeoutMs: 20 });
+    expect(error).toBeInstanceOf(VectorTimeoutError);
+    expect((error as VectorTimeoutError).params).toMatchObject({
+      op: 'count',
+      timeoutMs: 20,
+      $status: 504,
+    });
     store.native.hold = undefined;
     expect(await store.count('items')).toBe(0);
   });

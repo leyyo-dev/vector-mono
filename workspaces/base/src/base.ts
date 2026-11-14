@@ -14,6 +14,7 @@ import {
   VectorDatabaseError,
   VectorQueryError,
   VectorQuotaError,
+  VectorTimeoutError,
   VectorUnavailableError,
   type VectorErrorClass,
 } from './errors.ts';
@@ -22,6 +23,7 @@ import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.
 import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 import { vectorMetrics, type VectorOperation } from './metrics.ts';
 import { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
+import { vectorDriverTool } from './driver-tool.ts';
 
 /** A value of a metadata field. */
 export type VectorScalar = string | number | boolean;
@@ -117,8 +119,8 @@ export interface VectorSearch {
 /** The options every vector driver's options extend. */
 export interface VectorOptions {
   /**
-   * How long a call may take; it fails with `VectorUnavailableError` after that, while the store
-   * may still finish it.
+   * How long a call may take; it fails with `VectorTimeoutError` after that (opening the connection
+   * with `VectorUnavailableError`), while the store may still finish it.
    */
   readonly timeoutMs?: number | undefined;
 }
@@ -175,7 +177,6 @@ const plain = (value: unknown): unknown => {
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const COLLECTION = /^[a-z][a-z0-9_]{2,44}$/;
-const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const MAX_ID = 200;
 const MAX_LIMIT = 1000;
 const ONE_VALUE: readonly VectorFilterOp[] = ['eq', 'not-eq', 'gt', 'gte', 'lt', 'lte'];
@@ -185,6 +186,7 @@ const NUMBER_ONLY: readonly VectorFilterOp[] = ['gt', 'gte', 'lt', 'lte'];
 const OWN_ERRORS: readonly VectorErrorClass[] = [
   VectorUnavailableError,
   VectorAuthenticationError,
+  VectorTimeoutError,
   VectorQuotaError,
   VectorQueryError,
   VectorDatabaseError,
@@ -374,7 +376,12 @@ export abstract class VectorBase<
     this.resolved();
     await this._measureOperation('connect', async () => {
       try {
-        this._native = await this._withTimeout('connect', () => this.open());
+        // A client that opens after the timeout is closed when it arrives, never left open.
+        this._native = await this._withTimeout(
+          'connect',
+          () => this.open(),
+          (late) => this.shut(late),
+        );
       } catch (e) {
         throw this.mapError(e, 'connect');
       }
@@ -625,8 +632,22 @@ export abstract class VectorBase<
   protected abstract errorClassOf(e: unknown): VectorErrorClass | undefined;
 
   /**
+   * A `VectorQueryError` of a collection that the driver finds itself (a wrong dimension, a
+   * collection made by something else), with the reason and the other params.
+   */
+  protected queryError(
+    collection: string,
+    op: string,
+    reason: string,
+    params: Readonly<Record<string, unknown>> = {},
+  ): VectorQueryError {
+    return new VectorQueryError({ ...params, store: this.name, op, collection, reason });
+  }
+
+  /**
    * Runs a call of the driver on the open client, within the timeout, mapping its errors.
-   * @throws {VectorUnavailableError} when the connection is not open or the call timed out.
+   * @throws {VectorUnavailableError} when the connection is not open.
+   * @throws {VectorTimeoutError} when the call timed out.
    */
   private async _call<T>(op: string, call: (native: N) => Promise<T>): Promise<T> {
     const native = this._native;
@@ -670,20 +691,38 @@ export abstract class VectorBase<
     }
   }
 
-  /** Runs a call, failing with `VectorUnavailableError` when it takes longer than the timeout. */
-  private async _withTimeout<T>(op: string, call: () => Promise<T>): Promise<T> {
+  /**
+   * Runs a call, failing when it takes longer than the timeout: opening the connection with
+   * `VectorUnavailableError` (there is no connection yet), any other call with `VectorTimeoutError`,
+   * which leaves the connection up. A value the call still gives after the timeout goes to `late`
+   * (a client to close), if given.
+   */
+  private async _withTimeout<T>(
+    op: string,
+    call: () => Promise<T>,
+    late?: (value: T) => Promise<void>,
+  ): Promise<T> {
     const timeoutMs = this.resolved().timeoutMs;
     if (timeoutMs === undefined) {
       return call();
     }
     let timer: NodeJS.Timeout | undefined;
+    const state = { isExpired: false };
     const expired = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new VectorUnavailableError({ store: this.name, op, timeoutMs }));
+        state.isExpired = true;
+        const cls = op === 'connect' ? VectorUnavailableError : VectorTimeoutError;
+        reject(new cls({ store: this.name, op, timeoutMs }));
       }, timeoutMs);
     });
+    const pending = call();
     try {
-      return await Promise.race([call(), expired]);
+      return await Promise.race([pending, expired]);
+    } catch (e) {
+      if (state.isExpired && late !== undefined) {
+        pending.then(late).catch(() => undefined);
+      }
+      throw e;
     } finally {
       clearTimeout(timer);
     }
@@ -743,7 +782,7 @@ export abstract class VectorBase<
     }
     const fields = spec.fields ?? {};
     for (const [field, type] of Object.entries(fields)) {
-      if (!FIELD.test(field)) {
+      if (!vectorDriverTool.isFieldName(field)) {
         throw invalid(
           `the field name ${field} is not a letter followed by letters, digits or _`,
           "Name each field of fields with a letter followed by letters, digits or _, up to 64 characters, e.g. { lang: 'string', published_at: 'number' }.",
@@ -781,7 +820,7 @@ export abstract class VectorBase<
       );
     }
     for (const [field, value] of Object.entries(record.metadata ?? {})) {
-      if (!FIELD.test(field)) {
+      if (!vectorDriverTool.isFieldName(field)) {
         throw invalid(
           `the field name ${field} is not a letter followed by letters, digits or _`,
           'Name each metadata field with a letter followed by letters, digits or _, up to 64 characters.',
@@ -844,7 +883,7 @@ export abstract class VectorBase<
     }
     for (const condition of filter) {
       const { name, op, values } = condition;
-      if (!FIELD.test(name)) {
+      if (!vectorDriverTool.isFieldName(name)) {
         throw invalid(
           `the field name ${name} is not a letter followed by letters, digits or _`,
           'Filter on a field of the collection spec: a letter followed by letters, digits or _, up to 64 characters.',

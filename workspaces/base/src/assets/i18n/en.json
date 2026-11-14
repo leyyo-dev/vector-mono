@@ -21,9 +21,10 @@
   },
   "leyyo.vector.error": {
     "VectorUnavailableError": "Vector store {{store}} is unavailable ({{op}})",
-    "VectorAuthenticationError": "Vector store {{store}} refused the credentials ({{op}})",
+    "VectorAuthenticationError": "Vector store {{store}} refused the credentials or a grant ({{op}})",
     "VectorQuotaError": "Vector store {{store}} refused the call: a limit was reached ({{op}})",
     "VectorQueryError": "Vector store {{store}} could not run the call ({{op}})",
-    "VectorDatabaseError": "Vector store {{store}} failed ({{op}})"
+    "VectorDatabaseError": "Vector store {{store}} failed ({{op}})",
+    "VectorTimeoutError": "Vector store {{store}} did not finish the call in time ({{op}})"
   }
 }

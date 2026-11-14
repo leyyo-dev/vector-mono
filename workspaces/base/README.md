@@ -27,8 +27,8 @@
 
 The vector base of the Leyyo platform: named stores, collections, upserts and similarity queries
 with filters, one set of errors, one form of distance, a memory store and the shared driver tests
-(`@leyyo/vector/testing`). Drivers extend `VectorBase`; the application attaches them and injects
-them with `@InjectVector`.
+(`@leyyo/vector/testing`). Drivers extend `VectorBase` and share `vectorDriverTool` (field names,
+SQL names); the application attaches them and injects them with `@InjectVector`.
 
 ```ts
 import { InjectVector, VectorMemory, type VectorBase } from '@leyyo/vector';
@@ -111,8 +111,9 @@ VectorQdrant.named('docs').configure(VECTOR_QDRANT_CONFIG).optional();
 
 When it cannot open, it is logged once as down (`connections` of `@leyyo/core`) and tried again in
 the background; its operations fail at once with `VectorUnavailableError` until it is back, logged
-once too. An operation that fails with `VectorUnavailableError` (or `VectorAuthenticationError`)
-marks it down the same way. Its health check shows `required: false`, and `usedBy` lists the
+once too. An operation that fails with `VectorUnavailableError` marks it down the same way; refused
+credentials or grants (`VectorAuthenticationError`, 500) and a call that ran out of time
+(`VectorTimeoutError`, 504) fail that call only. Its health check shows `required: false`, and `usedBy` lists the
 classes that inject it (`@InjectVector`).
 
 ## Health and metrics
@@ -144,10 +145,11 @@ The error classes the package defines.
 
 | Error                       | Extends                   | Message                                                               |
 | --------------------------- | ------------------------- | --------------------------------------------------------------------- |
-| `VectorAuthenticationError` | `ServiceUnavailableError` | Vector store {{store}} refused the credentials ({{op}})               |
+| `VectorAuthenticationError` | `BaseError`               | Vector store {{store}} refused the credentials or a grant ({{op}})    |
 | `VectorDatabaseError`       | `BaseError`               | Vector store {{store}} failed ({{op}})                                |
 | `VectorQueryError`          | `BaseError`               | Vector store {{store}} could not run the call ({{op}})                |
 | `VectorQuotaError`          | `TooManyRequestsError`    | Vector store {{store}} refused the call: a limit was reached ({{op}}) |
+| `VectorTimeoutError`        | `GatewayTimeoutError`     | Vector store {{store}} did not finish the call in time ({{op}})       |
 | `VectorUnavailableError`    | `ServiceUnavailableError` | Vector store {{store}} is unavailable ({{op}})                        |
 
 ## Developer error codes

@@ -62,6 +62,8 @@ files, the gRPC channel, retries, its timeout, logging); the options win.
 
 A collection has the fields `id` (VarChar), `embedding` and `metadata` (JSON), an HNSW index of
 its metric, and is loaded when it is created; reads and queries run with strong consistency.
+Reads and deletes by id pass the ids as a template value of `id in {ids}` (Milvus 2.5 or later),
+never in the text of the expression, so any id is safe.
 
 <!-- lists:start -->
 

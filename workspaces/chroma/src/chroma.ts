@@ -190,16 +190,32 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
   ): Promise<void> {
     const target = await native.getCollection({ name: collection });
     const ids = records.map((r) => r.id);
-    // Chroma's upsert merges the metadata of a known id, so the records are replaced instead.
-    await target.delete({ ids });
-    await target.add({
+    // One upsert writes every record or none, so a failure never loses the stored one. Chroma merges
+    // the metadata of a known id: a key the new record lacks is sent as `null`, which removes it.
+    const known = await target.get({ ids, include: ['metadatas'] });
+    const before = new Map(known.ids.map((id, index) => [id, known.metadatas[index] ?? {}]));
+    await target.upsert({
       ids,
       embeddings: records.map((r) => [...r.vector]),
-      // Chroma refuses empty metadata; `null` keeps none.
-      metadatas: records.map((r) =>
-        Object.keys(r.metadata ?? {}).length === 0 ? null : { ...r.metadata },
-      ) as Metadata[],
+      metadatas: records.map((r) => this._replacing(before.get(r.id), r.metadata)) as Metadata[],
     });
+  }
+
+  /**
+   * The metadata that replaces `before` with `after` through Chroma's merging upsert: the keys of
+   * `before` that `after` lacks as `null`. `null` for a new record without metadata, which Chroma
+   * refuses empty.
+   */
+  private _replacing(
+    before: Readonly<Record<string, unknown>> | undefined,
+    after: VectorMetadata | undefined,
+  ): Metadata | null {
+    const metadata: Metadata = {};
+    for (const key of Object.keys(before ?? {})) {
+      metadata[key] = null;
+    }
+    Object.assign(metadata, after);
+    return Object.keys(metadata).length === 0 ? null : metadata;
   }
 
   protected async fetchRecords(

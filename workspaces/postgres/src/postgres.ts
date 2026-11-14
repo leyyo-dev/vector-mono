@@ -9,21 +9,23 @@ import {
 import { SqlPostgres, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import {
   VectorAuthenticationError,
-  VectorDatabaseError,
-  VectorQueryError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
+  VectorDatabaseError,
+  vectorDriverTool,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
   type VectorRecord,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorPostgresConfig, type VectorPostgresOptions } from './config/postgres.config.ts';
 
@@ -32,6 +34,12 @@ type PgPool = SqlPostgres['native'];
 
 /** The setup of `VectorPostgres`: `.configure(...)` and `.attach()`; it takes no `.native(...)`. */
 export class VectorPostgresSetup extends VectorSetup<VectorPostgres, VectorPostgresOptions> {}
+
+/**
+ * SQLSTATEs of a statement that ran out of time: canceled by `statement_timeout` (57014), a lock
+ * not available in time (55P03), a deadlock (40P01).
+ */
+const TIMEOUT_STATES = new Set(['57014', '55P03', '40P01']);
 
 /** The error classes of `@leyyo/sql`, as the classes of this package. */
 const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
@@ -50,6 +58,15 @@ const METRICS: Readonly<Record<VectorMetric, { operator: string; ops: string }>>
 
 const RANGES = { gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
 
+/** The most dimensions of a `vector` column an HNSW index takes. */
+const MAX_HNSW_DIMENSION = 2000;
+
+/** The `hnsw.ef_search` of pgvector by default; a search sets it to its limit when that is more. */
+const DEFAULT_EF_SEARCH = 40;
+
+/** A client of the pool, for the statements of one transaction. */
+type PgClient = Pick<PgPool, 'query'> & { release(): void };
+
 /** What the comment of a collection table holds. */
 interface TableComment {
   readonly leyyo: 'vector';
@@ -62,11 +79,6 @@ interface Row {
   readonly embedding?: string;
   readonly metadata: VectorMetadata;
   readonly distance?: number;
-}
-
-/** A name, quoted: `"docs"`. */
-function quote(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
 }
 
 /** A vector in pgvector's text form: `[1,0,0]`. */
@@ -82,12 +94,16 @@ function vectorText(vector: readonly number[]): string {
  * opens one of its own, which it closes with itself. A collection is a table (`id text`,
  * `embedding vector(n)`, `metadata jsonb`) with an HNSW index for its metric, which its comment
  * keeps; filters run on the JSON of the metadata. Creating a collection creates the `vector`
- * extension when it is missing.
+ * extension when it is missing, all in one transaction, and refuses more than 2000 dimensions (the
+ * most an HNSW index takes). A search sets `hnsw.ef_search` to its limit (40 at least) and, with a
+ * filter on pgvector 0.8 or later, `hnsw.iterative_scan`, so it finds as many records as it asks.
  */
 export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   private readonly _metrics = new Map<string, VectorMetric>();
   private _database: SqlPostgres | undefined;
   private _isOwned = false;
+  /** Whether the server's pgvector has iterative index scans (0.8 or later); asked once. */
+  private _hasIterativeScan: boolean | undefined;
 
   /** The setup of a PostgreSQL vector store. */
   static create(name?: string): VectorPostgresSetup {
@@ -138,6 +154,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     const isOwned = this._isOwned;
     this._database = undefined;
     this._isOwned = false;
+    this._hasIterativeScan = undefined;
     this._metrics.clear();
     if (isOwned) {
       await database?.close();
@@ -161,18 +178,34 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
+    if (shape.dimension > MAX_HNSW_DIMENSION) {
+      throw new DeveloperError(
+        'leyyo.vector.postgres.dimension',
+        `pgvector indexes vectors of up to ${String(MAX_HNSW_DIMENSION)} dimensions`,
+        {
+          store: this.name,
+          collection,
+          dimension: shape.dimension,
+          hint: `A collection is a table with an HNSW index on a vector column, and pgvector's HNSW index takes at most ${String(MAX_HNSW_DIMENSION)} dimensions.`,
+          fix: `Create "${collection}" with ${String(MAX_HNSW_DIMENSION)} dimensions or fewer: use a smaller embedding model or ask the model for fewer dimensions.`,
+        },
+      );
+    }
     const table = this._table(collection);
     const comment: TableComment = { leyyo: 'vector', metric: shape.metric };
-    await native.query('CREATE EXTENSION IF NOT EXISTS vector');
-    await native.query(
-      `CREATE TABLE ${table} (id text PRIMARY KEY, embedding vector(${String(shape.dimension)}) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}')`,
-    );
-    await native.query(
-      `CREATE INDEX ${quote(`${collection}_embedding`)} ON ${table} USING hnsw (embedding ${METRICS[shape.metric].ops})`,
-    );
-    await native.query(
-      `COMMENT ON TABLE ${table} IS '${JSON.stringify(comment).replaceAll("'", "''")}'`,
-    );
+    // All or nothing: a table is never left without its index or its comment.
+    await this._inTransaction(native, async (client) => {
+      await client.query('CREATE EXTENSION IF NOT EXISTS vector');
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS ${table} (id text PRIMARY KEY, embedding vector(${String(shape.dimension)}) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}')`,
+      );
+      await client.query(
+        `CREATE INDEX IF NOT EXISTS ${vectorDriverTool.quote(`${collection}_embedding`)} ON ${table} USING hnsw (embedding ${METRICS[shape.metric].ops})`,
+      );
+      await client.query(
+        `COMMENT ON TABLE ${table} IS '${JSON.stringify(comment).replaceAll("'", "''")}'`,
+      );
+    });
     this._metrics.set(collection, shape.metric);
   }
 
@@ -234,12 +267,22 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     const where = search.filter.map((c) => this._conditionOf(c, values));
     values.push(search.limit);
     const distance = `embedding ${METRICS[metric].operator} $1::vector`;
-    const result = await native.query<Row>(
-      `SELECT id, metadata, ${distance} AS distance${search.includeVectors ? ', embedding::text AS embedding' : ''} FROM ${this._table(collection)}${
-        where.length === 0 ? '' : ` WHERE ${where.join(' AND ')}`
-      } ORDER BY ${distance} LIMIT $${String(values.length)}`,
-      values,
-    );
+    const result = await this._inTransaction(native, async (client) => {
+      // The HNSW scan gives at most ef_search rows (40 by default): it has to cover the limit.
+      await client.query(
+        `SET LOCAL hnsw.ef_search = ${String(Math.max(DEFAULT_EF_SEARCH, search.limit))}`,
+      );
+      // A filter drops rows after the scan; an iterative scan goes on until the limit is reached.
+      if (where.length > 0 && (await this._iterativeScanOf(client))) {
+        await client.query("SET LOCAL hnsw.iterative_scan = 'strict_order'");
+      }
+      return client.query<Row>(
+        `SELECT id, metadata, ${distance} AS distance${search.includeVectors ? ', embedding::text AS embedding' : ''} FROM ${this._table(collection)}${
+          where.length === 0 ? '' : ` WHERE ${where.join(' AND ')}`
+        } ORDER BY ${distance} LIMIT $${String(values.length)}`,
+        values,
+      );
+    });
     return result.rows.map((r) => ({
       id: r.id,
       // `<#>` gives the negative inner product, the form of `dot` already.
@@ -247,6 +290,37 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
       metadata: r.metadata,
       ...(search.includeVectors ? { vector: JSON.parse(r.embedding ?? '[]') as number[] } : {}),
     }));
+  }
+
+  /** Runs `work` on one client of the pool in a transaction: committed, or rolled back on a failure. */
+  private async _inTransaction<T>(
+    native: PgPool,
+    work: (client: PgClient) => Promise<T>,
+  ): Promise<T> {
+    const client: PgClient = await native.connect();
+    try {
+      await client.query('BEGIN');
+      const value = await work(client);
+      await client.query('COMMIT');
+      return value;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Whether the server's pgvector is 0.8 or later, which has `hnsw.iterative_scan`. */
+  private async _iterativeScanOf(client: PgClient): Promise<boolean> {
+    if (this._hasIterativeScan === undefined) {
+      const result = await client.query<{ version: string | null }>(
+        "SELECT extversion AS version FROM pg_extension WHERE extname = 'vector'",
+      );
+      const [major = 0, minor = 0] = (result.rows[0]?.version ?? '0.0').split('.').map(Number);
+      this._hasIterativeScan = major > 0 || minor >= 8;
+    }
+    return this._hasIterativeScan;
   }
 
   protected async countRecords(native: PgPool, collection: string): Promise<number> {
@@ -258,13 +332,17 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
 
   /** The class of `@leyyo/sql-postgres`'s mapping, as a class of this package. */
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
+    const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+    if (typeof code === 'string' && TIMEOUT_STATES.has(code)) {
+      return VectorTimeoutError;
+    }
     const mapped = this._database?.mapError(e);
     return SQL_CLASSES.find(([sql]) => mapped instanceof (sql as typeof SqlQueryError))?.[1];
   }
 
   /** The quoted name of a collection table. */
   private _table(collection: string): string {
-    return `${quote(this.resolved().schema ?? 'public')}.${quote(collection)}`;
+    return `${vectorDriverTool.quote(this.resolved().schema ?? 'public')}.${vectorDriverTool.quote(collection)}`;
   }
 
   /**

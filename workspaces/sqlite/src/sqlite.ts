@@ -10,22 +10,23 @@ import { SqlSqlite, type SqlSqliteOptions, type SqlSqliteSetup } from '@leyyo/sq
 import * as sqliteVec from 'sqlite-vec';
 import {
   VectorAuthenticationError,
-  VectorDatabaseError,
-  VectorQueryError,
-  VectorSetup,
   VectorBase,
-  VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
+  VectorDatabaseError,
+  vectorDriverTool,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetadata,
   type VectorMetric,
+  VectorQueryError,
   type VectorRecord,
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
-  type VectorHook,
+  VectorSetup,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorSqliteConfig, type VectorSqliteOptions } from './config/sqlite.config.ts';
 
@@ -71,11 +72,6 @@ interface Row {
   readonly embedding?: string;
   readonly metadata: string;
   readonly distance?: number;
-}
-
-/** A name, quoted: `"docs"`. */
-function quote(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
 }
 
 /**
@@ -187,7 +183,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     native.exec('BEGIN');
     try {
       native.exec(
-        `CREATE TABLE ${quote(collection)} (id TEXT PRIMARY KEY, embedding BLOB NOT NULL CHECK (vec_length(embedding) = ${String(shape.dimension)}), metadata TEXT NOT NULL)`,
+        `CREATE TABLE ${vectorDriverTool.quote(collection)} (id TEXT PRIMARY KEY, embedding BLOB NOT NULL CHECK (vec_length(embedding) = ${String(shape.dimension)}), metadata TEXT NOT NULL)`,
       );
       native
         .prepare(`INSERT INTO ${COLLECTIONS} (name, dimension, metric) VALUES (?, ?, ?)`)
@@ -203,7 +199,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
   protected removeCollection(native: DatabaseSync, collection: string): Promise<void> {
     native.exec('BEGIN');
     try {
-      native.exec(`DROP TABLE IF EXISTS ${quote(collection)}`);
+      native.exec(`DROP TABLE IF EXISTS ${vectorDriverTool.quote(collection)}`);
       native.prepare(`DELETE FROM ${COLLECTIONS} WHERE name = ?`).run(collection);
       native.exec('COMMIT');
     } catch (e) {
@@ -219,7 +215,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     records: readonly VectorRecord[],
   ): Promise<void> {
     const statement = native.prepare(
-      `INSERT INTO ${quote(collection)} (id, embedding, metadata) VALUES (?, vec_f32(?), ?) ON CONFLICT (id) DO UPDATE SET embedding = excluded.embedding, metadata = excluded.metadata`,
+      `INSERT INTO ${vectorDriverTool.quote(collection)} (id, embedding, metadata) VALUES (?, vec_f32(?), ?) ON CONFLICT (id) DO UPDATE SET embedding = excluded.embedding, metadata = excluded.metadata`,
     );
     native.exec('BEGIN');
     try {
@@ -245,7 +241,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
   ): Promise<VectorRecord[]> {
     const rows = native
       .prepare(
-        `SELECT id, vec_to_json(embedding) AS embedding, metadata FROM ${quote(collection)} WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        `SELECT id, vec_to_json(embedding) AS embedding, metadata FROM ${vectorDriverTool.quote(collection)} WHERE id IN (${ids.map(() => '?').join(', ')})`,
       )
       .all(...ids) as unknown as Row[];
     return Promise.resolve(rows.map((r) => this._recordOf(r)));
@@ -257,7 +253,9 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     ids: readonly string[],
   ): Promise<void> {
     native
-      .prepare(`DELETE FROM ${quote(collection)} WHERE id IN (${ids.map(() => '?').join(', ')})`)
+      .prepare(
+        `DELETE FROM ${vectorDriverTool.quote(collection)} WHERE id IN (${ids.map(() => '?').join(', ')})`,
+      )
       .run(...ids);
     return Promise.resolve();
   }
@@ -275,7 +273,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
       .prepare(
         `SELECT id, metadata, ${FUNCTIONS[metric] ?? 'vec_distance_l2'}(embedding, vec_f32(?)) AS distance${
           search.includeVectors ? ', vec_to_json(embedding) AS embedding' : ''
-        } FROM ${quote(collection)}${where.length === 0 ? '' : ` WHERE ${where.join(' AND ')}`} ORDER BY distance LIMIT ?`,
+        } FROM ${vectorDriverTool.quote(collection)}${where.length === 0 ? '' : ` WHERE ${where.join(' AND ')}`} ORDER BY distance LIMIT ?`,
       )
       .all(...values) as unknown as Row[];
     return Promise.resolve(
@@ -292,8 +290,9 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
   }
 
   protected countRecords(native: DatabaseSync, collection: string): Promise<number> {
-    const row = native.prepare(`SELECT count(*) AS count FROM ${quote(collection)}`).get() as
-      { count: number } | undefined;
+    const row = native
+      .prepare(`SELECT count(*) AS count FROM ${vectorDriverTool.quote(collection)}`)
+      .get() as { count: number } | undefined;
     return Promise.resolve(row?.count ?? 0);
   }
 

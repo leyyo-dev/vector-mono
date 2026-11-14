@@ -4,8 +4,9 @@ import {
   VectorAuthenticationError,
   VectorQueryError,
   VectorQuotaError,
-  VectorUnavailableError,
   vectors,
+  VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_MILVUS_CONFIG, VectorMilvus } from '@leyyo/vector-milvus';
@@ -44,6 +45,9 @@ describe('[3.1] Milvus', () => {
     expect(store.mapError(answer('CollectionNotExists', 100))).toBeInstanceOf(VectorQueryError);
     expect(store.mapError(answer('PermissionDenied', 0))).toBeInstanceOf(VectorAuthenticationError);
     expect(store.mapError(answer('RateLimit', 0))).toBeInstanceOf(VectorQuotaError);
+    const grpc = (code: number): Error => Object.assign(new Error('grpc'), { code });
+    expect(store.mapError(grpc(4))).toBeInstanceOf(VectorTimeoutError);
+    expect(store.mapError(grpc(14))).toBeInstanceOf(VectorUnavailableError);
   });
 });
 
@@ -82,4 +86,36 @@ describe('[3.2] config', () => {
     config.load({ sources: [envSource()] });
     await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
   });
+});
+
+describe.skipIf(address === undefined)('[3.3] ids on a server', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.3.1] an id with quotes and backslashes reads and deletes only itself', async () => {
+    const store = VectorMilvus.create('hostile').configure(server).attach();
+    await store.connect();
+    const collection = `hostile_${String(Date.now())}`;
+    await store.createCollection(collection, { dimension: 2 });
+    try {
+      const hostile = ['x"] or id not in ["', 'y\\', 'z\\"'];
+      await store.upsert(collection, [
+        { id: 'a', vector: [1, 0], metadata: {} },
+        { id: 'b', vector: [0, 1], metadata: {} },
+        ...hostile.map((id) => ({ id, vector: [1, 1], metadata: {} })),
+      ]);
+      expect((await store.get(collection, [hostile[0] ?? ''])).map((r) => r.id)).toEqual([
+        hostile[0],
+      ]);
+      await store.delete(collection, ['x"] or id not in ["']);
+      expect((await store.get(collection, ['a', 'b'])).map((r) => r.id).sort()).toEqual(['a', 'b']);
+      await store.delete(collection, ['y\\', 'z\\"']);
+      expect(await store.get(collection, hostile)).toEqual([]);
+      expect(await store.count(collection)).toBe(2);
+    } finally {
+      await store.dropCollection(collection);
+      await store.close();
+    }
+  }, 60_000);
 });

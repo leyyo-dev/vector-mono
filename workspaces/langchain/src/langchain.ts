@@ -4,11 +4,12 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings';
 import { VectorStore as BaseVectorStore } from '@langchain/core/vectorstores';
 import {
   VECTOR_DEFAULT_NAME,
-  vectors,
+  type VectorBase,
+  vectorDriverTool,
   type VectorFilter,
   type VectorMetadata,
   type VectorRecord,
-  type VectorBase,
+  vectors,
 } from '@leyyo/vector';
 
 /** The options of a LangChain vector store. */
@@ -20,8 +21,6 @@ export interface LangChainVectorOptions {
   /** The metadata field that keeps the text of a document; `text` when missing. */
   readonly textKey?: string;
 }
-
-const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
 /**
  * A LangChain vector store over a collection of a Leyyo vector store, so retrievers and chains of
@@ -143,7 +142,7 @@ export class LangChainVectorStore extends BaseVectorStore {
     return Object.fromEntries(
       Object.entries(metadata).filter(
         ([k, v]) =>
-          FIELD.test(k) &&
+          vectorDriverTool.isFieldName(k) &&
           (typeof v === 'string' ||
             typeof v === 'boolean' ||
             (typeof v === 'number' && Number.isFinite(v))),

@@ -1,6 +1,6 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { HookSet } from '@leyyo/core';
+import { logger, type HookSet } from '@leyyo/core';
 import faiss from 'faiss-node';
 import {
   VectorQueryError,
@@ -37,6 +37,8 @@ export interface FaissCollection {
 
 /** The collections of a Faiss store, by name; the `native` of `VectorFaiss`. */
 export type FaissData = Map<string, FaissCollection>;
+
+const log = logger.named('leyyo.vector.faiss');
 
 /** What the file of a collection holds. */
 interface CollectionFile {
@@ -81,7 +83,15 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     await mkdir(folder, { recursive: true });
     for (const file of await readdir(folder)) {
       if (file.endsWith('.json')) {
-        const saved = JSON.parse(await readFile(join(folder, file), 'utf8')) as CollectionFile;
+        const saved = this._parseFile(await readFile(join(folder, file), 'utf8'));
+        if (saved === undefined) {
+          // One broken file never keeps the store from opening; it stays for a developer to see.
+          log.error('A collection file of Faiss cannot be read; the collection is left out', {
+            store: this.name,
+            file: join(folder, file),
+          });
+          continue;
+        }
         data.set(file.slice(0, -5), {
           shape: saved.shape,
           records: new Map(saved.records.map((r) => [r.id, r])),
@@ -101,10 +111,35 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
           shape: collection.shape,
           records: [...collection.records.values()],
         };
-        await writeFile(join(folder, `${name}.json`), JSON.stringify(saved));
+        // Written beside the file and renamed over it: a crash never leaves half a file.
+        const target = join(folder, `${name}.json`);
+        await writeFile(`${target}.tmp`, JSON.stringify(saved));
+        await rename(`${target}.tmp`, target);
       }
     }
     native.clear();
+  }
+
+  /** The content of a collection file, `undefined` when it is no JSON or not of that shape. */
+  private _parseFile(text: string): CollectionFile | undefined {
+    let saved: unknown;
+    try {
+      saved = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+    if (
+      typeof saved !== 'object' ||
+      saved === null ||
+      !('shape' in saved) ||
+      typeof saved.shape !== 'object' ||
+      saved.shape === null ||
+      !('records' in saved) ||
+      !Array.isArray(saved.records)
+    ) {
+      return undefined;
+    }
+    return saved as CollectionFile;
   }
 
   protected check(): Promise<void> {
@@ -140,7 +175,9 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     const target = this._collectionOf(native, collection, 'upsert');
     const wrong = records.find((r) => r.vector.length !== target.shape.dimension);
     if (wrong !== undefined) {
-      throw this._wrongDimension(collection, 'upsert', wrong.vector.length);
+      throw this.queryError(collection, 'upsert', 'wrong-dimension', {
+        dimension: wrong.vector.length,
+      });
     }
     for (const record of records) {
       target.records.set(record.id, {
@@ -183,7 +220,9 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     const target = this._collectionOf(native, collection, 'query');
     const { metric, dimension } = target.shape;
     if (search.vector.length !== dimension) {
-      throw this._wrongDimension(collection, 'query', search.vector.length);
+      throw this.queryError(collection, 'query', 'wrong-dimension', {
+        dimension: search.vector.length,
+      });
     }
     if (target.records.size === 0) {
       return Promise.resolve([]);
@@ -243,16 +282,6 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
       throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
     }
     return found;
-  }
-
-  private _wrongDimension(collection: string, op: string, dimension: number): VectorQueryError {
-    return new VectorQueryError({
-      store: this.name,
-      op,
-      collection,
-      dimension,
-      reason: 'wrong-dimension',
-    });
   }
 
   /** The index of a collection, built again from its records after a change. */
