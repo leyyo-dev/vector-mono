@@ -31,8 +31,8 @@ Vector databases of the Leyyo platform for Node.js: the vector base and its driv
 named, set up the same way for every database, opens at bootstrap and closes at shutdown, and is
 injected into services. It creates collections, writes records and finds the closest ones with
 filters; everything else goes through the library's own client (`native`). Errors of every
-library come out as the same error classes, distances in the same form. All workspaces share one
-version.
+library come out as the same error classes, distances in the same form. Each workspace versions on its
+own.
 
 | Workspace | Folder                 | Package                   | What it is                                                                                                                                                                               |
 | --------- | ---------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
