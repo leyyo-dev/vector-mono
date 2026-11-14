@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, envSource } from '@leyyo/core';
+import { config, envSource, registry, Sealed } from '@leyyo/core';
 import { cache } from '@leyyo/cache';
 import { CacheRedis } from '@leyyo/cache-redis';
 import { VectorQueryError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_REDIS_CONFIG, VectorRedis } from '@leyyo/vector-redis';
+import { VECTOR_REDIS_CONFIG, VectorRedis, VectorRedisConfig } from '@leyyo/vector-redis';
 
 // Runs when VECTOR_REDIS_URL names a Redis 8 (or Redis Stack); skipped otherwise.
 const url = process.env['VECTOR_REDIS_URL'];
@@ -96,5 +96,13 @@ describe('[3.1] Redis', () => {
       keyPrefix: 'docs:',
       timeoutMs: 2000,
     });
+  });
+});
+
+describe('[3.2] config', () => {
+  it('[3.2.1] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorRedisConfig)[] = ['keyPrefix', 'timeoutMs'];
+    expect(fields.filter((f) => registry.has(VectorRedisConfig, sealed, f))).toEqual(['keyPrefix']);
   });
 });

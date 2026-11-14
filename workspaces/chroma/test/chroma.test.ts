@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_CHROMA_CONFIG, VectorChroma } from '@leyyo/vector-chroma';
+import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
 
 // Runs against a server when VECTOR_CHROMA_HOST is set (with VECTOR_CHROMA_PORT, 8000 by
 // default); skipped otherwise.
@@ -114,5 +114,26 @@ describe('[3.2] config', () => {
     const store = VectorChroma.create('docs').configure(VECTOR_CHROMA_CONFIG).attach();
     config.load({ sources: [envSource()] });
     expect(store.$leyyo.options()).toMatchObject({ host: 'docs' });
+  });
+
+  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorChromaConfig)[] = [
+      'host',
+      'port',
+      'ssl',
+      'tenant',
+      'database',
+      'apiKey',
+      'timeoutMs',
+    ];
+    expect(fields.filter((f) => registry.has(VectorChromaConfig, sealed, f))).toEqual([
+      'host',
+      'port',
+      'ssl',
+      'tenant',
+      'database',
+      'apiKey',
+    ]);
   });
 });

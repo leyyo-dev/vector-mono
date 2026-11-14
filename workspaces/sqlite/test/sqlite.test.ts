@@ -81,4 +81,32 @@ describe('[3.1] SQLite', () => {
     await store.close();
     expect(database?.isConnected).toBe(false);
   });
+
+  it('[3.1.5] a duplicate key and a failed integrity rule are VectorQueryError', async () => {
+    const store = VectorSqlite.create().configure({ file: ':memory:' }).attach();
+    await store.connect();
+    const sql = store.database;
+    await sql?.execute(
+      'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT NOT NULL, n INTEGER CHECK (n > 0))',
+    );
+    await sql?.execute('INSERT INTO t (id, name, n) VALUES (1, ?, 1)', ['a']);
+    const failure = async (statement: string): Promise<unknown> => {
+      try {
+        await sql?.execute(statement);
+      } catch (e) {
+        return store.mapError(e);
+      }
+      return undefined;
+    };
+    // a taken primary key, a null in a NOT NULL column, a failed check
+    expect(await failure("INSERT INTO t (id, name, n) VALUES (1, 'b', 1)")).toBeInstanceOf(
+      VectorQueryError,
+    );
+    expect(await failure('INSERT INTO t (id, name, n) VALUES (2, NULL, 1)')).toBeInstanceOf(
+      VectorQueryError,
+    );
+    expect(await failure("INSERT INTO t (id, name, n) VALUES (3, 'c', 0)")).toBeInstanceOf(
+      VectorQueryError,
+    );
+  });
 });

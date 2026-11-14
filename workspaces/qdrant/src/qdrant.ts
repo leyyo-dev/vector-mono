@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { QdrantClient, type QdrantClientParams, type Schemas } from '@qdrant/js-client-rest';
 import { logger, type HookSet } from '@leyyo/core';
 import {
@@ -21,6 +20,7 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorQdrantConfig, type VectorQdrantOptions } from './config/qdrant.config.ts';
+import { uuidV5 } from './uuid-v5.ts';
 
 /**
  * The library's own options of `.native(...)`: the client's request timeout, headers, connections,
@@ -51,7 +51,7 @@ const OWN_KEYS = ['url', 'host', 'port', 'https', 'prefix', 'apiKey'] as const;
 const ID_KEY = '_id';
 
 /** The namespace of the UUIDs made from ids that are not UUIDs (UUID v5). */
-const NAMESPACE = Buffer.from('6f1c2a4e8b3d4f5a9c7e1d2b3a4c5d6e', 'hex');
+const NAMESPACE = '6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -322,10 +322,6 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     if (UUID.test(id)) {
       return id.toLowerCase();
     }
-    const hash = createHash('sha1').update(NAMESPACE).update(id).digest();
-    hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50;
-    hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80;
-    const hex = hash.subarray(0, 16).toString('hex');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    return uuidV5.of(NAMESPACE, id);
   }
 }

@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource, sourceHookTool, type SourceOpened } from '@leyyo/core';
+import {
+  config,
+  ConfigLoadError,
+  envSource,
+  registry,
+  Sealed,
+  sourceHookTool,
+  type SourceOpened,
+} from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_QDRANT_CONFIG, VectorQdrant } from '@leyyo/vector-qdrant';
+import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
+import { uuidV5 } from '../src/uuid-v5.ts';
 
 // Runs against a server when VECTOR_QDRANT_URL is set (with VECTOR_QDRANT_API_KEY for a server
 // with authentication); skipped otherwise.
@@ -77,6 +86,15 @@ describe('[3.2] config', () => {
     const store = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+
+  it('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorQdrantConfig)[] = ['url', 'apiKey', 'timeoutMs'];
+    expect(fields.filter((f) => registry.has(VectorQdrantConfig, sealed, f))).toEqual([
+      'url',
+      'apiKey',
+    ]);
   });
 });
 
@@ -159,5 +177,35 @@ describe('[3.3] hooks', () => {
     expect(events[0]?.fields['apiKey']).toEqual(sourceHookTool.digest('the-key', key));
     expect(JSON.stringify(events)).not.toContain('the-key');
     await db.close();
+  });
+});
+
+describe('[3.4] UUID v5', () => {
+  // DNS and URL namespaces of RFC 9562 (section 6.6, formerly RFC 4122 appendix C).
+  const dns = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
+  const url = '6ba7b811-9dad-11d1-80b4-00c04fd430c8';
+
+  it('[3.4.1] gives the test vector of RFC 9562 (appendix A.4)', () => {
+    expect(uuidV5.of(dns, 'www.example.com')).toBe('2ed6657d-e927-568b-95e1-2665a8aea6a2');
+  });
+
+  it('[3.4.2] gives the UUIDs of other implementations (Python uuid.uuid5)', () => {
+    expect(uuidV5.of(dns, 'python.org')).toBe('886313e1-3b8a-5372-9b90-0c9aee199e5d');
+    expect(uuidV5.of(url, 'http://www.ietf.org/rfc/rfc4122.txt')).toBe(
+      'd0690b3c-b29d-52e7-81b0-d573b503f2d4',
+    );
+  });
+
+  it('[3.4.3] hashes a name as UTF-8 and sets the version and the variant', () => {
+    const id = uuidV5.of('6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e', 'ğüşİ-ü');
+    expect(id).toBe('3e1dbcdb-c4a6-509d-a710-f709af259e0e');
+    expect(id[14]).toBe('5');
+    expect(['8', '9', 'a', 'b']).toContain(id[19]);
+  });
+
+  it('[3.4.4] keeps the point ids of the driver: the same record id gives the same UUID', () => {
+    expect(uuidV5.of('6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e', 'doc-1')).toBe(
+      '45dbfbff-b190-5efb-99fa-4375ee621089',
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -9,7 +9,7 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_MILVUS_CONFIG, VectorMilvus } from '@leyyo/vector-milvus';
+import { VECTOR_MILVUS_CONFIG, VectorMilvus, VectorMilvusConfig } from '@leyyo/vector-milvus';
 
 // Runs against a server when VECTOR_MILVUS_ADDRESS is set (host:19530, with VECTOR_MILVUS_TOKEN
 // when it checks users); skipped otherwise.
@@ -85,6 +85,27 @@ describe('[3.2] config', () => {
     const store = VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+
+  it('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorMilvusConfig)[] = [
+      'address',
+      'token',
+      'username',
+      'password',
+      'database',
+      'ssl',
+      'timeoutMs',
+    ];
+    expect(fields.filter((f) => registry.has(VectorMilvusConfig, sealed, f))).toEqual([
+      'address',
+      'token',
+      'username',
+      'password',
+      'database',
+      'ssl',
+    ]);
   });
 });
 

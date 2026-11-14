@@ -39,6 +39,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `.native(...)`, `.attach()`); its config `Vector{Driver}Config` (`VECTOR_{DRIVER}_*`) is on
   demand. `.attach()` adds the store to the pool (`vectors.get(name)`, `main` by default,
   `@InjectVector`), and `VectorHost` opens and closes them with the lifecycle.
+- The fields of a config that name, reach or authenticate the store, or say where it keeps its
+  data (host, port, url, address, bucket, region, endpoint, tenant, database, user, password, keys,
+  token, TLS, schema, folder, key prefix) are `@Sealed()` (`dsr.9.1`); the tuning ones (timeouts,
+  waits) are not. Each driver's config test checks which.
 - The drivers on another Leyyo package (`postgres`, `sqlite`, `mongo`, `couchbase`, `redis`) build
   on its driver (`dsr.5`): their configs extend the root's under their own prefix with a
   `fallback`, and `VectorBase.shareOf` finds an attached root connection with the same parameters

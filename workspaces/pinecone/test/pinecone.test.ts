@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_PINECONE_CONFIG, VectorPinecone } from '@leyyo/vector-pinecone';
+import {
+  VECTOR_PINECONE_CONFIG,
+  VectorPinecone,
+  VectorPineconeConfig,
+} from '@leyyo/vector-pinecone';
 
 // Runs against Pinecone when VECTOR_PINECONE_API_KEY is set, VECTOR_PINECONE_CONTROLLER_HOST_URL
 // giving another control plane; skipped otherwise. Pinecone Local does not take the API version
@@ -76,5 +80,24 @@ describe('[3.2] config', () => {
     const store = VectorPinecone.create('docs').configure(VECTOR_PINECONE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     expect(store.$leyyo.options()).toMatchObject({ apiKey: 'docs-secret' });
+  });
+
+  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorPineconeConfig)[] = [
+      'apiKey',
+      'controllerHostUrl',
+      'cloud',
+      'region',
+      'environment',
+      'timeoutMs',
+    ];
+    expect(fields.filter((f) => registry.has(VectorPineconeConfig, sealed, f))).toEqual([
+      'apiKey',
+      'controllerHostUrl',
+      'cloud',
+      'region',
+      'environment',
+    ]);
   });
 });

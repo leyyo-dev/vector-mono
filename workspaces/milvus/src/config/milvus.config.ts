@@ -1,4 +1,4 @@
-import { Config, Field, Secret } from '@leyyo/core';
+import { Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorMilvusConfig`, its token in `.configure(...)`. */
@@ -31,17 +31,17 @@ export interface VectorMilvusOptions extends VectorOptions {
 @Config(VECTOR_MILVUS_CONFIG, { prefix: 'VECTOR_MILVUS', onDemand: true })
 export class VectorMilvusConfig implements VectorMilvusOptions {
   /** `VECTOR_MILVUS_ADDRESS`: the address of the gRPC API. */
-  @Field('text') address!: string;
+  @Field('text') @Sealed() address!: string;
   /** `VECTOR_MILVUS_TOKEN`: the token, instead of a user. */
-  @Field('text | undefined') @Secret() token: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() token: string | undefined;
   /** `VECTOR_MILVUS_USERNAME`: the user; missing without authorization. */
-  @Field('text | undefined') username: string | undefined;
+  @Field('text | undefined') @Sealed() username: string | undefined;
   /** `VECTOR_MILVUS_PASSWORD`: the password of the user. */
-  @Field('text | undefined') @Secret() password: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() password: string | undefined;
   /** `VECTOR_MILVUS_DATABASE`: the database; `default` when missing. */
-  @Field('text | undefined') database: string | undefined;
+  @Field('text | undefined') @Sealed() database: string | undefined;
   /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS. */
-  @Field('boolean | undefined') ssl: boolean | undefined;
+  @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
   /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

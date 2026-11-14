@@ -1,7 +1,8 @@
 import { DeveloperError, type HookSet } from '@leyyo/core';
 import {
   SqlAuthenticationError,
-  SqlConstraintError,
+  SqlDuplicateError,
+  SqlIntegrityError,
   SqlQueryError,
   SqlUnavailableError,
   sqls,
@@ -46,7 +47,10 @@ const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
   [SqlUnavailableError, VectorUnavailableError],
   [SqlAuthenticationError, VectorAuthenticationError],
   [SqlQueryError, VectorQueryError],
-  [SqlConstraintError, VectorQueryError],
+  // The package has no conflict class: a duplicate key and a failed integrity rule are both
+  // faults of the statement.
+  [SqlDuplicateError, VectorQueryError],
+  [SqlIntegrityError, VectorQueryError],
 ];
 
 /** The distance operator and the index operator class of each metric. */

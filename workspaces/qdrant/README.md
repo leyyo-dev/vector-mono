@@ -58,7 +58,8 @@ variable, so there are no aliases. `.native(...)` takes the rest of the client's
 request timeout, headers, connections); the url and the API key of the options win.
 
 A collection is a Qdrant collection; the declared fields get payload indexes. An id that is not a
-UUID becomes a UUID v5 of it, kept in the payload. A `cosine` collection keeps its vectors at unit
+UUID becomes a UUID v5 of it (RFC 9562, SHA-1 in a fixed namespace of the driver, checked against
+the RFC's test vector), kept in the payload. A `cosine` collection keeps its vectors at unit
 length, so they come back normalized.
 
 <!-- lists:start -->

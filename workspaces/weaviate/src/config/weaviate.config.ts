@@ -1,4 +1,4 @@
-import { Config, Field, Secret } from '@leyyo/core';
+import { Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorWeaviateConfig`, its token in `.configure(...)`. */
@@ -36,21 +36,21 @@ export interface VectorWeaviateOptions extends VectorOptions {
 @Config(VECTOR_WEAVIATE_CONFIG, { prefix: 'VECTOR_WEAVIATE', onDemand: true })
 export class VectorWeaviateConfig implements VectorWeaviateOptions {
   /** `VECTOR_WEAVIATE_HTTP_HOST`: the host of the REST API. */
-  @Field('text') httpHost!: string;
+  @Field('text') @Sealed() httpHost!: string;
   /** `VECTOR_WEAVIATE_HTTP_PORT`: the port of the REST API; 8080 when missing. */
-  @Field('integer | undefined') httpPort: number | undefined;
+  @Field('integer | undefined') @Sealed() httpPort: number | undefined;
   /** `VECTOR_WEAVIATE_HTTP_PATH`: a path in front of the REST API. */
-  @Field('text | undefined') httpPath: string | undefined;
+  @Field('text | undefined') @Sealed() httpPath: string | undefined;
   /** `VECTOR_WEAVIATE_HTTP_SECURE`: whether the REST API is reached over TLS. */
-  @Field('boolean | undefined') httpSecure: boolean | undefined;
+  @Field('boolean | undefined') @Sealed() httpSecure: boolean | undefined;
   /** `VECTOR_WEAVIATE_GRPC_HOST`: the host of the gRPC API; the HTTP host when missing. */
-  @Field('text | undefined') grpcHost: string | undefined;
+  @Field('text | undefined') @Sealed() grpcHost: string | undefined;
   /** `VECTOR_WEAVIATE_GRPC_PORT`: the port of the gRPC API; 50051 when missing. */
-  @Field('integer | undefined') grpcPort: number | undefined;
+  @Field('integer | undefined') @Sealed() grpcPort: number | undefined;
   /** `VECTOR_WEAVIATE_GRPC_SECURE`: whether the gRPC API is reached over TLS. */
-  @Field('boolean | undefined') grpcSecure: boolean | undefined;
+  @Field('boolean | undefined') @Sealed() grpcSecure: boolean | undefined;
   /** `VECTOR_WEAVIATE_API_KEY`: the API key; missing for anonymous access. */
-  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
   /** `VECTOR_WEAVIATE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

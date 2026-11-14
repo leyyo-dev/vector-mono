@@ -1,4 +1,4 @@
-import { Config, Field } from '@leyyo/core';
+import { Config, Field, Sealed } from '@leyyo/core';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import type { VectorOptions } from '@leyyo/vector';
 
@@ -27,7 +27,7 @@ export interface VectorPostgresOptions extends SqlPostgresOptions, VectorOptions
 })
 export class VectorPostgresConfig extends SqlPostgresConfig implements VectorPostgresOptions {
   /** `VECTOR_POSTGRES_SCHEMA`: the schema of the collection tables; `public` when missing. */
-  @Field('text | undefined') schema: string | undefined;
+  @Field('text | undefined') @Sealed() schema: string | undefined;
   /** `VECTOR_POSTGRES_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

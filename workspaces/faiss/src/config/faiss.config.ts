@@ -1,4 +1,4 @@
-import { Config, Field } from '@leyyo/core';
+import { Config, Field, Sealed } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorFaissConfig`, its token in `.configure(...)`. */
@@ -20,7 +20,7 @@ export interface VectorFaissOptions extends VectorOptions {
 @Config(VECTOR_FAISS_CONFIG, { prefix: 'VECTOR_FAISS', onDemand: true })
 export class VectorFaissConfig implements VectorFaissOptions {
   /** `VECTOR_FAISS_FOLDER`: the folder of the collections; in memory only when missing. */
-  @Field('text | undefined') folder: string | undefined;
+  @Field('text | undefined') @Sealed() folder: string | undefined;
   /** `VECTOR_FAISS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

@@ -1,4 +1,4 @@
-import { Alias, Config, Field, Secret } from '@leyyo/core';
+import { Alias, Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorPineconeConfig`, its token in `.configure(...)`. */
@@ -29,16 +29,16 @@ export interface VectorPineconeOptions extends VectorOptions {
 @Config(VECTOR_PINECONE_CONFIG, { prefix: 'VECTOR_PINECONE', onDemand: true })
 export class VectorPineconeConfig implements VectorPineconeOptions {
   /** `VECTOR_PINECONE_API_KEY`: the API key of the project. */
-  @Field('text') @Secret() apiKey!: string;
+  @Field('text') @Secret() @Sealed() apiKey!: string;
   /** `VECTOR_PINECONE_CONTROLLER_HOST_URL`, or `PINECONE_CONTROLLER_HOST`. */
-  @Field('text | undefined') @Alias('PINECONE_CONTROLLER_HOST') controllerHostUrl:
+  @Field('text | undefined') @Alias('PINECONE_CONTROLLER_HOST') @Sealed() controllerHostUrl:
     string | undefined;
   /** `VECTOR_PINECONE_CLOUD`: the cloud of new managed indexes; `aws` when missing. */
-  @Field('text | undefined') cloud: string | undefined;
+  @Field('text | undefined') @Sealed() cloud: string | undefined;
   /** `VECTOR_PINECONE_REGION`: the region of new managed indexes; `us-east-1` when missing. */
-  @Field('text | undefined') region: string | undefined;
+  @Field('text | undefined') @Sealed() region: string | undefined;
   /** `VECTOR_PINECONE_ENVIRONMENT`: a bring-your-own-compute environment of new indexes. */
-  @Field('text | undefined') environment: string | undefined;
+  @Field('text | undefined') @Sealed() environment: string | undefined;
   /** `VECTOR_PINECONE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

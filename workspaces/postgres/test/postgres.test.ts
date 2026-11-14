@@ -1,5 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource, type DeveloperError } from '@leyyo/core';
+import {
+  config,
+  ConfigLoadError,
+  envSource,
+  registry,
+  Sealed,
+  type DeveloperError,
+} from '@leyyo/core';
 import { sqls, type SqlServerOptions } from '@leyyo/sql';
 import { SqlPostgres } from '@leyyo/sql-postgres';
 import {
@@ -11,7 +18,11 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_POSTGRES_CONFIG, VectorPostgres } from '@leyyo/vector-postgres';
+import {
+  VECTOR_POSTGRES_CONFIG,
+  VectorPostgres,
+  VectorPostgresConfig,
+} from '@leyyo/vector-postgres';
 import { server } from './server.ts';
 
 // Runs against a real server with pgvector when VECTOR_POSTGRES_HOST (or SQL_POSTGRES_HOST) is
@@ -144,6 +155,18 @@ describe('[3.1] PostgreSQL', () => {
     config.load({ sources: [envSource()] });
     await expect(empty.connect()).rejects.toBeInstanceOf(ConfigLoadError);
   });
+
+  it('[3.1.7] a duplicate key and a failed integrity rule are VectorQueryError', () => {
+    const store = VectorPostgres.create().configure(NOWHERE).attach();
+    const pgError = (code: string): Error => Object.assign(new Error('pg failed'), { code });
+    (store as unknown as { _database: SqlPostgres })._database = SqlPostgres.create('pg')
+      .configure(NOWHERE)
+      .$leyyo.build();
+    // unique_violation, not_null_violation, foreign_key_violation, check_violation
+    for (const code of ['23505', '23502', '23503', '23514']) {
+      expect(store.mapError(pgError(code))).toBeInstanceOf(VectorQueryError);
+    }
+  });
 });
 
 /** A pg pool that runs nothing: it records the statements and gives the rows set for them. */
@@ -245,5 +268,13 @@ describe('[3.2] PostgreSQL statements', () => {
       );
     expect((error as DeveloperError).code).toBe('leyyo.vector.postgres.dimension');
     expect(pool.statements).toEqual([]);
+  });
+});
+
+describe('[3.3] config', () => {
+  it('[3.3.1] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorPostgresConfig)[] = ['schema', 'timeoutMs'];
+    expect(fields.filter((f) => registry.has(VectorPostgresConfig, sealed, f))).toEqual(['schema']);
   });
 });

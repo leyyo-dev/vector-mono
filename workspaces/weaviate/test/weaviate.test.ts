@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_WEAVIATE_CONFIG, VectorWeaviate } from '@leyyo/vector-weaviate';
+import {
+  VECTOR_WEAVIATE_CONFIG,
+  VectorWeaviate,
+  VectorWeaviateConfig,
+} from '@leyyo/vector-weaviate';
 
 // Runs against a server when VECTOR_WEAVIATE_HTTP_HOST is set (with VECTOR_WEAVIATE_HTTP_PORT,
 // VECTOR_WEAVIATE_GRPC_PORT and VECTOR_WEAVIATE_API_KEY when needed); skipped otherwise.
@@ -75,5 +79,30 @@ describe('[3.2] config', () => {
     const store = VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+
+  it('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorWeaviateConfig)[] = [
+      'httpHost',
+      'httpPort',
+      'httpPath',
+      'httpSecure',
+      'grpcHost',
+      'grpcPort',
+      'grpcSecure',
+      'apiKey',
+      'timeoutMs',
+    ];
+    expect(fields.filter((f) => registry.has(VectorWeaviateConfig, sealed, f))).toEqual([
+      'httpHost',
+      'httpPort',
+      'httpPath',
+      'httpSecure',
+      'grpcHost',
+      'grpcPort',
+      'grpcSecure',
+      'apiKey',
+    ]);
   });
 });

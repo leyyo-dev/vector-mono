@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_AWS_CONFIG, VectorAws } from '@leyyo/vector-aws';
+import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws';
 
 // Runs against Amazon S3 Vectors when VECTOR_AWS_BUCKET names a vector bucket (with
 // VECTOR_AWS_REGION; credentials from the environment, as the AWS SDK reads them); skipped
@@ -85,5 +85,15 @@ describe('[3.2] config', () => {
     const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+  });
+
+  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorAwsConfig)[] = ['bucket', 'region', 'endpoint', 'timeoutMs'];
+    expect(fields.filter((f) => registry.has(VectorAwsConfig, sealed, f))).toEqual([
+      'bucket',
+      'region',
+      'endpoint',
+    ]);
   });
 });

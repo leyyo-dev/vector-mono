@@ -2,7 +2,8 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { DeveloperError, type HookSet } from '@leyyo/core';
 import {
   SqlAuthenticationError,
-  SqlConstraintError,
+  SqlDuplicateError,
+  SqlIntegrityError,
   SqlQueryError,
   SqlUnavailableError,
 } from '@leyyo/sql';
@@ -52,7 +53,10 @@ const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
   [SqlUnavailableError, VectorUnavailableError],
   [SqlAuthenticationError, VectorAuthenticationError],
   [SqlQueryError, VectorQueryError],
-  [SqlConstraintError, VectorQueryError],
+  // The package has no conflict class: a duplicate key and a failed integrity rule are both
+  // faults of the statement.
+  [SqlDuplicateError, VectorQueryError],
+  [SqlIntegrityError, VectorQueryError],
 ];
 
 /** The distance function of sqlite-vec of each metric it has. */

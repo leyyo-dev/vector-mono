@@ -1,4 +1,4 @@
-import { Config, Field, Secret } from '@leyyo/core';
+import { Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorLanceConfig`, its token in `.configure(...)`. */
@@ -26,13 +26,13 @@ export interface VectorLanceOptions extends VectorOptions {
 @Config(VECTOR_LANCE_CONFIG, { prefix: 'VECTOR_LANCE', onDemand: true })
 export class VectorLanceConfig implements VectorLanceOptions {
   /** `VECTOR_LANCE_URI`: where the database is. */
-  @Field('text') uri!: string;
+  @Field('text') @Sealed() uri!: string;
   /** `VECTOR_LANCE_API_KEY`: the API key of LanceDB Cloud. */
-  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
   /** `VECTOR_LANCE_REGION`: the region of LanceDB Cloud. */
-  @Field('text | undefined') region: string | undefined;
+  @Field('text | undefined') @Sealed() region: string | undefined;
   /** `VECTOR_LANCE_HOST_OVERRIDE`: another address of LanceDB Cloud. */
-  @Field('text | undefined') hostOverride: string | undefined;
+  @Field('text | undefined') @Sealed() hostOverride: string | undefined;
   /** `VECTOR_LANCE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { config, ConfigLoadError, envSource } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_LANCE_CONFIG, VectorLance } from '@leyyo/vector-lance';
+import { VECTOR_LANCE_CONFIG, VectorLance, VectorLanceConfig } from '@leyyo/vector-lance';
 
 // LanceDB runs in the process, so the shared suite always runs, on a folder of its own.
 const folder = mkdtempSync(join(tmpdir(), 'leyyo-lance-'));
@@ -85,5 +85,22 @@ describe('[3.2] config', () => {
     await store.connect();
     expect(store.$leyyo.library).toEqual({ readConsistencyInterval: 0 });
     await store.close();
+  });
+
+  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorLanceConfig)[] = [
+      'uri',
+      'apiKey',
+      'region',
+      'hostOverride',
+      'timeoutMs',
+    ];
+    expect(fields.filter((f) => registry.has(VectorLanceConfig, sealed, f))).toEqual([
+      'uri',
+      'apiKey',
+      'region',
+      'hostOverride',
+    ]);
   });
 });

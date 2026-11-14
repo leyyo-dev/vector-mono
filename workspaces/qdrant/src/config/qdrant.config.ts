@@ -1,4 +1,4 @@
-import { Config, Field, Secret } from '@leyyo/core';
+import { Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorQdrantConfig`, its token in `.configure(...)`. */
@@ -23,9 +23,9 @@ export interface VectorQdrantOptions extends VectorOptions {
 @Config(VECTOR_QDRANT_CONFIG, { prefix: 'VECTOR_QDRANT', onDemand: true })
 export class VectorQdrantConfig implements VectorQdrantOptions {
   /** `VECTOR_QDRANT_URL`: the address of the server. */
-  @Field('text') url!: string;
+  @Field('text') @Sealed() url!: string;
   /** `VECTOR_QDRANT_API_KEY`: the API key; missing without authentication. */
-  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
   /** `VECTOR_QDRANT_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

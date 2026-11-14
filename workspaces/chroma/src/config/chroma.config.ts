@@ -1,4 +1,4 @@
-import { Alias, Config, Field, Secret } from '@leyyo/core';
+import { Alias, Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorChromaConfig`, its token in `.configure(...)`. */
@@ -31,17 +31,17 @@ export interface VectorChromaOptions extends VectorOptions {
 @Config(VECTOR_CHROMA_CONFIG, { prefix: 'VECTOR_CHROMA', onDemand: true })
 export class VectorChromaConfig implements VectorChromaOptions {
   /** `VECTOR_CHROMA_HOST`: the host of the server. */
-  @Field('text') host!: string;
+  @Field('text') @Sealed() host!: string;
   /** `VECTOR_CHROMA_PORT`: the port of the server; 8000 when missing. */
-  @Field('integer | undefined') port: number | undefined;
+  @Field('integer | undefined') @Sealed() port: number | undefined;
   /** `VECTOR_CHROMA_SSL`: whether the server is reached over HTTPS. */
-  @Field('boolean | undefined') ssl: boolean | undefined;
+  @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
   /** `VECTOR_CHROMA_TENANT`, or `CHROMA_TENANT`. */
-  @Field('text | undefined') @Alias('CHROMA_TENANT') tenant: string | undefined;
+  @Field('text | undefined') @Alias('CHROMA_TENANT') @Sealed() tenant: string | undefined;
   /** `VECTOR_CHROMA_DATABASE`, or `CHROMA_DATABASE`. */
-  @Field('text | undefined') @Alias('CHROMA_DATABASE') database: string | undefined;
+  @Field('text | undefined') @Alias('CHROMA_DATABASE') @Sealed() database: string | undefined;
   /** `VECTOR_CHROMA_API_KEY`: the token; missing without auth. */
-  @Field('text | undefined') @Secret() apiKey: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
   /** `VECTOR_CHROMA_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

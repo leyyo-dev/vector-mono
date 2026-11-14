@@ -2,10 +2,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { config, DeveloperError, envSource } from '@leyyo/core';
+import { config, DeveloperError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_FAISS_CONFIG, VectorFaiss } from '@leyyo/vector-faiss';
+import { VECTOR_FAISS_CONFIG, VectorFaiss, VectorFaissConfig } from '@leyyo/vector-faiss';
 
 // Faiss runs in the process, so the shared suite always runs, in memory.
 vectorSuite(2, {
@@ -115,5 +115,11 @@ describe('[3.2] config', () => {
     await store.createCollection('docs', { dimension: 2 });
     expect(await store.count('docs')).toBe(0);
     await store.close();
+  });
+
+  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+    const sealed = registry.get(Sealed);
+    const fields: (keyof VectorFaissConfig)[] = ['folder', 'timeoutMs'];
+    expect(fields.filter((f) => registry.has(VectorFaissConfig, sealed, f))).toEqual(['folder']);
   });
 });

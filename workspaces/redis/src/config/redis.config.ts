@@ -1,4 +1,4 @@
-import { Config, Field } from '@leyyo/core';
+import { Config, Field, Sealed } from '@leyyo/core';
 import { CacheRedisConfig, type CacheRedisOptions } from '@leyyo/cache-redis';
 import type { VectorOptions } from '@leyyo/vector';
 
@@ -27,7 +27,7 @@ export interface VectorRedisOptions extends CacheRedisOptions, VectorOptions {
 })
 export class VectorRedisConfig extends CacheRedisConfig implements VectorRedisOptions {
   /** `VECTOR_REDIS_KEY_PREFIX`: the start of every key and index; `vector:` when missing. */
-  @Field('text | undefined') keyPrefix: string | undefined;
+  @Field('text | undefined') @Sealed() keyPrefix: string | undefined;
   /** `VECTOR_REDIS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }
