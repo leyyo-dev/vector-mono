@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -13,8 +14,9 @@ import { VECTOR_MILVUS_CONFIG, VectorMilvus, VectorMilvusConfig } from '@leyyo/v
 
 // Runs against a server when VECTOR_MILVUS_ADDRESS is set (host:19530, with VECTOR_MILVUS_TOKEN
 // when it checks users); skipped otherwise.
-const address = process.env['VECTOR_MILVUS_ADDRESS'];
-const token = process.env['VECTOR_MILVUS_TOKEN'];
+const env = testTool.envOf('VECTOR_MILVUS');
+const address = env['address'];
+const token = env['token'];
 const server = { address: address ?? '', ...(token === undefined ? {} : { token }) };
 
 describe.skipIf(address === undefined)('[2] the shared suite on Milvus', () => {

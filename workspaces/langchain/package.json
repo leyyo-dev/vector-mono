@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-langchain",
-  "version": "4.1.15",
+  "version": "4.1.16",
   "description": "LangChain vector stores over the Leyyo vector stores, on @langchain/core",
   "keywords": [
     "leyyo",
@@ -60,7 +60,7 @@
     "@langchain/core": "^1.3.5"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.190",
+    "@leyyo/core": "^4.1.221",
     "@leyyo/vector": "*",
     "@langchain/core": "^1.3.5"
   }

@@ -3,14 +3,16 @@ import { cache } from '@leyyo/cache';
 import { CacheRedis } from '@leyyo/cache-redis';
 import { vectors } from '@leyyo/vector';
 import { VectorRedis } from '@leyyo/vector-redis';
+import { testTool } from '@leyyo/core/testing';
 
 /** A server nobody listens on. */
 const NOWHERE = 'redis://127.0.0.1:1';
 
 // The servers that are not single ones: a Redis Cluster node (my-redis-cluster) and Twemproxy
 // (my-twemproxy); each test runs when its URL is set.
-const clusterUrl = process.env['CACHE_REDIS_CLUSTER_URL'];
-const proxyUrl = process.env['CACHE_REDIS_PROXY_URL'];
+const env = testTool.envOf('CACHE_REDIS');
+const clusterUrl = env['clusterUrl'];
+const proxyUrl = env['proxyUrl'];
 
 const NOT_SINGLE = 'leyyo.cache.redis.not-single-server';
 

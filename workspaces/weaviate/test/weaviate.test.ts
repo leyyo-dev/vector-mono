@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import {
@@ -10,19 +11,13 @@ import {
 
 // Runs against a server when VECTOR_WEAVIATE_HTTP_HOST is set (with VECTOR_WEAVIATE_HTTP_PORT,
 // VECTOR_WEAVIATE_GRPC_PORT and VECTOR_WEAVIATE_API_KEY when needed); skipped otherwise.
-const env = process.env;
-const httpHost = env['VECTOR_WEAVIATE_HTTP_HOST'];
+const env = testTool.envOf('VECTOR_WEAVIATE');
+const httpHost = env['httpHost'];
 const server = {
   httpHost: httpHost ?? '',
-  ...(env['VECTOR_WEAVIATE_HTTP_PORT'] === undefined
-    ? {}
-    : { httpPort: Number(env['VECTOR_WEAVIATE_HTTP_PORT']) }),
-  ...(env['VECTOR_WEAVIATE_GRPC_PORT'] === undefined
-    ? {}
-    : { grpcPort: Number(env['VECTOR_WEAVIATE_GRPC_PORT']) }),
-  ...(env['VECTOR_WEAVIATE_API_KEY'] === undefined
-    ? {}
-    : { apiKey: env['VECTOR_WEAVIATE_API_KEY'] }),
+  ...(env['httpPort'] === undefined ? {} : { httpPort: Number(env['httpPort']) }),
+  ...(env['grpcPort'] === undefined ? {} : { grpcPort: Number(env['grpcPort']) }),
+  ...(env['apiKey'] === undefined ? {} : { apiKey: env['apiKey'] }),
 };
 
 describe.skipIf(httpHost === undefined)('[2] the shared suite on Weaviate', () => {

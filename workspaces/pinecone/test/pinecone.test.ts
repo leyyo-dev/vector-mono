@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import {
@@ -11,8 +12,9 @@ import {
 // Runs against Pinecone when VECTOR_PINECONE_API_KEY is set, VECTOR_PINECONE_CONTROLLER_HOST_URL
 // giving another control plane; skipped otherwise. Pinecone Local does not take the API version
 // of this client yet.
-const apiKey = process.env['VECTOR_PINECONE_API_KEY'];
-const url = process.env['VECTOR_PINECONE_CONTROLLER_HOST_URL'];
+const env = testTool.envOf('VECTOR_PINECONE');
+const apiKey = env['apiKey'];
+const url = env['controllerHostUrl'];
 
 describe.skipIf(apiKey === undefined)('[2] the shared suite on Pinecone', () => {
   vectorSuite(2, {

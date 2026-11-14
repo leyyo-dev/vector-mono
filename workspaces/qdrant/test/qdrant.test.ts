@@ -8,6 +8,7 @@ import {
   sourceHookTool,
   type SourceOpened,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
@@ -15,8 +16,9 @@ import { uuidV5 } from '../src/uuid-v5.ts';
 
 // Runs against a server when VECTOR_QDRANT_URL is set (with VECTOR_QDRANT_API_KEY for a server
 // with authentication); skipped otherwise.
-const url = process.env['VECTOR_QDRANT_URL'];
-const apiKey = process.env['VECTOR_QDRANT_API_KEY'];
+const env = testTool.envOf('VECTOR_QDRANT');
+const url = env['url'];
+const apiKey = env['apiKey'];
 const server = { url: url ?? '', ...(apiKey === undefined ? {} : { apiKey }) };
 
 describe.skipIf(url === undefined)('[2] the shared suite on Qdrant', () => {
@@ -100,8 +102,6 @@ describe('[3.2] config', () => {
 
 describe('[3.3] hooks', () => {
   const key = { id: 'k1', secret: 'hook-key' };
-  /** Lets the hooks, which run after the work without being awaited, finish. */
-  const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
   beforeEach(() => {
     // No server: the driver's own open and close are replaced.
@@ -127,7 +127,7 @@ describe('[3.3] hooks', () => {
       .configure({ url: 'http://qdrant:6333', apiKey: 'the-key' })
       .attach();
     await db.connect();
-    await flush();
+    await testTool.flush();
     expect(events[0]).toMatchObject({
       area: 'vector',
       tech: 'qdrant',
@@ -154,7 +154,7 @@ describe('[3.3] hooks', () => {
       .configure({ url: 'http://qdrant:6333', apiKey: 'the-key' })
       .attach();
     await db.connect();
-    await flush();
+    await testTool.flush();
     expect(sent[0]).toMatchObject({ omitted: ['apiKey'] });
     expect(JSON.stringify(sent)).not.toContain('the-key');
     await db.close();
@@ -168,7 +168,7 @@ describe('[3.3] hooks', () => {
     const db = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await db.connect();
-    await flush();
+    await testTool.flush();
     expect(events[0]).toMatchObject({
       given: 'config',
       config: { fqn: VECTOR_QDRANT_CONFIG, prefix: 'VECTOR_QDRANT' },

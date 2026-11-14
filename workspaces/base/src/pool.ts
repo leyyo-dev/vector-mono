@@ -47,6 +47,11 @@ export interface VectorPool {
 
 /** The pool with the methods the package uses itself; not exported from the package. */
 export class VectorPoolImpl implements VectorPool {
+  /**
+   * Names of the health checks the host registered so far; a check is registered once per
+   * process, and `$testReset` forgets them with the connections.
+   */
+  readonly checked = new Set<string>();
   private readonly _stores = new Map<string, VectorBase>();
   private readonly _pending = new Set<object>();
 
@@ -97,6 +102,7 @@ export class VectorPoolImpl implements VectorPool {
   }
 
   $testReset(): void {
+    this.checked.clear();
     this._stores.clear();
     this._pending.clear();
     vectorHooks.$testReset();

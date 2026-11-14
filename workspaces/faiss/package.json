@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-faiss",
-  "version": "4.1.15",
+  "version": "4.1.16",
   "description": "The Faiss driver of the Leyyo vector base, in process, on faiss-node",
   "keywords": [
     "leyyo",
@@ -59,7 +59,7 @@
     "@leyyo/vector": "^4.1.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.190",
+    "@leyyo/core": "^4.1.221",
     "@leyyo/vector": "*"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
 import { vectors } from '@leyyo/vector';
@@ -10,10 +11,11 @@ import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbas
 // the username and bucket of the same keys and VECTOR_COUCHBASE_PASSWORD; skipped otherwise.
 
 /** A key of the tests: `VECTOR_COUCHBASE_*`, else `DOCUMENT_COUCHBASE_*`, as the config falls back. */
-const key = (field: string): string | undefined =>
-  process.env[`VECTOR_COUCHBASE_${field}`] ?? process.env[`DOCUMENT_COUCHBASE_${field}`];
+const ownEnv = testTool.envOf('VECTOR_COUCHBASE');
+const sharedEnv = testTool.envOf('DOCUMENT_COUCHBASE');
+const key = (field: string): string | undefined => ownEnv[field] ?? sharedEnv[field];
 
-const url = key('URL');
+const url = key('url');
 
 /** The server of the tests; the password only from `VECTOR_COUCHBASE_PASSWORD`, like a secret. */
 const server: DocumentCouchbaseOptions | undefined =
@@ -21,9 +23,9 @@ const server: DocumentCouchbaseOptions | undefined =
     ? undefined
     : {
         url,
-        username: key('USERNAME') ?? 'Administrator',
-        password: process.env['VECTOR_COUCHBASE_PASSWORD'],
-        bucket: key('BUCKET') ?? 'leyyo_test',
+        username: key('username') ?? 'Administrator',
+        password: ownEnv['password'],
+        bucket: key('bucket') ?? 'leyyo_test',
       };
 
 /** A cluster nobody listens on. */

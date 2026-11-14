@@ -1,11 +1,11 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { config, DeveloperError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_FAISS_CONFIG, VectorFaiss, VectorFaissConfig } from '@leyyo/vector-faiss';
+import { testKit } from '@leyyo/test';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Faiss runs in the process, so the shared suite always runs, in memory.
 vectorSuite(2, {
@@ -18,14 +18,14 @@ vectorSuite(2, {
 });
 
 describe('[3.1] Faiss', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'leyyo-faiss-'));
+  const folder = testKit.tempFolder();
 
   afterEach(() => {
     vectors.$testReset();
   });
 
   afterAll(() => {
-    rmSync(folder, { recursive: true, force: true });
+    folder.remove();
   });
 
   it('[3.1.1] refuses filters', async () => {
@@ -43,7 +43,7 @@ describe('[3.1] Faiss', () => {
   });
 
   it('[3.1.2] keeps the collections in its folder between close and connect', async () => {
-    const store = VectorFaiss.create('kept').configure({ folder }).attach();
+    const store = VectorFaiss.create('kept').configure({ folder: folder.path }).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, metric: 'euclidean' });
     await store.upsert('docs', [{ id: 'a', vector: [3, 4], metadata: { lang: 'en' } }]);
@@ -60,27 +60,24 @@ describe('[3.1] Faiss', () => {
   });
 
   it('[3.1.3] a broken collection file is left out; the others open', async () => {
-    const own = mkdtempSync(join(tmpdir(), 'leyyo-faiss-'));
-    try {
-      writeFileSync(join(own, 'broken.json'), '{"shape":{"dimension":2');
-      writeFileSync(join(own, 'wrong.json'), '[1, 2]');
-      const store = VectorFaiss.create('broken').configure({ folder: own }).attach();
-      await store.connect();
-      await store.createCollection('docs', { dimension: 2 });
-      await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
-      expect(await store.hasCollection('broken')).toBe(false);
-      await store.close();
-      // Written through a temporary file, which is gone afterwards.
-      expect(readdirSync(own).sort()).toEqual(['broken.json', 'docs.json', 'wrong.json']);
-      expect(JSON.parse(readFileSync(join(own, 'docs.json'), 'utf8'))).toMatchObject({
-        records: [{ id: 'a' }],
-      });
-      await store.connect();
-      expect(await store.count('docs')).toBe(1);
-      await store.close();
-    } finally {
-      rmSync(own, { recursive: true, force: true });
-    }
+    const own = vitestKit.tempFolder({
+      'broken.json': '{"shape":{"dimension":2',
+      'wrong.json': '[1, 2]',
+    });
+    const store = VectorFaiss.create('broken').configure({ folder: own.path }).attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+    expect(await store.hasCollection('broken')).toBe(false);
+    await store.close();
+    // Written through a temporary file, which is gone afterwards.
+    expect(readdirSync(own.path).sort()).toEqual(['broken.json', 'docs.json', 'wrong.json']);
+    expect(JSON.parse(readFileSync(own.pathOf('docs.json'), 'utf8'))).toMatchObject({
+      records: [{ id: 'a' }],
+    });
+    await store.connect();
+    expect(await store.count('docs')).toBe(1);
+    await store.close();
   });
 });
 

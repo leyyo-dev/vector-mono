@@ -1,7 +1,9 @@
+import type { HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorBase,
   type VectorErrorClass,
+  type VectorHook,
   type VectorMatch,
   type VectorMetric,
   type VectorOptions,
@@ -63,11 +65,19 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   override readonly metrics: readonly VectorMetric[];
 
   static create(name?: string): FakeSetup {
-    return new FakeSetup(name, (settings, n) => new FakeStore(n, settings), undefined);
+    return new FakeSetup(
+      name,
+      (settings, n, _library, hooks) => new FakeStore(n, settings, hooks),
+      undefined,
+    );
   }
 
-  protected constructor(name: string, settings: VectorSettings<FakeOptions, FakeOptions>) {
-    super('fake', name, settings);
+  protected constructor(
+    name: string,
+    settings: VectorSettings<FakeOptions, FakeOptions>,
+    hooks?: HookSet<VectorHook>,
+  ) {
+    super('fake', name, settings, undefined, hooks);
     const options = 'options' in settings ? settings.options : {};
     this.hasFilter = options.hasFilter ?? true;
     this.metrics = options.metrics ?? ['cosine', 'euclidean', 'dot'];
@@ -176,6 +186,10 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
 /** Another driver class, for the class checks of the pool. */
 export class OtherStore extends FakeStore {
   static override create(name?: string): FakeSetup {
-    return new FakeSetup(name, (settings, n) => new OtherStore(n, settings), undefined);
+    return new FakeSetup(
+      name,
+      (settings, n, _library, hooks) => new OtherStore(n, settings, hooks),
+      undefined,
+    );
   }
 }

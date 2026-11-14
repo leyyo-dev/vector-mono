@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector",
-  "version": "4.1.15",
+  "version": "4.1.16",
   "description": "The vector base of the Leyyo platform for Node.js: named stores, collections, upserts and similarity queries with filters, one set of errors, a memory store and the shared driver tests",
   "keywords": [
     "leyyo",
@@ -66,7 +66,7 @@
     "@leyyo/app-infra": "^0.1.36"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.190",
+    "@leyyo/core": "^4.1.221",
     "@leyyo/app-infra": "^0.1.36"
   },
   "peerDependenciesMeta": {

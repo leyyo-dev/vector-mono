@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, DeveloperError, envSource } from '@leyyo/core';
 import { sqls } from '@leyyo/sql';
@@ -8,6 +5,7 @@ import { SqlSqlite } from '@leyyo/sql-sqlite';
 import { VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_SQLITE_CONFIG, VectorSqlite } from '@leyyo/vector-sqlite';
+import { testKit, type TestFolder } from '@leyyo/test';
 
 // SQLite runs in the process, so the shared suite always runs, in memory.
 describe('[2] the shared suite on SQLite', () => {
@@ -17,13 +15,13 @@ describe('[2] the shared suite on SQLite', () => {
 });
 
 describe('[3.1] SQLite', () => {
-  let folder = '';
+  let folder: TestFolder;
   beforeAll(() => {
-    folder = mkdtempSync(join(tmpdir(), 'vector-sqlite-'));
+    folder = testKit.tempFolder();
   });
 
   afterAll(() => {
-    rmSync(folder, { recursive: true, force: true });
+    folder.remove();
   });
 
   afterEach(async () => {
@@ -40,7 +38,7 @@ describe('[3.1] SQLite', () => {
   });
 
   it('[3.1.2] refuses dot collections and keeps the collections of the file', async () => {
-    const file = join(folder, 'keep.db');
+    const file = folder.pathOf('keep.db');
     const store = VectorSqlite.create().configure({ file }).attach();
     await store.connect();
     await expect(store.createCollection('docs', { dimension: 2, metric: 'dot' })).rejects.toThrow(
@@ -69,7 +67,7 @@ describe('[3.1] SQLite', () => {
   });
 
   it('[3.1.4] opens a connection of its own with the options of .native(...), never an attached one', async () => {
-    const file = join(folder, 'own.db');
+    const file = folder.pathOf('own.db');
     const root = SqlSqlite.create('app').configure({ file }).attach();
     const opened = vi.spyOn(root, 'connect');
     const store = VectorSqlite.create().configure({ file }).native({ timeout: 100 }).attach();

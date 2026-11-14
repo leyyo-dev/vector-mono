@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws';
@@ -7,8 +8,9 @@ import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws
 // Runs against Amazon S3 Vectors when VECTOR_AWS_BUCKET names a vector bucket (with
 // VECTOR_AWS_REGION; credentials from the environment, as the AWS SDK reads them); skipped
 // otherwise.
-const bucket = process.env['VECTOR_AWS_BUCKET'];
-const region = process.env['VECTOR_AWS_REGION'];
+const env = testTool.envOf('VECTOR_AWS');
+const bucket = env['bucket'];
+const region = env['region'];
 
 /** Options of a store that reaches nobody, and the client's credentials and tries. */
 const NOWHERE = { bucket: 'x', endpoint: 'http://127.0.0.1:1', region: 'us-east-1' };

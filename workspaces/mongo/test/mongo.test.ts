@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentMongodb, type DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
@@ -9,15 +10,13 @@ import { VECTOR_MONGO_CONFIG, VectorMongo } from '@leyyo/vector-mongo';
 // Runs against a MongoDB with vector search (Atlas, `mongodb/mongodb-atlas-local`) when
 // VECTOR_MONGO_URL is set (mongodb://host:27017/?directConnection=true, with VECTOR_MONGO_DATABASE
 // or DOCUMENT_MONGODB_DATABASE); skipped otherwise.
-const url = process.env['VECTOR_MONGO_URL'];
+const env = testTool.envOf('VECTOR_MONGO');
+const url = env['url'];
 
 /** The server of the tests; the URL is a secret of the config, so it has no fallback. */
 const server: DocumentMongodbOptions = {
   url: url ?? 'mongodb://127.0.0.1:1',
-  database:
-    process.env['VECTOR_MONGO_DATABASE'] ??
-    process.env['DOCUMENT_MONGODB_DATABASE'] ??
-    'leyyo_test',
+  database: env['database'] ?? testTool.envOf('DOCUMENT_MONGODB')['database'] ?? 'leyyo_test',
 };
 
 /** A server nobody listens on. */

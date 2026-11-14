@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
 
 // Runs against a server when VECTOR_CHROMA_HOST is set (with VECTOR_CHROMA_PORT, 8000 by
 // default); skipped otherwise.
-const host = process.env['VECTOR_CHROMA_HOST'];
-const port = process.env['VECTOR_CHROMA_PORT'];
+const env = testTool.envOf('VECTOR_CHROMA');
+const host = env['host'];
+const port = env['port'];
 const server = { host: host ?? '', ...(port === undefined ? {} : { port: Number(port) }) };
 
 describe.skipIf(host === undefined)('[2] the shared suite on Chroma', () => {

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-redis",
-  "version": "4.1.15",
+  "version": "4.1.16",
   "description": "The Redis (Redis Query Engine) driver of the Leyyo vector base, on node-redis through @leyyo/cache-redis",
   "keywords": [
     "leyyo",
@@ -61,7 +61,7 @@
     "@leyyo/cache-redis": "^4.1.42"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.190",
+    "@leyyo/core": "^4.1.221",
     "@leyyo/vector": "*",
     "@leyyo/cache": "^4.1.42",
     "@leyyo/cache-redis": "^4.1.42"

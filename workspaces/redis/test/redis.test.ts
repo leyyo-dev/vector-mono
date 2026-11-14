@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, envSource, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { cache } from '@leyyo/cache';
 import { CacheRedis } from '@leyyo/cache-redis';
 import { VectorQueryError, VectorUnavailableError, vectors } from '@leyyo/vector';
@@ -7,7 +8,8 @@ import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_REDIS_CONFIG, VectorRedis, VectorRedisConfig } from '@leyyo/vector-redis';
 
 // Runs when VECTOR_REDIS_URL names a Redis 8 (or Redis Stack); skipped otherwise.
-const url = process.env['VECTOR_REDIS_URL'];
+const env = testTool.envOf('VECTOR_REDIS');
+const url = env['url'];
 
 describe.skipIf(url === undefined)('[2] the shared suite on Redis', () => {
   vectorSuite(2, {

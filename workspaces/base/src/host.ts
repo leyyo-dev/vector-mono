@@ -13,9 +13,6 @@ import { vectors, type VectorPoolImpl } from './pool.ts';
 // The pool with the methods the package uses itself.
 const storePool = vectors as VectorPoolImpl;
 
-// Names of the health checks registered so far; a check is registered once per process.
-const checked = new Set<string>();
-
 /**
  * Puts the vector stores into the lifecycle: they open at bootstrap and close at shutdown.
  * When the application has imported `@leyyo/app-infra`, every connection gets a non-critical
@@ -65,14 +62,14 @@ export class VectorHost {
     vectorMetrics.attach(infra.metrics);
     for (const connection of storePool.list()) {
       const name = `vector-${connection.name}`;
-      if (!checked.has(name)) {
+      if (!storePool.checked.has(name)) {
         infra.health.register({
           name,
           critical: false,
           ...this._connectionOf(connection.name),
           check: () => connection.ping(),
         });
-        checked.add(name);
+        storePool.checked.add(name);
       }
     }
   }

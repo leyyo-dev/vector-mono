@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { config } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { MetricsService } from '@leyyo/app-infra';
 import { vectorMetrics, vectors } from '@leyyo/vector';
 import { fakeLibraryError, FakeStore } from './fake.ts';
@@ -12,7 +13,7 @@ afterEach(() => {
 
 describe('[7.1] metrics', () => {
   it('[7.1.1] operations are counted by result and timed, labelled by connection and op', async () => {
-    config.load({ sources: [{ name: 'test', keys: () => [], get: () => undefined }] });
+    config.load({ sources: [testTool.source()] });
     const service = new MetricsService();
     vectorMetrics.attach(service);
     vectorMetrics.attach(service);
@@ -66,7 +67,7 @@ describe('[7.1] metrics', () => {
     const store = FakeStore.create('quiet').configure({}).attach();
     await store.connect();
     await store.ping();
-    config.load({ sources: [{ name: 'test', keys: () => [], get: () => undefined }] });
+    config.load({ sources: [testTool.source()] });
     const service = new MetricsService();
     vectorMetrics.attach(service);
     expect(await service.render()).not.toContain('connection="quiet"');
