@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   config,
   ConfigLoadError,
@@ -8,7 +9,7 @@ import {
   sourceHookTool,
   type SourceOpened,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
@@ -39,16 +40,16 @@ describe('[3.1] Qdrant', () => {
     vectors.$testReset();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const store = VectorQdrant.create('missing')
       .configure({ url: 'http://127.0.0.1:1' })
       .native({ timeout: 1000 })
       .attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
   });
 
-  it.skipIf(url === undefined)('[3.1.2] keeps an id that is a UUID as the point id', async () => {
+  test.skipIf(url === undefined)('[3.1.2] keeps an id that is a UUID as the point id', async () => {
     const store = VectorQdrant.create('uuid').configure(server).attach();
     await store.connect();
     const collection = `leyyo_uuid_${String(process.pid)}`;
@@ -59,8 +60,14 @@ describe('[3.1] Qdrant', () => {
       { id: 'plain', vector: [0, 1] },
     ]);
     const points = await store.native.retrieve(collection, { ids: [id] });
-    expect(points.map((p) => p.id)).toEqual([id]);
-    expect((await store.get(collection, ['plain', id])).map((r) => r.id)).toEqual(['plain', id]);
+    testMatch.same(
+      points.map((p) => p.id),
+      [id],
+    );
+    testMatch.same(
+      (await store.get(collection, ['plain', id])).map((r) => r.id),
+      ['plain', id],
+    );
     await store.dropCollection(collection);
     await store.close();
   });
@@ -73,7 +80,7 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] reads VECTOR_QDRANT_*, and VECTOR_QDRANT_<NAME>_* for a named store', () => {
+  test('[3.2.1] reads VECTOR_QDRANT_*, and VECTOR_QDRANT_<NAME>_* for a named store', () => {
     vi.stubEnv('VECTOR_QDRANT_URL', 'http://qdrant:6333');
     vi.stubEnv('VECTOR_QDRANT_API_KEY', 'secret');
     vi.stubEnv('VECTOR_QDRANT_TIMEOUT_MS', '5000');
@@ -81,28 +88,28 @@ describe('[3.2] config', () => {
     const main = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
     const docs = VectorQdrant.create('docs').configure(VECTOR_QDRANT_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(main.$leyyo.options()).toMatchObject({
+    testMatch.like(main.$leyyo.options(), {
       url: 'http://qdrant:6333',
       apiKey: 'secret',
       timeoutMs: 5000,
     });
-    expect(docs.$leyyo.options()).toMatchObject({ url: 'http://docs:6333' });
+    testMatch.like(docs.$leyyo.options(), { url: 'http://docs:6333' });
   });
 
-  it('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[3.2.2] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_QDRANT_URL', undefined);
     const store = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+    await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  it('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorQdrantConfig)[] = ['url', 'apiKey', 'timeoutMs'];
-    expect(fields.filter((f) => registry.has(VectorQdrantConfig, sealed, f))).toEqual([
-      'url',
-      'apiKey',
-    ]);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorQdrantConfig, sealed, f)),
+      ['url', 'apiKey'],
+    );
   });
 });
 
@@ -126,7 +133,7 @@ describe('[3.3] hooks', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.3.1] the apiKey given in options reaches a hook as a digest, never in clear', async () => {
+  test('[3.3.1] the apiKey given in options reaches a hook as a digest, never in clear', async () => {
     const events: SourceOpened[] = [];
     vectors.hook({ opened: (e) => void events.push(e) }, { digestKey: key });
     const db = VectorQdrant.create()
@@ -134,19 +141,19 @@ describe('[3.3] hooks', () => {
       .attach();
     await db.connect();
     await testTool.flush();
-    expect(events[0]).toMatchObject({
+    testMatch.like(events[0], {
       area: 'vector',
       tech: 'qdrant',
       name: 'main',
       given: 'options',
       fields: { url: 'http://qdrant:6333' },
     });
-    expect(events[0]?.fields['apiKey']).toEqual(sourceHookTool.digest('the-key', key));
-    expect(JSON.stringify(events)).not.toContain('the-key');
+    testMatch.same(events[0]?.fields['apiKey'], sourceHookTool.digest('the-key', key));
+    assert.ok(!JSON.stringify(events).includes('the-key'));
     await db.close();
   });
 
-  it('[3.3.2] a hook without a key leaves the secret out and names it in omitted', async () => {
+  test('[3.3.2] a hook without a key leaves the secret out and names it in omitted', async () => {
     const sent: object[] = [];
     vectors.hook({
       send: (_channel, data) => {
@@ -161,12 +168,12 @@ describe('[3.3] hooks', () => {
       .attach();
     await db.connect();
     await testTool.flush();
-    expect(sent[0]).toMatchObject({ omitted: ['apiKey'] });
-    expect(JSON.stringify(sent)).not.toContain('the-key');
+    testMatch.like(sent[0], { omitted: ['apiKey'] });
+    assert.ok(!JSON.stringify(sent).includes('the-key'));
     await db.close();
   });
 
-  it('[3.3.3] a config gives its FQN, prefix and key sources, the secret as a digest', async () => {
+  test('[3.3.3] a config gives its FQN, prefix and key sources, the secret as a digest', async () => {
     vi.stubEnv('VECTOR_QDRANT_API_KEY', 'the-key');
     vi.stubEnv('VECTOR_QDRANT_URL', 'http://qdrant:6333');
     const events: SourceOpened[] = [];
@@ -175,13 +182,13 @@ describe('[3.3] hooks', () => {
     config.load({ sources: [envSource()] });
     await db.connect();
     await testTool.flush();
-    expect(events[0]).toMatchObject({
+    testMatch.like(events[0], {
       given: 'config',
       config: { fqn: VECTOR_QDRANT_CONFIG, prefix: 'VECTOR_QDRANT' },
     });
-    expect(events[0]?.config?.keys.length).toBeGreaterThan(0);
-    expect(events[0]?.fields['apiKey']).toEqual(sourceHookTool.digest('the-key', key));
-    expect(JSON.stringify(events)).not.toContain('the-key');
+    assert.ok((events[0]?.config?.keys.length ?? NaN) > 0);
+    testMatch.same(events[0]?.fields['apiKey'], sourceHookTool.digest('the-key', key));
+    assert.ok(!JSON.stringify(events).includes('the-key'));
     await db.close();
   });
 });
@@ -191,26 +198,28 @@ describe('[3.4] UUID v5', () => {
   const dns = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
   const url = '6ba7b811-9dad-11d1-80b4-00c04fd430c8';
 
-  it('[3.4.1] gives the test vector of RFC 9562 (appendix A.4)', () => {
-    expect(uuidV5.of(dns, 'www.example.com')).toBe('2ed6657d-e927-568b-95e1-2665a8aea6a2');
+  test('[3.4.1] gives the test vector of RFC 9562 (appendix A.4)', () => {
+    assert.equal(uuidV5.of(dns, 'www.example.com'), '2ed6657d-e927-568b-95e1-2665a8aea6a2');
   });
 
-  it('[3.4.2] gives the UUIDs of other implementations (Python uuid.uuid5)', () => {
-    expect(uuidV5.of(dns, 'python.org')).toBe('886313e1-3b8a-5372-9b90-0c9aee199e5d');
-    expect(uuidV5.of(url, 'http://www.ietf.org/rfc/rfc4122.txt')).toBe(
+  test('[3.4.2] gives the UUIDs of other implementations (Python uuid.uuid5)', () => {
+    assert.equal(uuidV5.of(dns, 'python.org'), '886313e1-3b8a-5372-9b90-0c9aee199e5d');
+    assert.equal(
+      uuidV5.of(url, 'http://www.ietf.org/rfc/rfc4122.txt'),
       'd0690b3c-b29d-52e7-81b0-d573b503f2d4',
     );
   });
 
-  it('[3.4.3] hashes a name as UTF-8 and sets the version and the variant', () => {
+  test('[3.4.3] hashes a name as UTF-8 and sets the version and the variant', () => {
     const id = uuidV5.of('6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e', 'ğüşİ-ü');
-    expect(id).toBe('3e1dbcdb-c4a6-509d-a710-f709af259e0e');
-    expect(id[14]).toBe('5');
-    expect(['8', '9', 'a', 'b']).toContain(id[19]);
+    assert.equal(id, '3e1dbcdb-c4a6-509d-a710-f709af259e0e');
+    assert.equal(id[14], '5');
+    assert.ok((['8', '9', 'a', 'b'] as unknown[]).includes(id[19]));
   });
 
-  it('[3.4.4] keeps the point ids of the driver: the same record id gives the same UUID', () => {
-    expect(uuidV5.of('6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e', 'doc-1')).toBe(
+  test('[3.4.4] keeps the point ids of the driver: the same record id gives the same UUID', () => {
+    assert.equal(
+      uuidV5.of('6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e', 'doc-1'),
       '45dbfbff-b190-5efb-99fa-4375ee621089',
     );
   });
@@ -221,11 +230,11 @@ describe('[3.5] errors', () => {
     vectors.$testReset();
   });
 
-  it('[3.5.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[3.5.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorQdrant.create('errors').configure({ url: 'http://127.0.0.1:1' }).attach();
-    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
-    expect(bug).toBeInstanceOf(VectorDatabaseError);
-    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
+    assert.ok(bug instanceof VectorDatabaseError);
+    assert.ok(!(bug instanceof VectorUnavailableError));
   });
 });

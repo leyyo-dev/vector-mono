@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { VectorMemory, VectorQueryError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 
@@ -10,7 +12,7 @@ describe('[6.7] memory store', () => {
     vectors.$testReset();
   });
 
-  it('[6.7.1] refuses a filter on an undeclared field or with a value of another type', async () => {
+  test('[6.7.1] refuses a filter on an undeclared field or with a value of another type', async () => {
     const store = VectorMemory.create('strict').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, fields: { year: 'number' } });
@@ -21,23 +23,23 @@ describe('[6.7] memory store', () => {
         limit: 1,
         filter: [{ name, op: 'eq', values: [value] }],
       });
-    await expect(query('lang', 'en')).rejects.toThrow(VectorQueryError);
-    await expect(query('year', '1')).rejects.toThrow(VectorQueryError);
-    expect(await query('year', 1)).toHaveLength(1);
+    await assert.rejects(query('lang', 'en'), VectorQueryError);
+    await assert.rejects(query('year', '1'), VectorQueryError);
+    assert.equal(((await query('year', 1)) as unknown[]).length, 1);
     await store.close();
   });
 
-  it('[6.7.2] a zero vector is at cosine distance 1, and records are gone after close', async () => {
+  test('[6.7.2] a zero vector is at cosine distance 1, and records are gone after close', async () => {
     const store = VectorMemory.create('zero').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
     await store.upsert('docs', [{ id: 'a', vector: [0, 0] }]);
-    expect(await store.query('docs', { vector: [1, 0], limit: 1 })).toEqual([
+    testMatch.same(await store.query('docs', { vector: [1, 0], limit: 1 }), [
       { id: 'a', distance: 1, metadata: {} },
     ]);
     await store.close();
     await store.connect();
-    expect(await store.hasCollection('docs')).toBe(false);
+    assert.equal(await store.hasCollection('docs'), false);
     await store.close();
   });
 });

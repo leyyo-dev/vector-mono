@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { testMatch } from '@leyyo/core/testing';
 import {
   VectorAuthenticationError,
   VectorDatabaseError,
@@ -21,7 +22,7 @@ function keysOf(key: string): string[] {
 }
 
 describe('[2.1] en texts', () => {
-  it('[2.1.1] every error class has a text', () => {
+  test('[2.1.1] every error class has a text', () => {
     const classes = [
       VectorAuthenticationError,
       VectorDatabaseError,
@@ -30,12 +31,12 @@ describe('[2.1] en texts', () => {
       VectorTimeoutError,
       VectorUnavailableError,
     ];
-    expect(keysOf('leyyo.vector.error')).toEqual(classes.map((c) => c.name).sort());
+    testMatch.same(keysOf('leyyo.vector.error'), classes.map((c) => c.name).sort());
   });
 
-  it('[2.1.2] every value of every literal has a text', () => {
-    expect(keysOf('leyyo.vector.VectorMetric')).toEqual([...VectorMetricItems].sort());
-    expect(keysOf('leyyo.vector.VectorFieldType')).toEqual([...VectorFieldTypeItems].sort());
-    expect(keysOf('leyyo.vector.VectorFilterOp')).toEqual([...VectorFilterOpItems].sort());
+  test('[2.1.2] every value of every literal has a text', () => {
+    testMatch.same(keysOf('leyyo.vector.VectorMetric'), [...VectorMetricItems].sort());
+    testMatch.same(keysOf('leyyo.vector.VectorFieldType'), [...VectorFieldTypeItems].sort());
+    testMatch.same(keysOf('leyyo.vector.VectorFilterOp'), [...VectorFilterOpItems].sort());
   });
 });

@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
 import { vectors } from '@leyyo/vector';
@@ -68,35 +69,38 @@ describe('[3.1] Couchbase', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.1.2] shares an attached store with the same parameters, else opens its own', async () => {
+  test('[3.1.2] shares an attached store with the same parameters, else opens its own', async () => {
     const root = DocumentCouchbase.create('app').configure(NOWHERE).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     const shared = VectorCouchbase.create('shared').configure(NOWHERE).attach();
     // Shared: the root is opened (the stub leaves it closed, so its cluster is not there yet).
-    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.document.not-open' });
-    expect(opened).toHaveBeenCalledOnce();
+    await assert.rejects(shared.connect(), testMatch.error({ code: 'leyyo.document.not-open' }));
+    assert.equal(opened.mock.calls.length, 1);
     // Another bucket: a store of its own, opened with the SDK's options of .native(...).
     const own = vi.spyOn(DocumentCouchbase.prototype, 'connect').mockResolvedValue();
     const other = VectorCouchbase.create('other')
       .configure({ ...NOWHERE, bucket: 'y' })
       .native({ timeouts: { connectTimeout: 500 } })
       .attach();
-    await expect(other.connect()).rejects.toMatchObject({ code: 'leyyo.document.not-open' });
-    expect(own).toHaveBeenCalledOnce();
+    await assert.rejects(other.connect(), testMatch.error({ code: 'leyyo.document.not-open' }));
+    assert.equal(own.mock.calls.length, 1);
     const ownStore = own.mock.contexts[0] as DocumentCouchbase;
-    expect(ownStore).not.toBe(root);
-    expect(ownStore.$leyyo.library).toEqual({ timeouts: { connectTimeout: 500 } });
-    expect(opened).toHaveBeenCalledOnce();
+    assert.notEqual(ownStore, root);
+    testMatch.same(ownStore.$leyyo.library, { timeouts: { connectTimeout: 500 } });
+    assert.equal(opened.mock.calls.length, 1);
   });
 
-  it('[3.1.3] several matching stores stop connect with a developer error', async () => {
+  test('[3.1.3] several matching stores stop connect with a developer error', async () => {
     DocumentCouchbase.create('one').configure(NOWHERE).attach();
     DocumentCouchbase.create('two').configure(NOWHERE).attach();
     const store = VectorCouchbase.create().configure(NOWHERE).attach();
-    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.vector.ambiguous-share' });
+    await assert.rejects(
+      store.connect(),
+      testMatch.error({ code: 'leyyo.vector.ambiguous-share' }),
+    );
   });
 
-  it('[3.1.4] the config falls back to DOCUMENT_COUCHBASE_*, except the secret password', () => {
+  test('[3.1.4] the config falls back to DOCUMENT_COUCHBASE_*, except the secret password', () => {
     vi.stubEnv('DOCUMENT_COUCHBASE_URL', 'couchbase://db');
     vi.stubEnv('DOCUMENT_COUCHBASE_USERNAME', 'app');
     vi.stubEnv('DOCUMENT_COUCHBASE_PASSWORD', 'not-read');
@@ -109,13 +113,13 @@ describe('[3.1] Couchbase', () => {
     const store = VectorCouchbase.create().configure(VECTOR_COUCHBASE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     const options = store.$leyyo.options();
-    expect(options).toMatchObject({
+    testMatch.like(options, {
       url: 'couchbase://db',
       username: 'app',
       bucket: 'vectors',
       scope: '_default',
       timeoutMs: 2000,
     });
-    expect(options.password).toBeUndefined();
+    assert.equal(options.password, undefined);
   });
 });

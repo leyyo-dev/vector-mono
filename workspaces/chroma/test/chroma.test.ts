@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
@@ -29,13 +30,13 @@ describe('[3.1] Chroma', () => {
     vectors.$testReset();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const store = VectorChroma.create('missing').configure({ host: '127.0.0.1', port: 1 }).attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
   });
 
-  it('[3.1.2] an upsert is one call of Chroma upsert, removing the keys a record lost', async () => {
+  test('[3.1.2] an upsert is one call of Chroma upsert, removing the keys a record lost', async () => {
     const store = VectorChroma.create('upsert').configure({ host: '127.0.0.1' }).attach();
     const calls: string[] = [];
     let sent: unknown;
@@ -67,8 +68,8 @@ describe('[3.1] Chroma', () => {
       { id: 'a', vector: [1, 2], metadata: { kind: 'new' } },
       { id: 'b', vector: [3, 4] },
     ]);
-    expect(calls).toEqual(['get', 'upsert']);
-    expect(sent).toEqual({
+    testMatch.same(calls, ['get', 'upsert']);
+    testMatch.same(sent, {
       ids: ['a', 'b'],
       embeddings: [
         [1, 2],
@@ -86,7 +87,7 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] reads VECTOR_CHROMA_*, the client variables as aliases', () => {
+  test('[3.2.1] reads VECTOR_CHROMA_*, the client variables as aliases', () => {
     for (const key of ['VECTOR_CHROMA_TENANT', 'VECTOR_CHROMA_DATABASE']) {
       vi.stubEnv(key, undefined);
     }
@@ -99,7 +100,7 @@ describe('[3.2] config', () => {
     vi.stubEnv('CHROMA_DATABASE', 'docs');
     const store = VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({
+    testMatch.like(store.$leyyo.options(), {
       host: 'chroma',
       port: 8001,
       ssl: true,
@@ -110,21 +111,21 @@ describe('[3.2] config', () => {
     });
   });
 
-  it('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[3.2.2] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_CHROMA_HOST', undefined);
     const store = VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+    await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  it('[3.2.3] a named store reads VECTOR_CHROMA_<NAME>_*', () => {
+  test('[3.2.3] a named store reads VECTOR_CHROMA_<NAME>_*', () => {
     vi.stubEnv('VECTOR_CHROMA_DOCS_HOST', 'docs');
     const store = VectorChroma.create('docs').configure(VECTOR_CHROMA_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({ host: 'docs' });
+    testMatch.like(store.$leyyo.options(), { host: 'docs' });
   });
 
-  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorChromaConfig)[] = [
       'host',
@@ -135,14 +136,10 @@ describe('[3.2] config', () => {
       'apiKey',
       'timeoutMs',
     ];
-    expect(fields.filter((f) => registry.has(VectorChromaConfig, sealed, f))).toEqual([
-      'host',
-      'port',
-      'ssl',
-      'tenant',
-      'database',
-      'apiKey',
-    ]);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorChromaConfig, sealed, f)),
+      ['host', 'port', 'ssl', 'tenant', 'database', 'apiKey'],
+    );
   });
 });
 
@@ -151,11 +148,11 @@ describe('[3.3] errors', () => {
     vectors.$testReset();
   });
 
-  it('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorChroma.create('errors').configure({ host: '127.0.0.1', port: 1 }).attach();
-    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
-    expect(bug).toBeInstanceOf(VectorDatabaseError);
-    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
+    assert.ok(bug instanceof VectorDatabaseError);
+    assert.ok(!(bug instanceof VectorUnavailableError));
   });
 });

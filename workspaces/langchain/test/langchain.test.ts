@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { Document } from '@langchain/core/documents';
 import { Embeddings } from '@langchain/core/embeddings';
 import { VectorMemory, vectors } from '@leyyo/vector';
@@ -31,7 +33,7 @@ describe('[2.1] LangChain', () => {
     vectors.$testReset();
   });
 
-  it('[2.1.1] adds texts and finds the closest documents with their distances', async () => {
+  test('[2.1.1] adds texts and finds the closest documents with their distances', async () => {
     const store = await LangChainVectorStore.fromTexts(
       ['aaa', 'bbb', 'aab'],
       [{ lang: 'en' }, { lang: 'tr' }, { lang: 'en', loc: { line: 1 } }],
@@ -39,12 +41,15 @@ describe('[2.1] LangChain', () => {
       { store: 'docs', collection: 'articles' },
     );
     const found = await store.similaritySearchWithScore('aaaa', 2);
-    expect(found.map(([d]) => d.pageContent)).toEqual(['aaa', 'aab']);
-    expect(found[0]?.[1]).toBeCloseTo(0, 5);
-    expect(found[1]?.[0].metadata).toEqual({ lang: 'en' });
+    testMatch.same(
+      found.map(([d]) => d.pageContent),
+      ['aaa', 'aab'],
+    );
+    assert.ok(Math.abs((found[0]?.[1] ?? NaN) - 0) < 10 ** -5 / 2);
+    testMatch.same(found[1]?.[0].metadata, { lang: 'en' });
   });
 
-  it('[2.1.2] takes a filter, keeps given ids and deletes by id', async () => {
+  test('[2.1.2] takes a filter, keeps given ids and deletes by id', async () => {
     const store = new LangChainVectorStore(new LetterEmbeddings(), {
       store: vectors.get('docs'),
       collection: 'articles',
@@ -57,25 +62,31 @@ describe('[2.1] LangChain', () => {
       ],
       { ids: ['first'] },
     );
-    expect(ids).toEqual(['first', 'own']);
+    testMatch.same(ids, ['first', 'own']);
     const filtered = await store.similaritySearch('abc', 5, [
       { name: 'lang', op: 'eq', values: ['tr'] },
     ]);
-    expect(filtered.map((d) => d.id)).toEqual(['own']);
+    testMatch.same(
+      filtered.map((d) => d.id),
+      ['own'],
+    );
     await store.delete({ ids: ['own'] });
-    expect(await vectors.get('docs').count('articles')).toBe(1);
+    assert.equal(await vectors.get('docs').count('articles'), 1);
     const retriever = store.asRetriever(1);
-    expect((await retriever.invoke('abc')).map((d) => d.pageContent)).toEqual(['abc']);
+    testMatch.same(
+      (await retriever.invoke('abc')).map((d) => d.pageContent),
+      ['abc'],
+    );
   });
 
-  it('[2.1.3] uses the store named main when none is given', async () => {
+  test('[2.1.3] uses the store named main when none is given', async () => {
     const main = VectorMemory.create().configure({}).attach();
     await main.connect();
     await main.createCollection('articles', { dimension: 3 });
     const store = new LangChainVectorStore(new LetterEmbeddings(), { collection: 'articles' });
     await store.addDocuments([new Document({ pageContent: 'abc' })]);
-    expect(store.store).toBe(main);
-    expect(await main.count('articles')).toBe(1);
+    assert.equal(store.store, main);
+    assert.equal(await main.count('articles'), 1);
     await main.close();
   });
 });

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, connections, ServiceUnavailableError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import '@leyyo/app-infra';
@@ -23,25 +24,25 @@ afterEach(() => {
 });
 
 describe('[5.1] health checks', () => {
-  it('[5.1.2] ping fails on a closed store', async () => {
+  test('[5.1.2] ping fails on a closed store', async () => {
     const db = FakeStore.create('closed').configure({}).attach();
-    await expect(db.ping()).rejects.toThrow(VectorUnavailableError);
+    await assert.rejects(db.ping(), VectorUnavailableError);
   });
 
-  it('[5.1.6] refused credentials or a timed-out call fail that call only; the store stays up', async () => {
+  test('[5.1.6] refused credentials or a timed-out call fail that call only; the store stays up', async () => {
     config.load({ sources: [testTool.source()] });
     const cache = FakeStore.create('cache').configure({}).optional().attach();
     const host = new VectorHost();
     await host.connect();
     cache.native.next = fakeLibraryError('auth', 'forbidden');
     const denied = await testTool.rejectionOf(cache.count('items'));
-    expect(denied).toBeInstanceOf(VectorAuthenticationError);
-    expect(denied).not.toBeInstanceOf(ServiceUnavailableError);
+    assert.ok(denied instanceof VectorAuthenticationError);
+    assert.ok(!(denied instanceof ServiceUnavailableError));
     cache.native.next = fakeLibraryError('timeout', 'took too long');
     const late = await testTool.rejectionOf(cache.count('items'));
-    expect(late).toBeInstanceOf(VectorTimeoutError);
-    expect(connections.find('vector', 'cache')?.isUp).toBe(true);
-    expect(await cache.count('items')).toBe(0);
+    assert.ok(late instanceof VectorTimeoutError);
+    assert.equal(connections.find('vector', 'cache')?.isUp, true);
+    assert.equal(await cache.count('items'), 0);
     await host.close();
   });
 });

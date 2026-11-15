@@ -1,4 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { config, DeveloperError, envSource } from '@leyyo/core';
 import { sqls } from '@leyyo/sql';
 import { SqlSqlite } from '@leyyo/sql-sqlite';
@@ -37,50 +39,51 @@ describe('[3.1] SQLite', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.1.2] refuses dot collections and keeps the collections of the file', async () => {
+  test('[3.1.2] refuses dot collections and keeps the collections of the file', async () => {
     const file = folder.pathOf('keep.db');
     const store = VectorSqlite.create().configure({ file }).attach();
     await store.connect();
-    await expect(store.createCollection('docs', { dimension: 2, metric: 'dot' })).rejects.toThrow(
+    await assert.rejects(
+      store.createCollection('docs', { dimension: 2, metric: 'dot' }),
       DeveloperError,
     );
     await store.createCollection('docs', { dimension: 2 });
     await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
     await store.close();
-    expect(store.database).toBeUndefined();
+    assert.equal(store.database, undefined);
     await store.connect();
-    expect(await store.count('docs')).toBe(1);
-    await expect(store.count('missing_docs')).rejects.toThrow(VectorQueryError);
+    assert.equal(await store.count('docs'), 1);
+    await assert.rejects(store.count('missing_docs'), VectorQueryError);
   });
 
-  it('[3.1.3] the config falls back to SQL_SQLITE_*', () => {
+  test('[3.1.3] the config falls back to SQL_SQLITE_*', () => {
     vi.stubEnv('SQL_SQLITE_FILE', './app.db');
     vi.stubEnv('VECTOR_SQLITE_FILE', undefined);
     vi.stubEnv('VECTOR_SQLITE_TIMEOUT_MS', '2000');
     const store = VectorSqlite.create().configure(VECTOR_SQLITE_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({
+    testMatch.like(store.$leyyo.options(), {
       file: './app.db',
       isReadOnly: false,
       timeoutMs: 2000,
     });
   });
 
-  it('[3.1.4] opens a connection of its own with the options of .native(...), never an attached one', async () => {
+  test('[3.1.4] opens a connection of its own with the options of .native(...), never an attached one', async () => {
     const file = folder.pathOf('own.db');
     const root = SqlSqlite.create('app').configure({ file }).attach();
     const opened = vi.spyOn(root, 'connect');
     const store = VectorSqlite.create().configure({ file }).native({ timeout: 100 }).attach();
     await store.connect();
-    expect(opened).not.toHaveBeenCalled();
-    expect(store.database).not.toBe(root);
-    expect(store.database?.isConnected).toBe(true);
+    assert.equal(opened.mock.calls.length, 0);
+    assert.notEqual(store.database, root);
+    assert.equal(store.database?.isConnected, true);
     const database = store.database;
     await store.close();
-    expect(database?.isConnected).toBe(false);
+    assert.equal(database.isConnected, false);
   });
 
-  it('[3.1.5] a duplicate key and a failed integrity rule are VectorQueryError', async () => {
+  test('[3.1.5] a duplicate key and a failed integrity rule are VectorQueryError', async () => {
     const store = VectorSqlite.create().configure({ file: ':memory:' }).attach();
     await store.connect();
     const sql = store.database;
@@ -97,14 +100,15 @@ describe('[3.1] SQLite', () => {
       return undefined;
     };
     // a taken primary key, a null in a NOT NULL column, a failed check
-    expect(await failure("INSERT INTO t (id, name, n) VALUES (1, 'b', 1)")).toBeInstanceOf(
-      VectorQueryError,
+    assert.ok(
+      (await failure("INSERT INTO t (id, name, n) VALUES (1, 'b', 1)")) instanceof VectorQueryError,
     );
-    expect(await failure('INSERT INTO t (id, name, n) VALUES (2, NULL, 1)')).toBeInstanceOf(
-      VectorQueryError,
+    assert.ok(
+      (await failure('INSERT INTO t (id, name, n) VALUES (2, NULL, 1)')) instanceof
+        VectorQueryError,
     );
-    expect(await failure("INSERT INTO t (id, name, n) VALUES (3, 'c', 0)")).toBeInstanceOf(
-      VectorQueryError,
+    assert.ok(
+      (await failure("INSERT INTO t (id, name, n) VALUES (3, 'c', 0)")) instanceof VectorQueryError,
     );
   });
 });
@@ -114,7 +118,7 @@ describe('[3.2] a client that opens after the timeout', () => {
     vectors.$testReset();
   });
 
-  it('[3.2.1] shut closes the client it is given, never the live connection', async () => {
+  test('[3.2.1] shut closes the client it is given, never the live connection', async () => {
     const store = VectorSqlite.create('late').configure({ file: ':memory:' }).attach();
     await store.connect();
     const live = store.database;
@@ -126,11 +130,11 @@ describe('[3.2] a client that opens after the timeout', () => {
     };
     const late = await driver.open();
     await driver.shut(late);
-    expect(late.isOpen).toBe(false);
-    expect(store.database).toBe(live);
-    expect(liveNative?.isOpen).toBe(true);
-    expect(await store.hasCollection('items')).toBe(false);
+    assert.equal(late.isOpen, false);
+    assert.equal(store.database, live);
+    assert.equal(liveNative?.isOpen, true);
+    assert.equal(await store.hasCollection('items'), false);
     await store.close();
-    expect(liveNative?.isOpen).toBe(false);
+    assert.equal(liveNative.isOpen, false);
   });
 });

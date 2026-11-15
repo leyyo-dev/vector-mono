@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws';
@@ -30,15 +31,15 @@ describe('[3.1] S3 Vectors', () => {
     vectors.$testReset();
   });
 
-  it('[3.1.1] an endpoint that cannot be reached stops connect', async () => {
+  test('[3.1.1] an endpoint that cannot be reached stops connect', async () => {
     const store = VectorAws.create('missing').configure(NOWHERE).native(NOWHERE_CLIENT).attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
   });
 
-  it('[3.1.2] has no dot collections', () => {
+  test('[3.1.2] has no dot collections', () => {
     const store = VectorAws.create('metrics').configure(NOWHERE).native(NOWHERE_CLIENT).attach();
-    expect(store.metrics).toEqual(['cosine', 'euclidean']);
+    testMatch.same(store.metrics, ['cosine', 'euclidean']);
   });
 });
 
@@ -49,7 +50,7 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] VECTOR_AWS_* wins over the SDK variables, which are aliases', () => {
+  test('[3.2.1] VECTOR_AWS_* wins over the SDK variables, which are aliases', () => {
     // The keys themselves would win over their aliases.
     vi.stubEnv('VECTOR_AWS_REGION', undefined);
     vi.stubEnv('VECTOR_AWS_ENDPOINT', undefined);
@@ -62,16 +63,16 @@ describe('[3.2] config', () => {
     const main = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
     const docs = VectorAws.create('docs').configure(VECTOR_AWS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(main.$leyyo.options()).toMatchObject({
+    testMatch.like(main.$leyyo.options(), {
       bucket: 'vectors',
       region: 'eu-west-1',
       endpoint: 'http://s3vectors:4566',
       timeoutMs: 5000,
     });
-    expect(docs.$leyyo.options()).toMatchObject({ bucket: 'docs', region: 'eu-central-1' });
+    testMatch.like(docs.$leyyo.options(), { bucket: 'docs', region: 'eu-central-1' });
   });
 
-  it('[3.2.2] AWS_ENDPOINT_URL is the last alias of the endpoint', () => {
+  test('[3.2.2] AWS_ENDPOINT_URL is the last alias of the endpoint', () => {
     for (const key of ['VECTOR_AWS_ENDPOINT', 'AWS_ENDPOINT_URL_S3VECTORS']) {
       vi.stubEnv(key, undefined);
     }
@@ -79,23 +80,22 @@ describe('[3.2] config', () => {
     vi.stubEnv('AWS_ENDPOINT_URL', 'http://aws:4566');
     const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({ endpoint: 'http://aws:4566' });
+    testMatch.like(store.$leyyo.options(), { endpoint: 'http://aws:4566' });
   });
 
-  it('[3.2.3] a missing bucket stops connect with the config error', async () => {
+  test('[3.2.3] a missing bucket stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_AWS_BUCKET', undefined);
     const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+    await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorAwsConfig)[] = ['bucket', 'region', 'endpoint', 'timeoutMs'];
-    expect(fields.filter((f) => registry.has(VectorAwsConfig, sealed, f))).toEqual([
-      'bucket',
-      'region',
-      'endpoint',
-    ]);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorAwsConfig, sealed, f)),
+      ['bucket', 'region', 'endpoint'],
+    );
   });
 });

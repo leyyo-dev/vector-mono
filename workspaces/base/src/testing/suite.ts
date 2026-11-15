@@ -1,4 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { afterAll, beforeAll, describe, test as vitestTest, type TestContext } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { DeveloperError } from '@leyyo/core';
 import {
   VectorQueryError,
@@ -63,7 +65,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
   const test =
     (id: string) =>
     (title: string, run: (context: TestContext) => Promise<void>): void => {
-      (target.gaps?.[id] === undefined ? it : it.skip)(title, run, TIMEOUT_MS);
+      (target.gaps?.[id] === undefined ? vitestTest : vitestTest.skip)(title, run, TIMEOUT_MS);
     };
 
   /** Runs a check until it passes or `settleMs` is over. */
@@ -92,13 +94,16 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     actual: readonly { id: string; vector?: readonly number[]; metadata?: object }[],
     expected: readonly [string, number[], object][],
   ): void => {
-    expect(actual.map((r) => [r.id, r.metadata])).toEqual(expected.map(([id, , m]) => [id, m]));
+    testMatch.same(
+      actual.map((r) => [r.id, r.metadata]),
+      expected.map(([id, , m]) => [id, m]),
+    );
     expected.forEach(([, vector], index) => {
       const length = target.isNormalizing ? Math.hypot(...vector) : 1;
       const found = actual[index]?.vector ?? [];
-      expect(found).toHaveLength(vector.length);
+      assert.equal(found.length, vector.length);
       vector.forEach((v, position) => {
-        expect(found[position]).toBeCloseTo(v / length, 5);
+        assert.ok(Math.abs((found[position] ?? NaN) - v / length) < 10 ** -5 / 2);
       });
     });
   };
@@ -120,20 +125,20 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
 
   describe(`[${n}.1] collections`, () => {
     test('1.1')(`[${n}.1.1] creates a collection, and again does nothing`, async () => {
-      expect(await store.hasCollection(collection)).toBe(true);
+      assert.equal(await store.hasCollection(collection), true);
       await store.createCollection(collection, { dimension: 4, fields: FIELDS });
-      expect(await store.hasCollection(collection)).toBe(true);
+      assert.equal(await store.hasCollection(collection), true);
     });
 
     test('1.2')(`[${n}.1.2] an unknown collection does not exist`, async () => {
-      expect(await store.hasCollection(`${collection}_missing`)).toBe(false);
+      assert.equal(await store.hasCollection(`${collection}_missing`), false);
     });
 
     test('1.3')(`[${n}.1.3] drops a collection, and a missing one quietly`, async () => {
       await store.createCollection(dropped, { dimension: 2 });
-      expect(await store.hasCollection(dropped)).toBe(true);
+      assert.equal(await store.hasCollection(dropped), true);
       await store.dropCollection(dropped);
-      expect(await store.hasCollection(dropped)).toBe(false);
+      assert.equal(await store.hasCollection(dropped), false);
       await store.dropCollection(dropped);
     });
   });
@@ -142,7 +147,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     test('2.1')(`[${n}.2.1] writes records and counts them`, async () => {
       await store.upsert(collection, RECORDS);
       await settled(async () => {
-        expect(await store.count(collection)).toBe(4);
+        assert.equal(await store.count(collection), 4);
       });
     });
 
@@ -151,7 +156,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       async () => {
         const records = await settled(async () => {
           const found = await store.get(collection, ['b', 'missing', 'a']);
-          expect(found).toHaveLength(2);
+          assert.equal(found.length, 2);
           return found;
         });
         expectRecords(records, [
@@ -179,8 +184,8 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     test('2.4')(`[${n}.2.4] deletes records, skipping unknown ids`, async () => {
       await store.delete(collection, ['e', 'missing']);
       await settled(async () => {
-        expect(await store.get(collection, ['e'])).toEqual([]);
-        expect(await store.count(collection)).toBe(4);
+        testMatch.same(await store.get(collection, ['e']), []);
+        assert.equal(await store.count(collection), 4);
       });
     });
 
@@ -191,7 +196,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       });
       await store.delete(collection, ['f']);
       await settled(async () => {
-        expect(await store.count(collection)).toBe(4);
+        assert.equal(await store.count(collection), 4);
       });
     });
   });
@@ -200,13 +205,13 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     test('3.1')(`[${n}.3.1] finds the closest records first, with their distances`, async () => {
       const matches = await settled(async () => {
         const found = await store.query(collection, { vector: PROBE, limit: 10 });
-        expect(idsOf(found)).toEqual(['a', 'c', 'b', 'd']);
+        testMatch.same(idsOf(found), ['a', 'c', 'b', 'd']);
         return found;
       });
       matches.forEach((m, index) => {
-        expect(m.distance).toBeCloseTo(DISTANCES.cosine[index] ?? NaN, 4);
+        assert.ok(Math.abs(m.distance - (DISTANCES.cosine[index] ?? NaN)) < 10 ** -4 / 2);
       });
-      expect(matches[0]).toEqual({
+      testMatch.same(matches[0], {
         id: 'a',
         distance: matches[0]?.distance,
         metadata: { lang: 'en', year: 2020, isDraft: false },
@@ -230,10 +235,10 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
         store
           .query(collection, { vector: PROBE, limit: 10, filter: [{ name: 'lang', op, values }] })
           .then(idsOf);
-      expect(await query('eq', ['en'])).toEqual(['a', 'c']);
-      expect(await query('not-eq', ['en'])).toEqual(['b', 'd']);
-      expect(await query('in', ['tr', 'de'])).toEqual(['b', 'd']);
-      expect(await query('not-in', ['tr', 'de'])).toEqual(['a', 'c']);
+      testMatch.same(await query('eq', ['en']), ['a', 'c']);
+      testMatch.same(await query('not-eq', ['en']), ['b', 'd']);
+      testMatch.same(await query('in', ['tr', 'de']), ['b', 'd']);
+      testMatch.same(await query('not-in', ['tr', 'de']), ['a', 'c']);
     });
 
     test('3.4')(`[${n}.3.4] filters on numbers`, async () => {
@@ -244,12 +249,12 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
         store
           .query(collection, { vector: PROBE, limit: 10, filter: [{ name: 'year', op, values }] })
           .then(idsOf);
-      expect(await query('eq', [2021])).toEqual(['b']);
-      expect(await query('gt', [2021])).toEqual(['c', 'd']);
-      expect(await query('gte', [2021])).toEqual(['c', 'b', 'd']);
-      expect(await query('lt', [2021])).toEqual(['a']);
-      expect(await query('lte', [2021])).toEqual(['a', 'b']);
-      expect(await query('in', [2020, 2023])).toEqual(['a', 'd']);
+      testMatch.same(await query('eq', [2021]), ['b']);
+      testMatch.same(await query('gt', [2021]), ['c', 'd']);
+      testMatch.same(await query('gte', [2021]), ['c', 'b', 'd']);
+      testMatch.same(await query('lt', [2021]), ['a']);
+      testMatch.same(await query('lte', [2021]), ['a', 'b']);
+      testMatch.same(await query('in', [2020, 2023]), ['a', 'd']);
     });
 
     test('3.5')(`[${n}.3.5] filters on booleans, and joins conditions with AND`, async () => {
@@ -258,7 +263,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
         limit: 10,
         filter: [{ name: 'isDraft', op: 'eq', values: [true] }],
       });
-      expect(idsOf(drafts)).toEqual(['c', 'b']);
+      testMatch.same(idsOf(drafts), ['c', 'b']);
       const both = await store.query(collection, {
         vector: PROBE,
         limit: 10,
@@ -267,7 +272,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
           { name: 'year', op: 'gt', values: [2020] },
         ],
       });
-      expect(idsOf(both)).toEqual(['d']);
+      testMatch.same(idsOf(both), ['d']);
     });
   });
 
@@ -282,11 +287,11 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
         await store.upsert(name, RECORDS);
         const matches = await settled(async () => {
           const found = await store.query(name, { vector: PROBE, limit: 10 });
-          expect(idsOf(found)).toEqual(['a', 'c', 'b', 'd']);
+          testMatch.same(idsOf(found), ['a', 'c', 'b', 'd']);
           return found;
         });
         matches.forEach((m, position) => {
-          expect(m.distance).toBeCloseTo(DISTANCES[metric][position] ?? NaN, 4);
+          assert.ok(Math.abs(m.distance - (DISTANCES[metric][position] ?? NaN)) < 10 ** -4 / 2);
         });
         await store.dropCollection(name);
       });
@@ -296,21 +301,16 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
   describe(`[${n}.5] errors`, () => {
     test('5.1')(`[${n}.5.1] an unknown collection is VectorQueryError`, async () => {
       const missing = `${collection}_missing`;
-      await expect(store.query(missing, { vector: PROBE, limit: 1 })).rejects.toThrow(
-        VectorQueryError,
-      );
-      await expect(store.upsert(missing, [{ id: 'x', vector: PROBE }])).rejects.toThrow(
-        VectorQueryError,
-      );
+      await assert.rejects(store.query(missing, { vector: PROBE, limit: 1 }), VectorQueryError);
+      await assert.rejects(store.upsert(missing, [{ id: 'x', vector: PROBE }]), VectorQueryError);
     });
 
     test('5.2')(`[${n}.5.2] a vector of another dimension is VectorQueryError`, async () => {
-      await expect(store.upsert(collection, [{ id: 'x', vector: [1, 0] }])).rejects.toThrow(
+      await assert.rejects(
+        store.upsert(collection, [{ id: 'x', vector: [1, 0] }]),
         VectorQueryError,
       );
-      await expect(store.query(collection, { vector: [1, 0], limit: 1 })).rejects.toThrow(
-        VectorQueryError,
-      );
+      await assert.rejects(store.query(collection, { vector: [1, 0], limit: 1 }), VectorQueryError);
     });
 
     test('5.3')(`[${n}.5.3] the error names the store and the operation`, async () => {
@@ -318,15 +318,15 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
         () => undefined,
         (e: unknown) => e,
       );
-      expect(error).toBeInstanceOf(VectorQueryError);
-      expect((error as VectorQueryError).params).toMatchObject({ store: store.name, op: 'query' });
+      assert.ok(error instanceof VectorQueryError);
+      testMatch.like(error.params, { store: store.name, op: 'query' });
     });
   });
 
   describe(`[${n}.6] connection`, () => {
     test('6.1')(`[${n}.6.1] gives the native client while open, and answers ping`, async () => {
-      expect(store.isConnected).toBe(true);
-      expect(store.native).toBeDefined();
+      assert.equal(store.isConnected, true);
+      assert.notEqual(store.native, undefined);
       await store.ping();
     });
 
@@ -334,12 +334,13 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       const other = target.attach(`suite-${suffix.replace('_', '-')}-closed`);
       await other.connect();
       await other.close();
-      expect(other.isConnected).toBe(false);
-      await expect(other.query(collection, { vector: PROBE, limit: 1 })).rejects.toThrow(
+      assert.equal(other.isConnected, false);
+      await assert.rejects(
+        other.query(collection, { vector: PROBE, limit: 1 }),
         VectorUnavailableError,
       );
-      await expect(other.ping()).rejects.toThrow(VectorUnavailableError);
-      expect(() => other.native).toThrow(DeveloperError);
+      await assert.rejects(other.ping(), VectorUnavailableError);
+      assert.throws(() => other.native, DeveloperError);
     });
   });
 }

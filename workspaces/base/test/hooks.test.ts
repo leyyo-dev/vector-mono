@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { sourceHooks, type SourceClosed, type SourceOpened } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   type VectorHook,
   VectorMemory,
@@ -44,7 +45,7 @@ afterEach(() => {
 });
 
 describe('[8.1] hooks of the vector connections', () => {
-  it('[8.1.1] a hook object gets opened and closed with the fields of the connection', async () => {
+  test('[8.1.1] a hook object gets opened and closed with the fields of the connection', async () => {
     const opened: SourceOpened[] = [];
     const closed: SourceClosed[] = [];
     const hook: VectorHook = {
@@ -59,28 +60,28 @@ describe('[8.1] hooks of the vector connections', () => {
     const db = VectorMemory.create('reports').configure({}).attach();
     await db.connect();
     await testTool.flush();
-    expect(opened).toHaveLength(1);
-    expect(opened[0]).toMatchObject({
+    assert.equal(opened.length, 1);
+    testMatch.like(opened[0], {
       area: 'vector',
       tech: 'memory',
       name: 'reports',
       given: 'options',
       hasNative: false,
     });
-    expect(opened[0]?.driver).toMatch(/VectorMemory$/);
-    expect(opened[0]?.sharedWith).toBeUndefined();
-    expect(Date.parse(opened[0]?.openedAt ?? '')).not.toBeNaN();
-    expect(closed).toHaveLength(0);
+    assert.match(opened[0]?.driver ?? '', /VectorMemory$/);
+    assert.equal(opened[0]?.sharedWith, undefined);
+    assert.ok(!Number.isNaN(Date.parse(opened[0]?.openedAt ?? '')));
+    assert.equal(closed.length, 0);
 
     await db.close();
     await testTool.flush();
-    expect(closed).toHaveLength(1);
-    expect(closed[0]).toMatchObject({ area: 'vector', tech: 'memory', name: 'reports' });
-    expect(closed[0]?.openMs).toBeGreaterThanOrEqual(0);
-    expect(Date.parse(closed[0]?.closedAt ?? '')).not.toBeNaN();
+    assert.equal(closed.length, 1);
+    testMatch.like(closed[0], { area: 'vector', tech: 'memory', name: 'reports' });
+    assert.ok((closed[0]?.openMs ?? NaN) >= 0);
+    assert.ok(!Number.isNaN(Date.parse(closed[0]?.closedAt ?? '')));
   });
 
-  it('[8.1.6] a connection that shares a root connection names it in sharedWith', async () => {
+  test('[8.1.6] a connection that shares a root connection names it in sharedWith', async () => {
     const opened: SourceOpened[] = [];
     vectors.hook({ opened: (e) => void opened.push(e) });
     const root: VectorRoot = {
@@ -96,10 +97,10 @@ describe('[8.1] hooks of the vector connections', () => {
     await sharing.connect();
     await alone.connect();
     await testTool.flush();
-    expect(opened.find((e) => e.name === 'sharing')?.sharedWith).toEqual({
+    testMatch.same(opened.find((e) => e.name === 'sharing')?.sharedWith, {
       area: 'sql',
       name: 'reports',
     });
-    expect(opened.find((e) => e.name === 'alone')?.sharedWith).toBeUndefined();
+    assert.equal(opened.find((e) => e.name === 'alone')?.sharedWith, undefined);
   });
 });

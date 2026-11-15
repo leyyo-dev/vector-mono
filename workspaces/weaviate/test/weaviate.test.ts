@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import {
@@ -37,12 +38,12 @@ describe('[3.1] Weaviate', () => {
     vectors.$testReset();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const store = VectorWeaviate.create('missing')
       .configure({ httpHost: '127.0.0.1', httpPort: 1, grpcPort: 1 })
       .attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
   }, 30_000);
 });
 
@@ -53,7 +54,7 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] reads VECTOR_WEAVIATE_*, and VECTOR_WEAVIATE_<NAME>_* for a named store', () => {
+  test('[3.2.1] reads VECTOR_WEAVIATE_*, and VECTOR_WEAVIATE_<NAME>_* for a named store', () => {
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_HOST', 'weaviate');
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_PORT', '8082');
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_SECURE', 'true');
@@ -64,7 +65,7 @@ describe('[3.2] config', () => {
     const main = VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach();
     const docs = VectorWeaviate.create('docs').configure(VECTOR_WEAVIATE_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(main.$leyyo.options()).toMatchObject({
+    testMatch.like(main.$leyyo.options(), {
       httpHost: 'weaviate',
       httpPort: 8082,
       httpSecure: true,
@@ -72,17 +73,17 @@ describe('[3.2] config', () => {
       apiKey: 'secret',
       timeoutMs: 5000,
     });
-    expect(docs.$leyyo.options()).toMatchObject({ httpHost: 'docs' });
+    testMatch.like(docs.$leyyo.options(), { httpHost: 'docs' });
   });
 
-  it('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[3.2.2] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_HOST', undefined);
     const store = VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+    await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  it('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorWeaviateConfig)[] = [
       'httpHost',
@@ -95,16 +96,19 @@ describe('[3.2] config', () => {
       'apiKey',
       'timeoutMs',
     ];
-    expect(fields.filter((f) => registry.has(VectorWeaviateConfig, sealed, f))).toEqual([
-      'httpHost',
-      'httpPort',
-      'httpPath',
-      'httpSecure',
-      'grpcHost',
-      'grpcPort',
-      'grpcSecure',
-      'apiKey',
-    ]);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorWeaviateConfig, sealed, f)),
+      [
+        'httpHost',
+        'httpPort',
+        'httpPath',
+        'httpSecure',
+        'grpcHost',
+        'grpcPort',
+        'grpcSecure',
+        'apiKey',
+      ],
+    );
   });
 });
 
@@ -113,12 +117,12 @@ describe('[3.3] errors', () => {
     vectors.$testReset();
   });
 
-  it('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorWeaviate.create('errors').configure({ httpHost: '127.0.0.1' }).attach();
-    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
-    expect(bug).toBeInstanceOf(VectorDatabaseError);
-    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
+    assert.ok(bug instanceof VectorDatabaseError);
+    assert.ok(!(bug instanceof VectorUnavailableError));
   });
 });
 
@@ -152,21 +156,22 @@ describe('[3.4] deleting records', () => {
     vectors.$testReset();
   });
 
-  it('[3.4.1] deletes many ids in chunks of 1,000, below the server limit of one filter', async () => {
+  test('[3.4.1] deletes many ids in chunks of 1,000, below the server limit of one filter', async () => {
     const store = VectorWeaviate.create('chunks').configure({ httpHost: '127.0.0.1' }).attach();
     const { native, sizes } = clientOf((size) => ({ failed: 0, matches: size }));
     await deleteOf(store)(native, 'items', idsOf(12_345));
-    expect(sizes).toEqual([
-      1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 345,
-    ]);
+    testMatch.same(
+      sizes,
+      [1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 345],
+    );
   });
 
-  it('[3.4.2] objects that Weaviate failed to delete stop the call with VectorDatabaseError', async () => {
+  test('[3.4.2] objects that Weaviate failed to delete stop the call with VectorDatabaseError', async () => {
     const store = VectorWeaviate.create('failed').configure({ httpHost: '127.0.0.1' }).attach();
     const { native } = clientOf((size) => ({ failed: 2, matches: size }));
     const error = await testTool.rejectionOf(deleteOf(store)(native, 'items', idsOf(3)));
-    expect(error).toBeInstanceOf(VectorDatabaseError);
-    expect((error as VectorDatabaseError).params).toMatchObject({
+    assert.ok(error instanceof VectorDatabaseError);
+    testMatch.like(error.params, {
       store: 'failed',
       op: 'delete',
       collection: 'items',

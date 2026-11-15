@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentMongodb, type DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
@@ -49,35 +50,35 @@ describe('[3.1] MongoDB', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const db = VectorMongo.create()
       .configure(NOWHERE)
       .native({ serverSelectionTimeoutMS: 500 })
       .attach();
-    await expect(db.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(db.isConnected).toBe(false);
-    expect(db.store).toBeUndefined();
+    await assert.rejects(db.connect(), VectorUnavailableError);
+    assert.equal(db.isConnected, false);
+    assert.equal(db.store, undefined);
   });
 
-  it('[3.1.3] shares an attached store with the same parameters', async () => {
+  test('[3.1.3] shares an attached store with the same parameters', async () => {
     const root = DocumentMongodb.create('app').configure(NOWHERE).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     const shared = VectorMongo.create('shared')
       .configure({ ...NOWHERE, indexWaitMs: 1000 })
       .attach();
     // Shared: the root is opened (the stub leaves it closed, so its client is not there yet).
-    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.document.not-open' });
-    expect(opened).toHaveBeenCalledOnce();
+    await assert.rejects(shared.connect(), testMatch.error({ code: 'leyyo.document.not-open' }));
+    assert.equal(opened.mock.calls.length, 1);
   });
 
-  it('[3.1.4] several matching stores stop connect with a developer error', async () => {
+  test('[3.1.4] several matching stores stop connect with a developer error', async () => {
     DocumentMongodb.create('one').configure(NOWHERE).attach();
     DocumentMongodb.create('two').configure(NOWHERE).attach();
     const db = VectorMongo.create().configure(NOWHERE).attach();
-    await expect(db.connect()).rejects.toMatchObject({ code: 'leyyo.vector.ambiguous-share' });
+    await assert.rejects(db.connect(), testMatch.error({ code: 'leyyo.vector.ambiguous-share' }));
   });
 
-  it('[3.1.5] the config falls back to DOCUMENT_MONGODB_*, except the secret URL', () => {
+  test('[3.1.5] the config falls back to DOCUMENT_MONGODB_*, except the secret URL', () => {
     vi.stubEnv('DOCUMENT_MONGODB_URL', 'mongodb://not-read');
     vi.stubEnv('DOCUMENT_MONGODB_DATABASE', 'app');
     vi.stubEnv('VECTOR_MONGO_URL', 'mongodb://vectors:27017');
@@ -86,7 +87,7 @@ describe('[3.1] MongoDB', () => {
     vi.stubEnv('VECTOR_MONGO_TIMEOUT_MS', '2000');
     const db = VectorMongo.create().configure(VECTOR_MONGO_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(db.$leyyo.options()).toMatchObject({
+    testMatch.like(db.$leyyo.options(), {
       url: 'mongodb://vectors:27017',
       database: 'app',
       indexWaitMs: 5000,

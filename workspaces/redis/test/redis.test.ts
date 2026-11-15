@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { cache } from '@leyyo/cache';
 import { CacheRedis, ErrorReply } from '@leyyo/cache-redis';
 import {
@@ -35,17 +36,17 @@ describe('[3.1] Redis', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const store = VectorRedis.create('missing')
       .configure({ url: 'redis://127.0.0.1:1' })
       .native({ socket: { reconnectStrategy: false } })
       .attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
-    expect(store.connection).toBeUndefined();
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
+    assert.equal(store.connection, undefined);
   });
 
-  it.skipIf(url === undefined)('[3.1.2] keeps texts with commas and spaces whole', async () => {
+  test.skipIf(url === undefined)('[3.1.2] keeps texts with commas and spaces whole', async () => {
     const store = VectorRedis.create('tags')
       .configure({ url: url ?? '', keyPrefix: `vt${String(process.pid)}:` })
       .attach();
@@ -60,38 +61,45 @@ describe('[3.1] Redis', () => {
       limit: 5,
       filter: [{ name: 'title', op: 'eq', values: ['a, b c'] }],
     });
-    expect(found.map((m) => m.id)).toEqual(['a']);
-    await expect(
+    testMatch.same(
+      found.map((m) => m.id),
+      ['a'],
+    );
+    await assert.rejects(
       store.query('docs', {
         vector: [1, 0],
         limit: 5,
         filter: [{ name: 'other', op: 'eq', values: ['x'] }],
       }),
-    ).rejects.toThrow(VectorQueryError);
+      VectorQueryError,
+    );
     await store.dropCollection('docs');
     await store.close();
   });
 
-  it('[3.1.3] shares an attached cache connection with the same url and prefix', async () => {
+  test('[3.1.3] shares an attached cache connection with the same url and prefix', async () => {
     const root = CacheRedis.create('app').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     const shared = VectorRedis.create('shared')
       .configure({ url: 'redis://127.0.0.1:1', keyPrefix: 'docs:' })
       .attach();
     // Shared: the root is opened (the stub leaves it closed, so its client is not there yet).
-    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.cache.not-open' });
-    expect(opened).toHaveBeenCalledOnce();
-    expect(root.isConnected).toBe(false);
+    await assert.rejects(shared.connect(), testMatch.error({ code: 'leyyo.cache.not-open' }));
+    assert.equal(opened.mock.calls.length, 1);
+    assert.equal(root.isConnected, false);
   });
 
-  it('[3.1.4] several matching cache connections stop connect with a developer error', async () => {
+  test('[3.1.4] several matching cache connections stop connect with a developer error', async () => {
     CacheRedis.create('one').configure({ url: 'redis://127.0.0.1:1' }).attach();
     CacheRedis.create('two').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const store = VectorRedis.create().configure({ url: 'redis://127.0.0.1:1' }).attach();
-    await expect(store.connect()).rejects.toMatchObject({ code: 'leyyo.vector.ambiguous-share' });
+    await assert.rejects(
+      store.connect(),
+      testMatch.error({ code: 'leyyo.vector.ambiguous-share' }),
+    );
   });
 
-  it('[3.1.5] the config falls back to CACHE_REDIS_*, except the secret URL', () => {
+  test('[3.1.5] the config falls back to CACHE_REDIS_*, except the secret URL', () => {
     vi.stubEnv('CACHE_REDIS_URL', 'redis://not-read:6379');
     vi.stubEnv('CACHE_REDIS_PREFIX', 'svc');
     vi.stubEnv('VECTOR_REDIS_URL', 'redis://vectors:6379');
@@ -99,7 +107,7 @@ describe('[3.1] Redis', () => {
     vi.stubEnv('VECTOR_REDIS_TIMEOUT_MS', '2000');
     const store = VectorRedis.create().configure(VECTOR_REDIS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({
+    testMatch.like(store.$leyyo.options(), {
       url: 'redis://vectors:6379',
       prefix: 'svc',
       keyPrefix: 'docs:',
@@ -109,10 +117,13 @@ describe('[3.1] Redis', () => {
 });
 
 describe('[3.2] config', () => {
-  it('[3.2.1] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.1] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorRedisConfig)[] = ['keyPrefix', 'timeoutMs'];
-    expect(fields.filter((f) => registry.has(VectorRedisConfig, sealed, f))).toEqual(['keyPrefix']);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorRedisConfig, sealed, f)),
+      ['keyPrefix'],
+    );
   });
 });
 
@@ -126,31 +137,33 @@ describe('[3.3] errors of node-redis', () => {
     vectors.$testReset();
   });
 
-  it('[3.3.1] only a network code is VectorUnavailableError; a Node.js ERR_* code is a mistake', () => {
+  test('[3.3.1] only a network code is VectorUnavailableError; a Node.js ERR_* code is a mistake', () => {
     const store = VectorRedis.create('codes').configure({ url: 'redis://127.0.0.1:1' }).attach();
     for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE']) {
-      expect(store.mapError(withCode(code))).toBeInstanceOf(VectorUnavailableError);
+      assert.ok(store.mapError(withCode(code)) instanceof VectorUnavailableError);
     }
     for (const code of ['ERR_INVALID_ARG_TYPE', 'ERR_OUT_OF_RANGE', 'ENOENT']) {
       const mapped = store.mapError(withCode(code));
-      expect(mapped).toBeInstanceOf(VectorDatabaseError);
-      expect(mapped).not.toBeInstanceOf(VectorUnavailableError);
+      assert.ok(mapped instanceof VectorDatabaseError);
+      assert.ok(!(mapped instanceof VectorUnavailableError));
     }
   });
 
-  it('[3.3.2] a reply of an error is VectorQueryError; a failed pipeline is classified by its first failed reply', () => {
+  test('[3.3.2] a reply of an error is VectorQueryError; a failed pipeline is classified by its first failed reply', () => {
     const store = VectorRedis.create('replies').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const pipeline = (...replies: unknown[]): Error =>
       Object.assign(ofClass('MultiErrorReply'), { replies });
-    expect(store.mapError(new ErrorReply('ERR unknown index'))).toBeInstanceOf(VectorQueryError);
-    expect(
-      store.mapError(pipeline('OK', new ErrorReply('OOM command not allowed'))),
-    ).toBeInstanceOf(VectorQuotaError);
-    expect(store.mapError(pipeline(new ErrorReply('NOPERM no rights')))).toBeInstanceOf(
-      VectorAuthenticationError,
+    assert.ok(store.mapError(new ErrorReply('ERR unknown index')) instanceof VectorQueryError);
+    assert.ok(
+      store.mapError(pipeline('OK', new ErrorReply('OOM command not allowed'))) instanceof
+        VectorQuotaError,
     );
-    expect(store.mapError(pipeline(new ErrorReply('ERR wrong type')))).toBeInstanceOf(
-      VectorQueryError,
+    assert.ok(
+      store.mapError(pipeline(new ErrorReply('NOPERM no rights'))) instanceof
+        VectorAuthenticationError,
+    );
+    assert.ok(
+      store.mapError(pipeline(new ErrorReply('ERR wrong type'))) instanceof VectorQueryError,
     );
   });
 });
@@ -161,7 +174,7 @@ describe.skipIf(url === undefined)('[3.4] a client that opens after the timeout'
     cache.$testReset();
   });
 
-  it('[3.4.1] shut closes the client it is given, never the live connection', async () => {
+  test('[3.4.1] shut closes the client it is given, never the live connection', async () => {
     const store = VectorRedis.create('late')
       .configure({ url: url ?? '' })
       .attach();
@@ -174,10 +187,10 @@ describe.skipIf(url === undefined)('[3.4] a client that opens after the timeout'
     };
     const late = await driver.open();
     await driver.shut(late);
-    expect(late.isOpen).toBe(false);
-    expect(store.connection).toBe(live);
-    expect(store.native.isOpen).toBe(true);
-    expect(await store.hasCollection('leyyo_late')).toBe(false);
+    assert.equal(late.isOpen, false);
+    assert.equal(store.connection, live);
+    assert.equal(store.native.isOpen, true);
+    assert.equal(await store.hasCollection('leyyo_late'), false);
     await store.close();
   });
 });

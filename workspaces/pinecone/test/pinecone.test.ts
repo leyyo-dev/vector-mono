@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import {
@@ -40,13 +41,13 @@ describe('[3.1] Pinecone', () => {
     vectors.$testReset();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const store = VectorPinecone.create('missing')
       .configure({ apiKey: 'x', controllerHostUrl: 'http://127.0.0.1:1' })
       .native({ maxRetries: 0 })
       .attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
   }, 30_000);
 });
 
@@ -57,7 +58,7 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] reads VECTOR_PINECONE_*, PINECONE_CONTROLLER_HOST as an alias', () => {
+  test('[3.2.1] reads VECTOR_PINECONE_*, PINECONE_CONTROLLER_HOST as an alias', () => {
     vi.stubEnv('VECTOR_PINECONE_CONTROLLER_HOST_URL', undefined);
     vi.stubEnv('VECTOR_PINECONE_API_KEY', 'secret');
     vi.stubEnv('PINECONE_CONTROLLER_HOST', 'http://pinecone:5080');
@@ -66,7 +67,7 @@ describe('[3.2] config', () => {
     vi.stubEnv('VECTOR_PINECONE_TIMEOUT_MS', '5000');
     const store = VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({
+    testMatch.like(store.$leyyo.options(), {
       apiKey: 'secret',
       controllerHostUrl: 'http://pinecone:5080',
       cloud: 'gcp',
@@ -75,22 +76,22 @@ describe('[3.2] config', () => {
     });
   });
 
-  it('[3.2.2] PINECONE_API_KEY is no alias: a missing key stops connect with the config error', async () => {
+  test('[3.2.2] PINECONE_API_KEY is no alias: a missing key stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_PINECONE_API_KEY', undefined);
     vi.stubEnv('PINECONE_API_KEY', 'secret');
     const store = VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+    await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  it('[3.2.3] a named store reads VECTOR_PINECONE_<NAME>_*', () => {
+  test('[3.2.3] a named store reads VECTOR_PINECONE_<NAME>_*', () => {
     vi.stubEnv('VECTOR_PINECONE_DOCS_API_KEY', 'docs-secret');
     const store = VectorPinecone.create('docs').configure(VECTOR_PINECONE_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({ apiKey: 'docs-secret' });
+    testMatch.like(store.$leyyo.options(), { apiKey: 'docs-secret' });
   });
 
-  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorPineconeConfig)[] = [
       'apiKey',
@@ -100,13 +101,10 @@ describe('[3.2] config', () => {
       'environment',
       'timeoutMs',
     ];
-    expect(fields.filter((f) => registry.has(VectorPineconeConfig, sealed, f))).toEqual([
-      'apiKey',
-      'controllerHostUrl',
-      'cloud',
-      'region',
-      'environment',
-    ]);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorPineconeConfig, sealed, f)),
+      ['apiKey', 'controllerHostUrl', 'cloud', 'region', 'environment'],
+    );
   });
 });
 
@@ -115,11 +113,11 @@ describe('[3.3] errors', () => {
     vectors.$testReset();
   });
 
-  it('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorPinecone.create('errors').configure({ apiKey: 'x' }).attach();
-    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
-    expect(bug).toBeInstanceOf(VectorDatabaseError);
-    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
+    assert.ok(bug instanceof VectorDatabaseError);
+    assert.ok(!(bug instanceof VectorUnavailableError));
   });
 });

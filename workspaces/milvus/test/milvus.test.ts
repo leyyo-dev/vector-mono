@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -30,26 +31,26 @@ describe('[3.1] Milvus', () => {
     vectors.$testReset();
   });
 
-  it('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[3.1.1] a server that cannot be reached stops connect', async () => {
     const store = VectorMilvus.create('missing')
       .configure({ address: '127.0.0.1:1', timeoutMs: 3000 })
       .native({ timeout: 1000 })
       .attach();
-    await expect(store.connect()).rejects.toThrow(VectorUnavailableError);
-    expect(store.isConnected).toBe(false);
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    assert.equal(store.isConnected, false);
   }, 30_000);
 
-  it('[3.1.2] maps the failed answer the SDK throws', () => {
+  test('[3.1.2] maps the failed answer the SDK throws', () => {
     const store = VectorMilvus.create('answer').configure({ address: '127.0.0.1:1' }).attach();
     const answer = (error_code: string, code: number): object => ({
       status: { error_code, code, reason: 'x' },
     });
-    expect(store.mapError(answer('CollectionNotExists', 100))).toBeInstanceOf(VectorQueryError);
-    expect(store.mapError(answer('PermissionDenied', 0))).toBeInstanceOf(VectorAuthenticationError);
-    expect(store.mapError(answer('RateLimit', 0))).toBeInstanceOf(VectorQuotaError);
+    assert.ok(store.mapError(answer('CollectionNotExists', 100)) instanceof VectorQueryError);
+    assert.ok(store.mapError(answer('PermissionDenied', 0)) instanceof VectorAuthenticationError);
+    assert.ok(store.mapError(answer('RateLimit', 0)) instanceof VectorQuotaError);
     const grpc = (code: number): Error => Object.assign(new Error('grpc'), { code });
-    expect(store.mapError(grpc(4))).toBeInstanceOf(VectorTimeoutError);
-    expect(store.mapError(grpc(14))).toBeInstanceOf(VectorUnavailableError);
+    assert.ok(store.mapError(grpc(4)) instanceof VectorTimeoutError);
+    assert.ok(store.mapError(grpc(14)) instanceof VectorUnavailableError);
   });
 });
 
@@ -60,7 +61,7 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] reads VECTOR_MILVUS_*, and VECTOR_MILVUS_<NAME>_* for a named store', () => {
+  test('[3.2.1] reads VECTOR_MILVUS_*, and VECTOR_MILVUS_<NAME>_* for a named store', () => {
     vi.stubEnv('VECTOR_MILVUS_ADDRESS', 'milvus:19530');
     vi.stubEnv('VECTOR_MILVUS_USERNAME', 'yelmer');
     vi.stubEnv('VECTOR_MILVUS_PASSWORD', 'secret');
@@ -71,7 +72,7 @@ describe('[3.2] config', () => {
     const main = VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach();
     const docs = VectorMilvus.create('docs').configure(VECTOR_MILVUS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(main.$leyyo.options()).toMatchObject({
+    testMatch.like(main.$leyyo.options(), {
       address: 'milvus:19530',
       username: 'yelmer',
       password: 'secret',
@@ -79,17 +80,17 @@ describe('[3.2] config', () => {
       ssl: true,
       timeoutMs: 5000,
     });
-    expect(docs.$leyyo.options()).toMatchObject({ address: 'docs:19530' });
+    testMatch.like(docs.$leyyo.options(), { address: 'docs:19530' });
   });
 
-  it('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[3.2.2] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_MILVUS_ADDRESS', undefined);
     const store = VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    await expect(store.connect()).rejects.toBeInstanceOf(ConfigLoadError);
+    await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  it('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorMilvusConfig)[] = [
       'address',
@@ -100,14 +101,10 @@ describe('[3.2] config', () => {
       'ssl',
       'timeoutMs',
     ];
-    expect(fields.filter((f) => registry.has(VectorMilvusConfig, sealed, f))).toEqual([
-      'address',
-      'token',
-      'username',
-      'password',
-      'database',
-      'ssl',
-    ]);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorMilvusConfig, sealed, f)),
+      ['address', 'token', 'username', 'password', 'database', 'ssl'],
+    );
   });
 });
 
@@ -116,7 +113,7 @@ describe.skipIf(address === undefined)('[3.3] ids on a server', () => {
     vectors.$testReset();
   });
 
-  it('[3.3.1] an id with quotes and backslashes reads and deletes only itself', async () => {
+  test('[3.3.1] an id with quotes and backslashes reads and deletes only itself', async () => {
     const store = VectorMilvus.create('hostile').configure(server).attach();
     await store.connect();
     const collection = `hostile_${String(Date.now())}`;
@@ -128,14 +125,15 @@ describe.skipIf(address === undefined)('[3.3] ids on a server', () => {
         { id: 'b', vector: [0, 1], metadata: {} },
         ...hostile.map((id) => ({ id, vector: [1, 1], metadata: {} })),
       ]);
-      expect((await store.get(collection, [hostile[0] ?? ''])).map((r) => r.id)).toEqual([
-        hostile[0],
-      ]);
+      testMatch.same(
+        (await store.get(collection, [hostile[0] ?? ''])).map((r) => r.id),
+        [hostile[0]],
+      );
       await store.delete(collection, ['x"] or id not in ["']);
-      expect((await store.get(collection, ['a', 'b'])).map((r) => r.id).sort()).toEqual(['a', 'b']);
+      testMatch.same((await store.get(collection, ['a', 'b'])).map((r) => r.id).sort(), ['a', 'b']);
       await store.delete(collection, ['y\\', 'z\\"']);
-      expect(await store.get(collection, hostile)).toEqual([]);
-      expect(await store.count(collection)).toBe(2);
+      testMatch.same(await store.get(collection, hostile), []);
+      assert.equal(await store.count(collection), 2);
     } finally {
       await store.dropCollection(collection);
       await store.close();

@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { config, DeveloperError, envSource, registry, Sealed } from '@leyyo/core';
 import {
   VectorDatabaseError,
@@ -33,21 +35,22 @@ describe('[3.1] Faiss', () => {
     folder.remove();
   });
 
-  it('[3.1.1] refuses filters', async () => {
+  test('[3.1.1] refuses filters', async () => {
     const store = VectorFaiss.create('plain').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
-    await expect(
+    await assert.rejects(
       store.query('docs', {
         vector: [1, 0],
         limit: 1,
         filter: [{ name: 'a', op: 'eq', values: [1] }],
       }),
-    ).rejects.toThrow(DeveloperError);
+      DeveloperError,
+    );
     await store.close();
   });
 
-  it('[3.1.2] keeps the collections in its folder between close and connect', async () => {
+  test('[3.1.2] keeps the collections in its folder between close and connect', async () => {
     const store = VectorFaiss.create('kept').configure({ folder: folder.path }).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, metric: 'euclidean' });
@@ -55,16 +58,16 @@ describe('[3.1] Faiss', () => {
     await store.close();
     await store.connect();
     const [match] = await store.query('docs', { vector: [0, 0], limit: 1 });
-    expect(match).toEqual({ id: 'a', distance: 5, metadata: { lang: 'en' } });
+    testMatch.same(match, { id: 'a', distance: 5, metadata: { lang: 'en' } });
     await store.dropCollection('docs');
     await store.close();
     await store.connect();
-    expect(await store.hasCollection('docs')).toBe(false);
-    await expect(store.count('docs')).rejects.toThrow(VectorQueryError);
+    assert.equal(await store.hasCollection('docs'), false);
+    await assert.rejects(store.count('docs'), VectorQueryError);
     await store.close();
   });
 
-  it('[3.1.3] a broken collection file is left out; the others open', async () => {
+  test('[3.1.3] a broken collection file is left out; the others open', async () => {
     const own = vitestKit.tempFolder({
       'broken.json': '{"shape":{"dimension":2',
       'wrong.json': '[1, 2]',
@@ -73,15 +76,15 @@ describe('[3.1] Faiss', () => {
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
     await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
-    expect(await store.hasCollection('broken')).toBe(false);
+    assert.equal(await store.hasCollection('broken'), false);
     await store.close();
     // Written through a temporary file, which is gone afterwards.
-    expect(readdirSync(own.path).sort()).toEqual(['broken.json', 'docs.json', 'wrong.json']);
-    expect(JSON.parse(readFileSync(own.pathOf('docs.json'), 'utf8'))).toMatchObject({
+    testMatch.same(readdirSync(own.path).sort(), ['broken.json', 'docs.json', 'wrong.json']);
+    testMatch.like(JSON.parse(readFileSync(own.pathOf('docs.json'), 'utf8')), {
       records: [{ id: 'a' }],
     });
     await store.connect();
-    expect(await store.count('docs')).toBe(1);
+    assert.equal(await store.count('docs'), 1);
     await store.close();
   });
 });
@@ -93,36 +96,39 @@ describe('[3.2] config', () => {
     vi.unstubAllEnvs();
   });
 
-  it('[3.2.1] reads VECTOR_FAISS_*', () => {
+  test('[3.2.1] reads VECTOR_FAISS_*', () => {
     vi.stubEnv('VECTOR_FAISS_FOLDER', './data/faiss');
     vi.stubEnv('VECTOR_FAISS_TIMEOUT_MS', '500');
     const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({ folder: './data/faiss', timeoutMs: 500 });
+    testMatch.like(store.$leyyo.options(), { folder: './data/faiss', timeoutMs: 500 });
   });
 
-  it('[3.2.2] a named store reads VECTOR_FAISS_<NAME>_*', () => {
+  test('[3.2.2] a named store reads VECTOR_FAISS_<NAME>_*', () => {
     vi.stubEnv('VECTOR_FAISS_FOLDER', './data/main');
     vi.stubEnv('VECTOR_FAISS_DOCS_FOLDER', './data/docs');
     const store = VectorFaiss.create('docs').configure(VECTOR_FAISS_CONFIG).attach();
     config.load({ sources: [envSource()] });
-    expect(store.$leyyo.options()).toMatchObject({ folder: './data/docs' });
+    testMatch.like(store.$leyyo.options(), { folder: './data/docs' });
   });
 
-  it('[3.2.3] without a folder the store keeps its collections in memory', async () => {
+  test('[3.2.3] without a folder the store keeps its collections in memory', async () => {
     vi.stubEnv('VECTOR_FAISS_FOLDER', undefined);
     const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
-    expect(await store.count('docs')).toBe(0);
+    assert.equal(await store.count('docs'), 0);
     await store.close();
   });
 
-  it('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorFaissConfig)[] = ['folder', 'timeoutMs'];
-    expect(fields.filter((f) => registry.has(VectorFaissConfig, sealed, f))).toEqual(['folder']);
+    testMatch.same(
+      fields.filter((f) => registry.has(VectorFaissConfig, sealed, f)),
+      ['folder'],
+    );
   });
 });
 
@@ -131,14 +137,14 @@ describe('[3.3] errors', () => {
     vectors.$testReset();
   });
 
-  it('[3.3.1] only a network code is VectorUnavailableError; a file or a Node.js ERR_* code is not', () => {
+  test('[3.3.1] only a network code is VectorUnavailableError; a file or a Node.js ERR_* code is not', () => {
     const store = VectorFaiss.create('errors').configure({}).attach();
     const withCode = (code: string): Error => Object.assign(new Error(code), { code });
-    expect(store.mapError(withCode('ECONNRESET'))).toBeInstanceOf(VectorUnavailableError);
+    assert.ok(store.mapError(withCode('ECONNRESET')) instanceof VectorUnavailableError);
     for (const code of ['ERR_INVALID_ARG_TYPE', 'ENOENT', 'ENOSPC', 'EACCES']) {
       const mapped = store.mapError(withCode(code));
-      expect(mapped).toBeInstanceOf(VectorDatabaseError);
-      expect(mapped).not.toBeInstanceOf(VectorUnavailableError);
+      assert.ok(mapped instanceof VectorDatabaseError);
+      assert.ok(!(mapped instanceof VectorUnavailableError));
     }
   });
 });

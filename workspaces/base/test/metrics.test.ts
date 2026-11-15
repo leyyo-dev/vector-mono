@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { MetricsService } from '@leyyo/app-infra';
@@ -12,7 +13,7 @@ afterEach(() => {
 });
 
 describe('[7.1] metrics', () => {
-  it('[7.1.1] operations are counted by result and timed, labelled by connection and op', async () => {
+  test('[7.1.1] operations are counted by result and timed, labelled by connection and op', async () => {
     config.load({ sources: [testTool.source()] });
     const service = new MetricsService();
     vectorMetrics.attach(service);
@@ -25,7 +26,7 @@ describe('[7.1] metrics', () => {
     await store.get('items', ['doc-42']);
     await store.get('items', ['doc-43']);
     store.native.next = fakeLibraryError('quota', 'too many');
-    await expect(store.query('items', { vector: [0.25, 0.75], limit: 1 })).rejects.toThrow();
+    await assert.rejects(store.query('items', { vector: [0.25, 0.75], limit: 1 }));
     await store.query('items', { vector: [0.25, 0.75], limit: 1 });
     await store.count('items');
     await store.delete('items', ['doc-42']);
@@ -44,33 +45,35 @@ describe('[7.1] metrics', () => {
       'drop-collection',
       'ping',
     ]) {
-      expect(text).toContain(`vector_operations_total{connection="main",op="${op}",result="ok"} 1`);
+      assert.ok(
+        text.includes(`vector_operations_total{connection="main",op="${op}",result="ok"} 1`),
+      );
     }
-    expect(text).toContain(
-      'vector_operations_total{connection="main",op="get",result="not-found"} 1',
+    assert.ok(
+      text.includes('vector_operations_total{connection="main",op="get",result="not-found"} 1'),
     );
-    expect(text).toContain(
-      'vector_operations_total{connection="main",op="query",result="error"} 1',
+    assert.ok(
+      text.includes('vector_operations_total{connection="main",op="query",result="error"} 1'),
     );
-    expect(text).toContain(
-      'vector_operation_duration_seconds_count{connection="main",op="query"} 2',
+    assert.ok(
+      text.includes('vector_operation_duration_seconds_count{connection="main",op="query"} 2'),
     );
     // Never a collection, an id, a vector or metadata (inf.4.3).
-    expect(text).not.toContain('items');
-    expect(text).not.toContain('doc-4');
-    expect(text).not.toContain('0.75');
-    expect(text).not.toContain('lang');
+    assert.ok(!text.includes('items'));
+    assert.ok(!text.includes('doc-4'));
+    assert.ok(!text.includes('0.75'));
+    assert.ok(!text.includes('lang'));
     await store.close();
   });
 
-  it('[7.1.2] nothing is measured before the metrics are attached', async () => {
+  test('[7.1.2] nothing is measured before the metrics are attached', async () => {
     const store = FakeStore.create('quiet').configure({}).attach();
     await store.connect();
     await store.ping();
     config.load({ sources: [testTool.source()] });
     const service = new MetricsService();
     vectorMetrics.attach(service);
-    expect(await service.render()).not.toContain('connection="quiet"');
+    assert.ok(!(await service.render()).includes('connection="quiet"'));
     await store.close();
   });
 });
