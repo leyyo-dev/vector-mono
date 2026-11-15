@@ -194,3 +194,44 @@ describe.skipIf(url === undefined)('[3.4] a client that opens after the timeout'
     await store.close();
   });
 });
+
+describe.skipIf(url === undefined)(
+  '[3.5] a shared cache connection that replaces its client',
+  () => {
+    afterEach(() => {
+      vectors.$testReset();
+      cache.$testReset();
+    });
+
+    test('[3.5.1] calls and the ping use the new client, never the closed one', async () => {
+      const root = CacheRedis.create('app')
+        .configure({ url: url ?? '' })
+        .attach();
+      await root.connect();
+      const store = VectorRedis.create('replaced')
+        .configure({ url: url ?? '' })
+        .attach();
+      await store.connect();
+      try {
+        assert.equal(store.connection, root);
+        const before = root.native;
+        // What a cache command that ran out of its time does: a new client, the old one closed.
+        (root as unknown as { commandTimedOut(op: string): void }).commandTimedOut('get');
+        await vi.waitFor(
+          () => {
+            assert.notEqual(root.native, before);
+            assert.equal(before.isOpen, false);
+          },
+          { timeout: 5000 },
+        );
+        assert.equal(store.native, root.native);
+        assert.equal(store.connection, root);
+        await store.ping();
+        assert.equal(await store.hasCollection('leyyo_replaced'), false);
+      } finally {
+        await store.close();
+        await root.close();
+      }
+    });
+  },
+);

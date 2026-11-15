@@ -26,6 +26,6 @@ export class VectorCouchbaseConfig
   extends DocumentCouchbaseConfig
   implements VectorCouchbaseOptions
 {
-  /** `VECTOR_COUCHBASE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_COUCHBASE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

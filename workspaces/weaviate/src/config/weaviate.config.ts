@@ -51,6 +51,6 @@ export class VectorWeaviateConfig implements VectorWeaviateOptions {
   @Field('boolean | undefined') @Sealed() grpcSecure: boolean | undefined;
   /** `VECTOR_WEAVIATE_API_KEY`: the API key; missing for anonymous access. */
   @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
-  /** `VECTOR_WEAVIATE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_WEAVIATE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

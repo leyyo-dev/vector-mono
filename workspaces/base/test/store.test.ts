@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { DeveloperError, Injectable, logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -166,6 +166,36 @@ describe('[3.4] calls and errors', () => {
     });
     store.native.hold = undefined;
     assert.equal(await store.count('items'), 0);
+  });
+
+  test('[3.4.7] without timeoutMs a call has a 5-minute limit (dsr.10.3); 0 turns it off', async () => {
+    vi.useFakeTimers();
+    try {
+      /** A count that never answers: its error once it ends, `done` if it answers. */
+      const hung = async (store: FakeStore): Promise<{ outcome: Promise<unknown> }> => {
+        await store.connect();
+        store.native.hold = new Promise(() => undefined);
+        const outcome = store.count('items').then(
+          () => 'done',
+          (e: unknown) => e,
+        );
+        return { outcome };
+      };
+      /** How a call stands after `ms` more: its result, or `pending`. */
+      const after = async (call: { outcome: Promise<unknown> }, ms: number): Promise<unknown> => {
+        await vi.advanceTimersByTimeAsync(ms);
+        return Promise.race([call.outcome, Promise.resolve('pending')]);
+      };
+      const plain = await hung(FakeStore.create('ceiling').configure({}).attach());
+      assert.equal(await after(plain, 299_000), 'pending');
+      const late = await after(plain, 1000);
+      assert.ok(late instanceof VectorTimeoutError);
+      testMatch.like(late.params, { op: 'count', timeoutMs: 300_000 });
+      const off = await hung(FakeStore.create('no-ceiling').configure({ timeoutMs: 0 }).attach());
+      assert.equal(await after(off, 3_600_000), 'pending');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -126,7 +126,8 @@ export interface VectorSearch {
 export interface VectorOptions {
   /**
    * How long a call may take; it fails with `VectorTimeoutError` after that (opening the connection
-   * with `VectorUnavailableError`), while the store may still finish it.
+   * with `VectorUnavailableError`), while the store may still finish it. 5 minutes by default
+   * (`dsr.10.3`); `0` turns the limit off.
    */
   readonly timeoutMs?: number | undefined;
 }
@@ -185,6 +186,8 @@ const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const COLLECTION = /^[a-z][a-z0-9_]{2,44}$/;
 const MAX_ID = 200;
 const MAX_LIMIT = 1000;
+/** The limit of a call without `timeoutMs`: a ceiling that only stops a call that never ends. */
+const DEFAULT_TIMEOUT_MS = 300_000;
 const ONE_VALUE: readonly VectorFilterOp[] = ['eq', 'not-eq', 'gt', 'gte', 'lt', 'lte'];
 const NUMBER_ONLY: readonly VectorFilterOp[] = ['gt', 'gte', 'lt', 'lte'];
 
@@ -361,7 +364,7 @@ export abstract class VectorBase<
         },
       );
     }
-    return this._native;
+    return this.clientOf(this._native);
   }
 
   /** Whether the connection is open. */
@@ -592,6 +595,14 @@ export abstract class VectorBase<
     return e instanceof BaseError ? e : VectorDatabaseError.from(e, { store: this.name, op });
   }
 
+  /**
+   * The client a call runs on, given the one `open` gave: itself by default. A driver whose client
+   * can be replaced underneath it (a shared connection of another repo) gives the current one.
+   */
+  protected clientOf(native: N): N {
+    return native;
+  }
+
   /** Creates the client of the library and checks that the store answers. */
   protected abstract open(): Promise<N>;
   /** Closes the client of the library. */
@@ -661,7 +672,7 @@ export abstract class VectorBase<
       throw new VectorUnavailableError({ store: this.name, op });
     }
     try {
-      return await this._withTimeout(op, () => call(native));
+      return await this._withTimeout(op, () => call(this.clientOf(native)));
     } catch (e) {
       throw this.mapError(e, op);
     }
@@ -708,8 +719,8 @@ export abstract class VectorBase<
     call: () => Promise<T>,
     late?: (value: T) => Promise<void>,
   ): Promise<T> {
-    const timeoutMs = this.resolved().timeoutMs;
-    if (timeoutMs === undefined) {
+    const timeoutMs = this.resolved().timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    if (!(timeoutMs > 0)) {
       return call();
     }
     let timer: NodeJS.Timeout | undefined;

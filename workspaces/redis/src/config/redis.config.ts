@@ -28,6 +28,6 @@ export interface VectorRedisOptions extends CacheRedisOptions, VectorOptions {
 export class VectorRedisConfig extends CacheRedisConfig implements VectorRedisOptions {
   /** `VECTOR_REDIS_KEY_PREFIX`: the start of every key and index; `vector:` when missing. */
   @Field('text | undefined') @Sealed() keyPrefix: string | undefined;
-  /** `VECTOR_REDIS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_REDIS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

@@ -26,6 +26,6 @@ export class VectorQdrantConfig implements VectorQdrantOptions {
   @Field('text') @Sealed() url!: string;
   /** `VECTOR_QDRANT_API_KEY`: the API key; missing without authentication. */
   @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
-  /** `VECTOR_QDRANT_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_QDRANT_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

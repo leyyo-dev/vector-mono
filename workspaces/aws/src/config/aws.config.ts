@@ -33,6 +33,6 @@ export class VectorAwsConfig implements VectorAwsOptions {
   @Alias('AWS_ENDPOINT_URL_S3VECTORS', 'AWS_ENDPOINT_URL')
   @Sealed()
   endpoint: string | undefined;
-  /** `VECTOR_AWS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_AWS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

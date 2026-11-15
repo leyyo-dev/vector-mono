@@ -42,6 +42,6 @@ export class VectorMilvusConfig implements VectorMilvusOptions {
   @Field('text | undefined') @Sealed() database: string | undefined;
   /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
-  /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

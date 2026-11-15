@@ -95,8 +95,11 @@ const matches = await docs.query('articles', {
   scores).
 - **Upsert** replaces a known record with its vector and metadata; Chroma merges metadata on its
   own upsert, so its driver deletes and adds.
-- **Timeout.** The `timeoutMs` option fails a call with `VectorUnavailableError` after that,
-  while the store may still finish it.
+- **Timeout.** The `timeoutMs` option fails a call with `VectorTimeoutError` after that (opening
+  the connection with `VectorUnavailableError`), while the store may still finish it; 5 minutes by
+  default (`dsr.10.3`), `0` for no limit. The Redis driver reads the current node-redis client of
+  its `CacheRedis` on every call (`clientOf`), since `@leyyo/cache-redis` replaces the client of a
+  connection whose command ran out of time.
 
 ## 5. Errors
 

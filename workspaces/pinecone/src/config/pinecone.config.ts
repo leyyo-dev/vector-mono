@@ -39,6 +39,6 @@ export class VectorPineconeConfig implements VectorPineconeOptions {
   @Field('text | undefined') @Sealed() region: string | undefined;
   /** `VECTOR_PINECONE_ENVIRONMENT`: a bring-your-own-compute environment of new indexes. */
   @Field('text | undefined') @Sealed() environment: string | undefined;
-  /** `VECTOR_PINECONE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_PINECONE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

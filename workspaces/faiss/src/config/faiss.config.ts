@@ -21,6 +21,6 @@ export interface VectorFaissOptions extends VectorOptions {
 export class VectorFaissConfig implements VectorFaissOptions {
   /** `VECTOR_FAISS_FOLDER`: the folder of the collections; in memory only when missing. */
   @Field('text | undefined') @Sealed() folder: string | undefined;
-  /** `VECTOR_FAISS_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_FAISS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

@@ -42,6 +42,6 @@ export class VectorChromaConfig implements VectorChromaOptions {
   @Field('text | undefined') @Alias('CHROMA_DATABASE') @Sealed() database: string | undefined;
   /** `VECTOR_CHROMA_API_KEY`: the token; missing without auth. */
   @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
-  /** `VECTOR_CHROMA_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_CHROMA_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }

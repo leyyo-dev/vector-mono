@@ -33,6 +33,6 @@ export class VectorLanceConfig implements VectorLanceOptions {
   @Field('text | undefined') @Sealed() region: string | undefined;
   /** `VECTOR_LANCE_HOST_OVERRIDE`: another address of LanceDB Cloud. */
   @Field('text | undefined') @Sealed() hostOverride: string | undefined;
-  /** `VECTOR_LANCE_TIMEOUT_MS`: how long a call may take; no limit when missing. */
+  /** `VECTOR_LANCE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('integer | undefined') timeoutMs: number | undefined;
 }
