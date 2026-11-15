@@ -236,6 +236,8 @@ export abstract class VectorBase<
   /** The driver, e.g. `qdrant`. */
   readonly tech: string;
   private _native: N | undefined;
+  /** The open in flight, so a second `connect` shares it and `close` waits for it. */
+  private _connecting: Promise<void> | undefined;
   private _vectorOpenedAt = 0;
   private _vectorShared: { readonly area: string; readonly name: string } | undefined;
   private readonly _vectorSettings: VectorSettings<O, C>;
@@ -374,15 +376,32 @@ export abstract class VectorBase<
 
   /**
    * Opens the connection; the lifecycle calls it at bootstrap, after the config is loaded. Does
-   * nothing when it is open. Once open, the hooks of the pool's `hook(...)` are told (`opened`).
+   * nothing when it is open; a call while an open is in flight waits for that one, so two clients
+   * are never opened at once. Once open, the hooks of the pool's `hook(...)` are told (`opened`).
    * @throws {VectorUnavailableError} and the other error classes, mapped from the library's error.
    */
   async connect(): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
+    if (this._connecting !== undefined) {
+      return this._connecting;
+    }
     // A missing or wrong config is the config's error, never one of the store.
     this.resolved();
+    const connecting = this._open();
+    this._connecting = connecting;
+    try {
+      await connecting;
+    } finally {
+      if (this._connecting === connecting) {
+        this._connecting = undefined;
+      }
+    }
+  }
+
+  /** Opens the client, then reports it to the hooks; `connect` keeps it in flight. */
+  private async _open(): Promise<void> {
     await this._measureOperation('connect', async () => {
       try {
         // A client that opens after the timeout is closed when it arrives, never left open.
@@ -411,10 +430,15 @@ export abstract class VectorBase<
 
   /**
    * Closes the connection; the lifecycle calls it at shutdown. Does nothing when it is closed. The
-   * hooks are told (`closed`), also when the library fails to close it.
+   * hooks are told (`closed`), also when the library fails to close it. An open still in flight is
+   * waited for and its client closed, so none is left behind.
    * @throws {VectorDatabaseError} and the other error classes, mapped from the library's error.
    */
   async close(): Promise<void> {
+    if (this._connecting !== undefined) {
+      // Its failure belongs to the caller of `connect`; there is nothing to close then.
+      await this._connecting.catch(() => undefined);
+    }
     const native = this._native;
     if (native === undefined) {
       return;
@@ -741,7 +765,7 @@ export abstract class VectorBase<
         pending.then(
           (value) =>
             late(value).catch((f: unknown) => {
-              log.error('a client that opened after the timeout failed to close', f, {
+              log.warn('a client that opened after the timeout failed to close', f, {
                 store: this.name,
                 op,
               });

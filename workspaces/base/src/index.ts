@@ -1,7 +1,7 @@
 import './guard.ts';
 import './literals.ts';
 
-export { vectorDriverTool } from './driver-tool.ts';
+export { vectorDriverTool, type VectorDriverTool } from './driver-tool.ts';
 export { VectorAuthenticationError } from './vector-authentication.error.ts';
 export { VectorDatabaseError } from './vector-database.error.ts';
 export { VectorQueryError } from './vector-query.error.ts';
@@ -24,7 +24,7 @@ export {
   type MemoryVectorCollection,
   type MemoryVectorData,
   type VectorMemoryOptions,
-} from './memory.ts';
+} from './testing/memory.ts';
 export { vectors, type VectorPool, type VectorBaseClass } from './pool.ts';
 export { VectorSetup, type VectorFactory, type VectorSetupLeyyo } from './setup.ts';
 export {

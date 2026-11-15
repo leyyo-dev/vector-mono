@@ -57,7 +57,8 @@ one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an option of 
 MongoDB, Couchbase, Redis) fall back to that package's keys (secrets excepted) and share an
 attached connection with the same parameters (`dsr.5`).
 
-The memory implementation is `VectorMemory`: it searches every record and is as strict as
+The memory implementation is `VectorMemory`, exported from `@leyyo/vector` and, like the memory
+implementations of the other leyyo data sources, from `@leyyo/vector/testing`: it searches every record and is as strict as
 the strictest store. Distances are lower-is-closer for every driver: `cosine` is
 `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
 

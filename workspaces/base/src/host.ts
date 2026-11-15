@@ -57,7 +57,7 @@ export class VectorHost {
     // A failed close may lose data (a store that writes on close); it is never silent.
     results.forEach((r, index) => {
       if (r.status === 'rejected') {
-        log.error('a vector store failed to close', r.reason, { store: list[index]?.name });
+        log.warn('a vector store failed to close', r.reason, { store: list[index]?.name });
       }
     });
   }

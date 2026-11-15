@@ -99,13 +99,49 @@ describe('[3.3] host', () => {
       logger.$testReset();
     }
     assert.equal(client.isClosed, true);
-    const failed = lines.filter((l) => l.level === 'error');
+    const failed = lines.filter((l) => l.level === 'warn');
     assert.equal(failed.length, 1);
     testMatch.like(failed[0], {
       message: 'a vector store failed to close',
       fields: { store: 'broken' },
     });
     assert.notEqual(failed[0]?.error, undefined);
+  });
+
+  test('[3.3.6] a second connect shares the open in flight; close waits for it and closes its client', async () => {
+    const db = FakeStore.create('slow').configure({}).attach();
+    let release = (): void => undefined;
+    db.openGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const connecting = db.connect();
+    const second = db.connect();
+    const closing = db.close();
+    release();
+    await Promise.all([connecting, second, closing]);
+    assert.equal(db.opened.length, 1);
+    assert.equal(db.opened[0]?.isClosed, true);
+    assert.equal(db.isConnected, false);
+  });
+
+  test('[3.3.7] a late client that fails to close is logged as a warning', async () => {
+    const store = FakeStore.create('late-broken').configure({ timeoutMs: 10 }).attach();
+    let release = (): void => undefined;
+    store.openGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await assert.rejects(store.connect(), VectorUnavailableError);
+    store.failClose = fakeLibraryError('other', 'disk full');
+    const lines = logger.$testCapture();
+    try {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      logger.$testReset();
+    }
+    const failed = lines.filter((l) => l.message.includes('opened after the timeout'));
+    assert.equal(failed.length, 1);
+    testMatch.like(failed[0], { level: 'warn', fields: { store: 'late-broken', op: 'connect' } });
   });
 });
 

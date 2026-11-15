@@ -1,8 +1,8 @@
 import type { HookSet } from '@leyyo/core';
-import { VectorQueryError } from './vector-query.error.ts';
-import type { VectorErrorClass } from './base.ts';
-import type { VectorHook } from './hooks.ts';
-import { VectorSetup } from './setup.ts';
+import { VectorQueryError } from '../vector-query.error.ts';
+import type { VectorErrorClass } from '../base.ts';
+import type { VectorHook } from '../hooks.ts';
+import { VectorSetup } from '../setup.ts';
 import {
   VectorBase,
   type VectorCollectionShape,
@@ -14,7 +14,7 @@ import {
   type VectorScalar,
   type VectorSearch,
   type VectorSettings,
-} from './base.ts';
+} from '../base.ts';
 
 /** A collection of the memory store: its shape and its records by id. */
 export interface MemoryVectorCollection {
