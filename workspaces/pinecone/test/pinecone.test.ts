@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import { VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import {
   VECTOR_PINECONE_CONFIG,
   VectorPinecone,
   VectorPineconeConfig,
 } from '@leyyo/vector-pinecone';
+
+/** The network failure of undici's fetch, as the client libraries let it through. */
+const fetchFailed = (): TypeError =>
+  new TypeError('fetch failed', {
+    cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }),
+  });
 
 // Runs against Pinecone when VECTOR_PINECONE_API_KEY is set, VECTOR_PINECONE_CONTROLLER_HOST_URL
 // giving another control plane; skipped otherwise. Pinecone Local does not take the API version
@@ -101,5 +107,19 @@ describe('[3.2] config', () => {
       'region',
       'environment',
     ]);
+  });
+});
+
+describe('[3.3] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+    const store = VectorPinecone.create('errors').configure({ apiKey: 'x' }).attach();
+    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
+    expect(bug).toBeInstanceOf(VectorDatabaseError);
+    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
   });
 });

@@ -1,5 +1,6 @@
 import type { HookSet } from '@leyyo/core';
-import { VectorQueryError, type VectorErrorClass } from './errors.ts';
+import { VectorQueryError } from './vector-query.error.ts';
+import type { VectorErrorClass } from './base.ts';
 import type { VectorHook } from './hooks.ts';
 import { VectorSetup } from './setup.ts';
 import {

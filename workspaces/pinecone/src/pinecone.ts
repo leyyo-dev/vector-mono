@@ -24,6 +24,7 @@ import {
   VectorSetup,
   VectorTimeoutError,
   VectorUnavailableError,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorPineconeConfig, type VectorPineconeOptions } from './config/pinecone.config.ts';
 
@@ -253,7 +254,10 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     if (!(e instanceof Error)) {
       return undefined;
     }
-    return ERRORS[e.name] ?? (e instanceof TypeError ? VectorUnavailableError : undefined);
+    // fetch failed: the server could not be reached. Any other TypeError is a mistake.
+    return (
+      ERRORS[e.name] ?? (vectorDriverTool.isFetchFailure(e) ? VectorUnavailableError : undefined)
+    );
   }
 
   /** The Pinecone index of a collection. */

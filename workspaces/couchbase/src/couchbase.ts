@@ -136,8 +136,14 @@ function quote(name: string): string {
 export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, VectorCouchbaseOptions> {
   private readonly _library: VectorCouchbaseNative | undefined;
   private readonly _metas = new Map<string, CollectionMeta>();
-  private _store: DocumentCouchbase | undefined;
-  private _isOwned = false;
+  /**
+   * The store of `@leyyo/document-couchbase` behind each client it opened, its own or a shared one. A client that opened after
+   * the timeout of connect stays here until `shut` closes it, so it never takes the live one's place.
+   */
+  private readonly _opened = new Map<
+    VectorCouchbaseConnection,
+    { readonly store: DocumentCouchbase; readonly isOwned: boolean }
+  >();
 
   /** The setup of a Couchbase vector store. */
   static create(name?: string): VectorCouchbaseSetup {
@@ -160,7 +166,7 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
 
   /** The store of `@leyyo/document-couchbase` it works on, its own or a shared one, once it is open. */
   get store(): DocumentCouchbase | undefined {
-    return this._store;
+    return this.isConnected ? this._opened.get(this.native)?.store : undefined;
   }
 
   /**
@@ -198,19 +204,22 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
       }
       throw e;
     }
-    this._store = store;
-    this._isOwned = shared === undefined;
+    this._opened.set(store.connected, { store, isOwned: shared === undefined });
     return store.connected;
   }
 
-  protected async shut(): Promise<void> {
-    const store = this._store;
-    const isOwned = this._isOwned;
-    this._store = undefined;
-    this._isOwned = false;
-    this._metas.clear();
-    if (isOwned) {
-      await store?.close();
+  protected async shut(native: VectorCouchbaseConnection): Promise<void> {
+    // A late client of a shared store is the live one's client too: it stays open.
+    if (this.isConnected && this.native === native) {
+      return;
+    }
+    const opened = this._opened.get(native);
+    this._opened.delete(native);
+    if (!this.isConnected) {
+      this._metas.clear();
+    }
+    if (opened?.isOwned === true) {
+      await opened.store.close();
     }
   }
 

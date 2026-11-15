@@ -14,6 +14,7 @@ import {
   type VectorSearch,
   type VectorSettings,
   type VectorHook,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorFaissConfig, type VectorFaissOptions } from './config/faiss.config.ts';
 
@@ -262,8 +263,10 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     if (!(e instanceof Error)) {
       return undefined;
     }
+    // Only a folder on a network share breaks like a connection; a missing file, a full disk or a
+    // wrong argument (`ERR_*`) is VectorDatabaseError and never marks the store down.
     const code = (e as { code?: unknown }).code;
-    return typeof code === 'string' && code.startsWith('E') ? VectorUnavailableError : undefined;
+    return vectorDriverTool.isNetworkCode(code) ? VectorUnavailableError : undefined;
   }
 
   /** The folder of the collections; `undefined` (or empty) for memory only. */

@@ -108,3 +108,29 @@ describe('[3.1] SQLite', () => {
     );
   });
 });
+
+describe('[3.2] a client that opens after the timeout', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.2.1] shut closes the client it is given, never the live connection', async () => {
+    const store = VectorSqlite.create('late').configure({ file: ':memory:' }).attach();
+    await store.connect();
+    const live = store.database;
+    const liveNative = live?.native;
+    // What a connect that timed out does when its open arrives: the base passes the late client.
+    const driver = store as unknown as {
+      open(): Promise<{ readonly isOpen: boolean }>;
+      shut(native: unknown): Promise<void>;
+    };
+    const late = await driver.open();
+    await driver.shut(late);
+    expect(late.isOpen).toBe(false);
+    expect(store.database).toBe(live);
+    expect(liveNative?.isOpen).toBe(true);
+    expect(await store.hasCollection('items')).toBe(false);
+    await store.close();
+    expect(liveNative?.isOpen).toBe(false);
+  });
+});

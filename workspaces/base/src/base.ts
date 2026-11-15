@@ -9,21 +9,27 @@ import {
   sourceHookTool,
   type HookSet,
 } from '@leyyo/core';
-import {
-  VectorAuthenticationError,
-  VectorDatabaseError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorTimeoutError,
-  VectorUnavailableError,
-  type VectorErrorClass,
-} from './errors.ts';
+import { VectorAuthenticationError } from './vector-authentication.error.ts';
+import { VectorDatabaseError } from './vector-database.error.ts';
+import { VectorQueryError } from './vector-query.error.ts';
+import { VectorQuotaError } from './vector-quota.error.ts';
+import { VectorTimeoutError } from './vector-timeout.error.ts';
+import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectorHooks, type VectorHook } from './hooks.ts';
 import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 import { vectorMetrics, type VectorOperation } from './metrics.ts';
 import { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
 import { vectorDriverTool } from './driver-tool.ts';
+
+/** One of the error classes of the package; a driver maps the errors of its library to them. */
+export type VectorErrorClass =
+  | typeof VectorUnavailableError
+  | typeof VectorAuthenticationError
+  | typeof VectorTimeoutError
+  | typeof VectorQuotaError
+  | typeof VectorQueryError
+  | typeof VectorDatabaseError;
 
 /** A value of a metadata field. */
 export type VectorScalar = string | number | boolean;
@@ -695,7 +701,7 @@ export abstract class VectorBase<
    * Runs a call, failing when it takes longer than the timeout: opening the connection with
    * `VectorUnavailableError` (there is no connection yet), any other call with `VectorTimeoutError`,
    * which leaves the connection up. A value the call still gives after the timeout goes to `late`
-   * (a client to close), if given.
+   * (a client to close), if given; a failure there is logged.
    */
   private async _withTimeout<T>(
     op: string,
@@ -720,7 +726,17 @@ export abstract class VectorBase<
       return await Promise.race([pending, expired]);
     } catch (e) {
       if (state.isExpired && late !== undefined) {
-        pending.then(late).catch(() => undefined);
+        // A call that fails late opened nothing; a client that fails to close is logged.
+        pending.then(
+          (value) =>
+            late(value).catch((f: unknown) => {
+              log.error('a client that opened after the timeout failed to close', f, {
+                store: this.name,
+                op,
+              });
+            }),
+          () => undefined,
+        );
       }
       throw e;
     } finally {

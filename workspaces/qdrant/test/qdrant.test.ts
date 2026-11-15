@@ -9,10 +9,16 @@ import {
   type SourceOpened,
 } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import { VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
 import { uuidV5 } from '../src/uuid-v5.ts';
+
+/** The network failure of undici's fetch, as the client libraries let it through. */
+const fetchFailed = (): TypeError =>
+  new TypeError('fetch failed', {
+    cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }),
+  });
 
 // Runs against a server when VECTOR_QDRANT_URL is set (with VECTOR_QDRANT_API_KEY for a server
 // with authentication); skipped otherwise.
@@ -207,5 +213,19 @@ describe('[3.4] UUID v5', () => {
     expect(uuidV5.of('6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5d6e', 'doc-1')).toBe(
       '45dbfbff-b190-5efb-99fa-4375ee621089',
     );
+  });
+});
+
+describe('[3.5] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.5.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+    const store = VectorQdrant.create('errors').configure({ url: 'http://127.0.0.1:1' }).attach();
+    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
+    expect(bug).toBeInstanceOf(VectorDatabaseError);
+    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
   });
 });

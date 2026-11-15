@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import { VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import {
   VECTOR_WEAVIATE_CONFIG,
   VectorWeaviate,
   VectorWeaviateConfig,
 } from '@leyyo/vector-weaviate';
+
+/** The network failure of undici's fetch, as the client libraries let it through. */
+const fetchFailed = (): TypeError =>
+  new TypeError('fetch failed', {
+    cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }),
+  });
 
 // Runs against a server when VECTOR_WEAVIATE_HTTP_HOST is set (with VECTOR_WEAVIATE_HTTP_PORT,
 // VECTOR_WEAVIATE_GRPC_PORT and VECTOR_WEAVIATE_API_KEY when needed); skipped otherwise.
@@ -99,5 +105,73 @@ describe('[3.2] config', () => {
       'grpcSecure',
       'apiKey',
     ]);
+  });
+});
+
+describe('[3.3] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+    const store = VectorWeaviate.create('errors').configure({ httpHost: '127.0.0.1' }).attach();
+    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
+    expect(bug).toBeInstanceOf(VectorDatabaseError);
+    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
+  });
+});
+
+describe('[3.4] deleting records', () => {
+  /** A fake client with one collection whose deleteMany answers with `answer`. */
+  const clientOf = (answer: (size: number) => { failed: number; matches: number }) => {
+    const sizes: number[] = [];
+    const target = {
+      filter: { byId: () => ({ containsAny: (uuids: string[]) => uuids }) },
+      data: {
+        deleteMany: (uuids: string[]) => {
+          sizes.push(uuids.length);
+          const { failed, matches } = answer(uuids.length);
+          return Promise.resolve({ failed, matches, successful: matches - failed });
+        },
+      },
+    };
+    const native = { collections: { exists: () => Promise.resolve(true), use: () => target } };
+    return { native, sizes };
+  };
+  const deleteOf = (store: VectorWeaviate) =>
+    (
+      store as unknown as {
+        deleteRecords(native: unknown, collection: string, ids: readonly string[]): Promise<void>;
+      }
+    ).deleteRecords.bind(store);
+  const idsOf = (count: number): string[] =>
+    Array.from({ length: count }, (_, index) => `r${String(index)}`);
+
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.4.1] deletes many ids in chunks of 1,000, below the server limit of one filter', async () => {
+    const store = VectorWeaviate.create('chunks').configure({ httpHost: '127.0.0.1' }).attach();
+    const { native, sizes } = clientOf((size) => ({ failed: 0, matches: size }));
+    await deleteOf(store)(native, 'items', idsOf(12_345));
+    expect(sizes).toEqual([
+      1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 345,
+    ]);
+  });
+
+  it('[3.4.2] objects that Weaviate failed to delete stop the call with VectorDatabaseError', async () => {
+    const store = VectorWeaviate.create('failed').configure({ httpHost: '127.0.0.1' }).attach();
+    const { native } = clientOf((size) => ({ failed: 2, matches: size }));
+    const error = await testTool.rejectionOf(deleteOf(store)(native, 'items', idsOf(3)));
+    expect(error).toBeInstanceOf(VectorDatabaseError);
+    expect((error as VectorDatabaseError).params).toMatchObject({
+      store: 'failed',
+      op: 'delete',
+      collection: 'items',
+      failed: 2,
+      matches: 3,
+    });
   });
 });

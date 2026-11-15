@@ -2,8 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, envSource, registry, Sealed } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { cache } from '@leyyo/cache';
-import { CacheRedis } from '@leyyo/cache-redis';
-import { VectorQueryError, VectorUnavailableError, vectors } from '@leyyo/vector';
+import { CacheRedis, ErrorReply } from '@leyyo/cache-redis';
+import {
+  VectorAuthenticationError,
+  VectorDatabaseError,
+  VectorQueryError,
+  VectorQuotaError,
+  vectors,
+  VectorUnavailableError,
+} from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_REDIS_CONFIG, VectorRedis, VectorRedisConfig } from '@leyyo/vector-redis';
 
@@ -106,5 +113,71 @@ describe('[3.2] config', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorRedisConfig)[] = ['keyPrefix', 'timeoutMs'];
     expect(fields.filter((f) => registry.has(VectorRedisConfig, sealed, f))).toEqual(['keyPrefix']);
+  });
+});
+
+describe('[3.3] errors of node-redis', () => {
+  /** An error of node-redis's class `kind`: its name stays `Error`, only its class tells it. */
+  const ofClass = (kind: string): Error =>
+    Object.defineProperty(new Error(kind), 'constructor', { value: { name: kind } });
+  const withCode = (code: string): Error => Object.assign(new Error(code), { code });
+
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.3.1] only a network code is VectorUnavailableError; a Node.js ERR_* code is a mistake', () => {
+    const store = VectorRedis.create('codes').configure({ url: 'redis://127.0.0.1:1' }).attach();
+    for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE']) {
+      expect(store.mapError(withCode(code))).toBeInstanceOf(VectorUnavailableError);
+    }
+    for (const code of ['ERR_INVALID_ARG_TYPE', 'ERR_OUT_OF_RANGE', 'ENOENT']) {
+      const mapped = store.mapError(withCode(code));
+      expect(mapped).toBeInstanceOf(VectorDatabaseError);
+      expect(mapped).not.toBeInstanceOf(VectorUnavailableError);
+    }
+  });
+
+  it('[3.3.2] a reply of an error is VectorQueryError; a failed pipeline is classified by its first failed reply', () => {
+    const store = VectorRedis.create('replies').configure({ url: 'redis://127.0.0.1:1' }).attach();
+    const pipeline = (...replies: unknown[]): Error =>
+      Object.assign(ofClass('MultiErrorReply'), { replies });
+    expect(store.mapError(new ErrorReply('ERR unknown index'))).toBeInstanceOf(VectorQueryError);
+    expect(
+      store.mapError(pipeline('OK', new ErrorReply('OOM command not allowed'))),
+    ).toBeInstanceOf(VectorQuotaError);
+    expect(store.mapError(pipeline(new ErrorReply('NOPERM no rights')))).toBeInstanceOf(
+      VectorAuthenticationError,
+    );
+    expect(store.mapError(pipeline(new ErrorReply('ERR wrong type')))).toBeInstanceOf(
+      VectorQueryError,
+    );
+  });
+});
+
+describe.skipIf(url === undefined)('[3.4] a client that opens after the timeout', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    cache.$testReset();
+  });
+
+  it('[3.4.1] shut closes the client it is given, never the live connection', async () => {
+    const store = VectorRedis.create('late')
+      .configure({ url: url ?? '' })
+      .attach();
+    await store.connect();
+    const live = store.connection;
+    // What a connect that timed out does when its open arrives: the base passes the late client.
+    const driver = store as unknown as {
+      open(): Promise<{ readonly isOpen: boolean }>;
+      shut(native: unknown): Promise<void>;
+    };
+    const late = await driver.open();
+    await driver.shut(late);
+    expect(late.isOpen).toBe(false);
+    expect(store.connection).toBe(live);
+    expect(store.native.isOpen).toBe(true);
+    expect(await store.hasCollection('leyyo_late')).toBe(false);
+    await store.close();
   });
 });

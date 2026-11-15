@@ -88,9 +88,10 @@ describe('[3.1] PostgreSQL', () => {
     const pgError = (code: string): Error => Object.assign(new Error('pg failed'), { code });
     // Before connect the connection is not known: everything is VectorDatabaseError.
     expect(store.mapError(pgError('42P01'))).toBeInstanceOf(VectorDatabaseError);
-    (store as unknown as { _database: SqlPostgres })._database = SqlPostgres.create('pg')
-      .configure(NOWHERE)
-      .$leyyo.build();
+    // Once open, the connection of @leyyo/sql-postgres maps the errors.
+    vi.spyOn(store, 'database', 'get').mockReturnValue(
+      SqlPostgres.create('pg').configure(NOWHERE).$leyyo.build(),
+    );
     expect(store.mapError(pgError('42P01'))).toBeInstanceOf(VectorQueryError);
     expect(store.mapError(pgError('28P01'))).toBeInstanceOf(VectorAuthenticationError);
     expect(store.mapError(pgError('57014'))).toBeInstanceOf(VectorTimeoutError);
@@ -99,16 +100,19 @@ describe('[3.1] PostgreSQL', () => {
   it('[3.1.4] shares an attached connection with the same parameters, else opens its own', async () => {
     const root = SqlPostgres.create('app').configure(NOWHERE).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    // The stub leaves the root closed; its pool is a stand-in, so the shared one opens on it.
+    vi.spyOn(root, 'native', 'get').mockReturnValue({} as never);
     const shared = VectorPostgres.create('shared').configure(NOWHERE).attach();
-    // Shared: the root is opened (the stub leaves it closed, so its pool is not there yet).
-    await expect(shared.connect()).rejects.toMatchObject({ code: 'leyyo.sql.not-open' });
+    // Shared: the root is opened, and its pool is the one of the shared connection.
+    await shared.connect();
     expect(opened).toHaveBeenCalledOnce();
     expect(shared.database).toBe(root);
     // The schema is the store's own field: it does not keep the connection from being shared.
     const schema = VectorPostgres.create('schema')
       .configure({ ...NOWHERE, schema: 'vectors' })
       .attach();
-    await expect(schema.connect()).rejects.toMatchObject({ code: 'leyyo.sql.not-open' });
+    await schema.connect();
+    expect(schema.database).toBe(root);
     expect(opened).toHaveBeenCalledTimes(2);
     const other = VectorPostgres.create('other')
       .configure({ ...NOWHERE, database: 'y' })
@@ -159,9 +163,10 @@ describe('[3.1] PostgreSQL', () => {
   it('[3.1.7] a duplicate key and a failed integrity rule are VectorQueryError', () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pgError = (code: string): Error => Object.assign(new Error('pg failed'), { code });
-    (store as unknown as { _database: SqlPostgres })._database = SqlPostgres.create('pg')
-      .configure(NOWHERE)
-      .$leyyo.build();
+    // Once open, the connection of @leyyo/sql-postgres maps the errors.
+    vi.spyOn(store, 'database', 'get').mockReturnValue(
+      SqlPostgres.create('pg').configure(NOWHERE).$leyyo.build(),
+    );
     // unique_violation, not_null_violation, foreign_key_violation, check_violation
     for (const code of ['23505', '23502', '23503', '23514']) {
       expect(store.mapError(pgError(code))).toBeInstanceOf(VectorQueryError);

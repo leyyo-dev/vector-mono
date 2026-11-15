@@ -104,8 +104,14 @@ function vectorText(vector: readonly number[]): string {
  */
 export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   private readonly _metrics = new Map<string, VectorMetric>();
-  private _database: SqlPostgres | undefined;
-  private _isOwned = false;
+  /**
+   * The connection of `@leyyo/sql-postgres` behind each client it opened, its own or a shared one. A client that opened after
+   * the timeout of connect stays here until `shut` closes it, so it never takes the live one's place.
+   */
+  private readonly _opened = new Map<
+    PgPool,
+    { readonly database: SqlPostgres; readonly isOwned: boolean }
+  >();
   /** Whether the server's pgvector has iterative index scans (0.8 or later); asked once. */
   private _hasIterativeScan: boolean | undefined;
 
@@ -128,7 +134,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
 
   /** The connection of `@leyyo/sql-postgres` it works on, its own or a shared one, once it is open. */
   get database(): SqlPostgres | undefined {
-    return this._database;
+    return this.isConnected ? this._opened.get(this.native)?.database : undefined;
   }
 
   /**
@@ -148,20 +154,23 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     } catch (e) {
       throw this._fromSql(e, 'connect');
     }
-    this._database = database;
-    this._isOwned = shared === undefined;
+    this._opened.set(database.native, { database, isOwned: shared === undefined });
     return database.native;
   }
 
-  protected async shut(): Promise<void> {
-    const database = this._database;
-    const isOwned = this._isOwned;
-    this._database = undefined;
-    this._isOwned = false;
-    this._hasIterativeScan = undefined;
-    this._metrics.clear();
-    if (isOwned) {
-      await database?.close();
+  protected async shut(native: PgPool): Promise<void> {
+    // A late client of a shared connection is the live one's client too: it stays open.
+    if (this.isConnected && this.native === native) {
+      return;
+    }
+    const opened = this._opened.get(native);
+    this._opened.delete(native);
+    if (!this.isConnected) {
+      this._hasIterativeScan = undefined;
+      this._metrics.clear();
+    }
+    if (opened?.isOwned === true) {
+      await opened.database.close();
     }
   }
 
@@ -170,11 +179,11 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   }
 
   protected async existsCollection(native: PgPool, collection: string): Promise<boolean> {
-    const result = await native.query<{ found: boolean }>(
-      'SELECT to_regclass($1) IS NOT NULL AS found',
+    const result = await native.query<{ isFound: boolean }>(
+      'SELECT to_regclass($1) IS NOT NULL AS "isFound"',
       [this._table(collection)],
     );
-    return result.rows[0]?.found === true;
+    return result.rows[0]?.isFound === true;
   }
 
   protected async makeCollection(
@@ -340,7 +349,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     if (typeof code === 'string' && TIMEOUT_STATES.has(code)) {
       return VectorTimeoutError;
     }
-    const mapped = this._database?.mapError(e);
+    const mapped = this.database?.mapError(e);
     return SQL_CLASSES.find(([sql]) => mapped instanceof (sql as typeof SqlQueryError))?.[1];
   }
 

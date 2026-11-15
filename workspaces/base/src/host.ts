@@ -1,14 +1,17 @@
 import {
   connections,
+  logger,
   Injectable,
   type Connection,
   OnBootstrap,
   OnShutdown,
   packageGuard,
 } from '@leyyo/core';
-import { VectorUnavailableError } from './errors.ts';
+import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectorMetrics } from './metrics.ts';
 import { vectors, type VectorPoolImpl } from './pool.ts';
+
+const log = logger.named('leyyo.vector');
 
 // The pool with the methods the package uses itself.
 const storePool = vectors as VectorPoolImpl;
@@ -42,11 +45,21 @@ export class VectorHost {
     await this._attachInfra();
   }
 
-  /** Closes every connection; one that fails to close does not keep the others open. */
+  /**
+   * Closes every connection; one that fails to close does not keep the others open, and its error
+   * is logged.
+   */
   @OnShutdown()
   async close(): Promise<void> {
     connections.stop('vector');
-    await Promise.allSettled(storePool.list().map((d) => d.close()));
+    const list = storePool.list();
+    const results = await Promise.allSettled(list.map((d) => d.close()));
+    // A failed close may lose data (a store that writes on close); it is never silent.
+    results.forEach((r, index) => {
+      if (r.status === 'rejected') {
+        log.error('a vector store failed to close', r.reason, { store: list[index]?.name });
+      }
+    });
   }
 
   /**

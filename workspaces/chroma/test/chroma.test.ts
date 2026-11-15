@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import { VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
+
+/** The network failure of undici's fetch, as the client libraries let it through. */
+const fetchFailed = (): TypeError =>
+  new TypeError('fetch failed', {
+    cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }),
+  });
 
 // Runs against a server when VECTOR_CHROMA_HOST is set (with VECTOR_CHROMA_PORT, 8000 by
 // default); skipped otherwise.
@@ -137,5 +143,19 @@ describe('[3.2] config', () => {
       'database',
       'apiKey',
     ]);
+  });
+});
+
+describe('[3.3] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+    const store = VectorChroma.create('errors').configure({ host: '127.0.0.1', port: 1 }).attach();
+    expect(store.mapError(fetchFailed())).toBeInstanceOf(VectorUnavailableError);
+    const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
+    expect(bug).toBeInstanceOf(VectorDatabaseError);
+    expect(bug).not.toBeInstanceOf(VectorUnavailableError);
   });
 });

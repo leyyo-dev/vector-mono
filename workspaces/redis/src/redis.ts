@@ -25,6 +25,7 @@ import {
   VectorSetup,
   VectorTimeoutError,
   VectorUnavailableError,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorRedisConfig, type VectorRedisOptions } from './config/redis.config.ts';
 
@@ -60,6 +61,14 @@ const METRICS: Readonly<Record<VectorMetric, string>> = {
 
 const FIELD_TYPES = { string: 'TAG', number: 'NUMERIC', boolean: 'TAG' } as const;
 
+/** The classes of node-redis for a reply of an error; a pipeline's is MultiErrorReply. */
+const REPLY_ERRORS: ReadonlySet<string> = new Set([
+  'ErrorReply',
+  'SimpleError',
+  'BlobError',
+  'MultiErrorReply',
+]);
+
 /** The characters a TAG value escapes in a query. */
 const TAG_SPECIALS = /[,.<>{}[\]"':;!@#$%^&*()\-+=~|/\\ ]/g;
 
@@ -86,8 +95,14 @@ const BLOB_STRING = 36;
 export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOptions> {
   private readonly _library: RedisClientOptions | undefined;
   private readonly _metas = new Map<string, CollectionMeta>();
-  private _connection: CacheRedis | undefined;
-  private _isOwned = false;
+  /**
+   * The connection of `@leyyo/cache-redis` behind each client it opened, its own or a shared one. A client that opened after
+   * the timeout of connect stays here until `shut` closes it, so it never takes the live one's place.
+   */
+  private readonly _opened = new Map<
+    RedisVectorClient,
+    { readonly connection: CacheRedis; readonly isOwned: boolean }
+  >();
 
   /** The setup of a Redis vector store. */
   static create(name?: string): VectorRedisSetup {
@@ -110,7 +125,7 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
 
   /** The connection of `@leyyo/cache-redis` it works on, its own or a shared one, once it is open. */
   get connection(): CacheRedis | undefined {
-    return this._connection;
+    return this.isConnected ? this._opened.get(this.native)?.connection : undefined;
   }
 
   /**
@@ -148,20 +163,25 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
         throw e;
       }
     }
-    this._connection = shared ?? own;
-    this._isOwned = shared === undefined;
+    const connection = shared ?? own;
     // Both checks above guarantee a single server, so the client is a single one.
-    return this._connection.native as RedisClient;
+    const native = connection.native as RedisClient;
+    this._opened.set(native, { connection, isOwned: shared === undefined });
+    return native;
   }
 
-  protected async shut(): Promise<void> {
-    const connection = this._connection;
-    const isOwned = this._isOwned;
-    this._connection = undefined;
-    this._isOwned = false;
-    this._metas.clear();
-    if (isOwned) {
-      await connection?.close();
+  protected async shut(native: RedisVectorClient): Promise<void> {
+    // A late client of a shared connection is the live one's client too: it stays open.
+    if (this.isConnected && this.native === native) {
+      return;
+    }
+    const opened = this._opened.get(native);
+    this._opened.delete(native);
+    if (!this.isConnected) {
+      this._metas.clear();
+    }
+    if (opened?.isOwned === true) {
+      await opened.connection.close();
     }
   }
 
@@ -364,17 +384,23 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     if (!(e instanceof Error)) {
       return undefined;
     }
-    if (/^(WRONGPASS|NOAUTH|NOPERM)/.test(e.message)) {
+    // A pipeline (`multi().exec()`) fails with a MultiErrorReply; its first failed reply says why.
+    const replies = 'replies' in e && Array.isArray(e.replies) ? (e.replies as unknown[]) : [];
+    const failed = replies.find((r) => r instanceof Error);
+    const reply = failed instanceof Error ? failed : e;
+    if (/^(WRONGPASS|NOAUTH|NOPERM)/.test(reply.message)) {
       return VectorAuthenticationError;
     }
-    if (e.message.startsWith('OOM')) {
+    if (reply.message.startsWith('OOM')) {
       return VectorQuotaError;
     }
-    if (e.name === 'ErrorReply' || e.name === 'SimpleError' || e.name === 'BlobError') {
+    // node-redis's own errors keep the name `Error`; their class tells them apart. The replies of
+    // errors are ErrorReply and its subclasses.
+    if (REPLY_ERRORS.has(reply.constructor.name) || REPLY_ERRORS.has(e.constructor.name)) {
       return VectorQueryError;
     }
-    // node-redis's own errors keep the name `Error`; their class tells them apart. A command that
-    // ran out of time; a socket or a connection that timed out is a broken connection.
+    // A command that ran out of time; a socket or a connection that timed out is a broken
+    // connection.
     const kind = e.constructor.name;
     if (kind === 'TimeoutError' || kind === 'CommandTimeoutDuringMaintenanceError') {
       return VectorTimeoutError;
@@ -386,8 +412,7 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
         n.includes('Timeout') ||
         n === 'ClientClosedError' ||
         n === 'ClientOfflineError',
-    ) ||
-      (typeof code === 'string' && code.startsWith('E'))
+    ) || vectorDriverTool.isNetworkCode(code)
       ? VectorUnavailableError
       : undefined;
   }

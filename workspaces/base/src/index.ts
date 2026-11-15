@@ -2,15 +2,13 @@ import './guard.ts';
 import './literals.ts';
 
 export { vectorDriverTool } from './driver-tool.ts';
-export {
-  VectorAuthenticationError,
-  VectorDatabaseError,
-  VectorQueryError,
-  VectorQuotaError,
-  VectorTimeoutError,
-  VectorUnavailableError,
-  type VectorErrorClass,
-} from './errors.ts';
+export { VectorAuthenticationError } from './vector-authentication.error.ts';
+export { VectorDatabaseError } from './vector-database.error.ts';
+export { VectorQueryError } from './vector-query.error.ts';
+export { VectorQuotaError } from './vector-quota.error.ts';
+export { VectorTimeoutError } from './vector-timeout.error.ts';
+export { VectorUnavailableError } from './vector-unavailable.error.ts';
+export type { VectorErrorClass } from './base.ts';
 export { VectorHost } from './host.ts';
 export { InjectVector } from './inject.ts';
 export {

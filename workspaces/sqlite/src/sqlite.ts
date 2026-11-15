@@ -93,7 +93,11 @@ interface Row {
 export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> {
   override readonly metrics: readonly VectorMetric[] = ['cosine', 'euclidean'];
   private readonly _library: VectorSqliteNative | undefined;
-  private _database: SqlSqlite | undefined;
+  /**
+   * The connection of `@leyyo/sql-sqlite` behind each client it opened. A client that opened after
+   * the timeout of connect stays here until `shut` closes it, so it never takes the live one's place.
+   */
+  private readonly _opened = new Map<DatabaseSync, SqlSqlite>();
 
   /** The setup of a SQLite vector store. */
   static create(name?: string): VectorSqliteSetup {
@@ -116,7 +120,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
 
   /** The connection of `@leyyo/sql-sqlite` it works on, once it is open. */
   get database(): SqlSqlite | undefined {
-    return this._database;
+    return this.isConnected ? this._opened.get(this.native) : undefined;
   }
 
   /**
@@ -157,13 +161,13 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
       await database.close();
       throw e;
     }
-    this._database = database;
+    this._opened.set(native, database);
     return native;
   }
 
-  protected async shut(): Promise<void> {
-    const database = this._database;
-    this._database = undefined;
+  protected async shut(native: DatabaseSync): Promise<void> {
+    const database = this._opened.get(native);
+    this._opened.delete(native);
     await database?.close();
   }
 
@@ -305,7 +309,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     if (e instanceof Error && /dimension mismatch|vec_f32|JSON array/i.test(e.message)) {
       return VectorQueryError;
     }
-    const mapped = this._database?.mapError(e);
+    const mapped = this.database?.mapError(e);
     return SQL_CLASSES.find(([sql]) => mapped instanceof (sql as typeof SqlQueryError))?.[1];
   }
 

@@ -11,6 +11,7 @@ import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorBase,
+  VectorDatabaseError,
   type VectorCollectionShape,
   type VectorCondition,
   type VectorErrorClass,
@@ -27,6 +28,7 @@ import {
   VectorSetup,
   VectorTimeoutError,
   VectorUnavailableError,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorWeaviateConfig, type VectorWeaviateOptions } from './config/weaviate.config.ts';
 
@@ -63,6 +65,9 @@ const log = logger.named('leyyo.vector.weaviate');
 
 /** The property that keeps the id of a record; a metadata field never starts with `_`. */
 const ID_KEY = '_leyyoId';
+
+/** The most ids one delete filter takes; far below the server's QUERY_MAXIMUM_RESULTS. */
+const DELETE_CHUNK = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -251,7 +256,22 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     ids: readonly string[],
   ): Promise<void> {
     const target = await this._collectionOf(native, collection, 'delete');
-    await target.data.deleteMany(target.filter.byId().containsAny(ids.map((i) => this._uuidOf(i))));
+    // One filter deletes at most QUERY_MAXIMUM_RESULTS objects of the server (10,000 by default)
+    // and leaves the rest without an error, so the ids go in chunks well below it.
+    for (let start = 0; start < ids.length; start += DELETE_CHUNK) {
+      const chunk = ids.slice(start, start + DELETE_CHUNK).map((i) => this._uuidOf(i));
+      const result = await target.data.deleteMany(target.filter.byId().containsAny(chunk));
+      if (result.failed > 0) {
+        throw new VectorDatabaseError({
+          store: this.name,
+          op: 'delete',
+          collection,
+          reason: 'delete-failed',
+          failed: result.failed,
+          matches: result.matches,
+        });
+      }
+    }
   }
 
   protected async searchRecords(
@@ -304,7 +324,10 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       }
       return typeof code === 'number' && code >= 500 ? VectorUnavailableError : VectorQueryError;
     }
-    return ERRORS[e.name] ?? (e instanceof TypeError ? VectorUnavailableError : undefined);
+    // fetch failed: the server could not be reached. Any other TypeError is a mistake.
+    return (
+      ERRORS[e.name] ?? (vectorDriverTool.isFetchFailure(e) ? VectorUnavailableError : undefined)
+    );
   }
 
   /** The Weaviate collection of a name. */

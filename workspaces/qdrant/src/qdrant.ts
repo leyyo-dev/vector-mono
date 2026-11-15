@@ -18,6 +18,7 @@ import {
   VectorSetup,
   VectorTimeoutError,
   VectorUnavailableError,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorQdrantConfig, type VectorQdrantOptions } from './config/qdrant.config.ts';
 import { uuidV5 } from './uuid-v5.ts';
@@ -233,8 +234,8 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     }
     const status = this._statusOf(e);
     if (status === undefined) {
-      // fetch failed: the server could not be reached.
-      return e instanceof TypeError ? VectorUnavailableError : undefined;
+      // fetch failed: the server could not be reached. Any other TypeError is a mistake.
+      return vectorDriverTool.isFetchFailure(e) ? VectorUnavailableError : undefined;
     }
     if (status === 401 || status === 403) {
       return VectorAuthenticationError;

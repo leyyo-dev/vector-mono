@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DeveloperError, Injectable } from '@leyyo/core';
+import { DeveloperError, Injectable, logger } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import {
   InjectVector,
@@ -76,6 +76,29 @@ describe('[3.3] host', () => {
     expect(db.opened).toHaveLength(1);
     expect(db.opened[0]?.isClosed).toBe(true);
     expect(db.isConnected).toBe(false);
+  });
+
+  it('[3.3.5] a connection that fails to close is logged with its name; the others still close', async () => {
+    const broken = FakeStore.create('broken').configure({}).attach();
+    const other = FakeStore.create('other').configure({}).attach();
+    await broken.connect();
+    await other.connect();
+    const client = other.native;
+    broken.failClose = fakeLibraryError('other', 'disk full');
+    const lines = logger.$testCapture();
+    try {
+      await new VectorHost().close();
+    } finally {
+      logger.$testReset();
+    }
+    expect(client.isClosed).toBe(true);
+    const failed = lines.filter((l) => l.level === 'error');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({
+      message: 'a vector store failed to close',
+      fields: { store: 'broken' },
+    });
+    expect(failed[0]?.error).toBeDefined();
   });
 });
 

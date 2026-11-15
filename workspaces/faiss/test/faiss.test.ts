@@ -1,7 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { config, DeveloperError, envSource, registry, Sealed } from '@leyyo/core';
-import { VectorQueryError, vectors } from '@leyyo/vector';
+import {
+  VectorDatabaseError,
+  VectorQueryError,
+  vectors,
+  VectorUnavailableError,
+} from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_FAISS_CONFIG, VectorFaiss, VectorFaissConfig } from '@leyyo/vector-faiss';
 import { testKit } from '@leyyo/test';
@@ -118,5 +123,22 @@ describe('[3.2] config', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorFaissConfig)[] = ['folder', 'timeoutMs'];
     expect(fields.filter((f) => registry.has(VectorFaissConfig, sealed, f))).toEqual(['folder']);
+  });
+});
+
+describe('[3.3] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  it('[3.3.1] only a network code is VectorUnavailableError; a file or a Node.js ERR_* code is not', () => {
+    const store = VectorFaiss.create('errors').configure({}).attach();
+    const withCode = (code: string): Error => Object.assign(new Error(code), { code });
+    expect(store.mapError(withCode('ECONNRESET'))).toBeInstanceOf(VectorUnavailableError);
+    for (const code of ['ERR_INVALID_ARG_TYPE', 'ENOENT', 'ENOSPC', 'EACCES']) {
+      const mapped = store.mapError(withCode(code));
+      expect(mapped).toBeInstanceOf(VectorDatabaseError);
+      expect(mapped).not.toBeInstanceOf(VectorUnavailableError);
+    }
   });
 });

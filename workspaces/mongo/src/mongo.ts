@@ -94,8 +94,14 @@ interface VectorDocument {
 export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
   private readonly _library: VectorMongoNative | undefined;
   private readonly _shapes = new Map<string, IndexShape>();
-  private _store: DocumentMongodb | undefined;
-  private _isOwned = false;
+  /**
+   * The store of `@leyyo/document-mongodb` behind each client it opened, its own or a shared one. A client that opened after
+   * the timeout of connect stays here until `shut` closes it, so it never takes the live one's place.
+   */
+  private readonly _opened = new Map<
+    mongodb.Db,
+    { readonly store: DocumentMongodb; readonly isOwned: boolean }
+  >();
 
   /** The setup of a MongoDB vector store. */
   static create(name?: string): VectorMongoSetup {
@@ -118,7 +124,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
 
   /** The store of `@leyyo/document-mongodb` it works on, its own or a shared one, once it is open. */
   get store(): DocumentMongodb | undefined {
-    return this._store;
+    return this.isConnected ? this._opened.get(this.native)?.store : undefined;
   }
 
   /**
@@ -145,19 +151,23 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
         e instanceof DocumentUnavailableError ? VectorUnavailableError : VectorDatabaseError;
       throw cls.from(e, { store: this.name, op: 'connect' });
     }
-    this._store = store;
-    this._isOwned = shared === undefined;
-    return store.connected.db;
+    const db = store.connected.db;
+    this._opened.set(db, { store, isOwned: shared === undefined });
+    return db;
   }
 
-  protected async shut(): Promise<void> {
-    const store = this._store;
-    const isOwned = this._isOwned;
-    this._store = undefined;
-    this._isOwned = false;
-    this._shapes.clear();
-    if (isOwned) {
-      await store?.close();
+  protected async shut(native: mongodb.Db): Promise<void> {
+    // A late client of a shared store is the live one's client too: it stays open.
+    if (this.isConnected && this.native === native) {
+      return;
+    }
+    const opened = this._opened.get(native);
+    this._opened.delete(native);
+    if (!this.isConnected) {
+      this._shapes.clear();
+    }
+    if (opened?.isOwned === true) {
+      await opened.store.close();
     }
   }
 

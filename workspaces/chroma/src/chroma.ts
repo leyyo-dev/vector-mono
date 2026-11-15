@@ -23,6 +23,7 @@ import {
   type VectorSearch,
   type VectorSettings,
   type VectorHook,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorChromaConfig, type VectorChromaOptions } from './config/chroma.config.ts';
 
@@ -276,7 +277,10 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
     if (!(e instanceof Error)) {
       return undefined;
     }
-    return ERRORS[e.name] ?? (e instanceof TypeError ? VectorUnavailableError : undefined);
+    // fetch failed: the server could not be reached. Any other TypeError is a mistake.
+    return (
+      ERRORS[e.name] ?? (vectorDriverTool.isFetchFailure(e) ? VectorUnavailableError : undefined)
+    );
   }
 
   /** The conditions in Chroma's form, joined with `$and` when there are several. */
