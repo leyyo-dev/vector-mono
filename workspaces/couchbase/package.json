@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-couchbase",
-  "version": "4.1.18",
+  "version": "2.0.0",
   "description": "The Couchbase (vector indexes of Couchbase 8) driver of the Leyyo vector base, on a store of @leyyo/document-couchbase",
   "keywords": [
     "leyyo",
@@ -55,15 +55,15 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.190",
-    "@leyyo/vector": "^4.1.0",
-    "@leyyo/document": "^4.1.45",
-    "@leyyo/document-couchbase": "^4.1.45"
+    "@leyyo/core": "^2.0.0",
+    "@leyyo/vector": "^2.0.0",
+    "@leyyo/document": "^2.0.0",
+    "@leyyo/document-couchbase": "^2.0.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.223",
+    "@leyyo/core": "^2.0.0",
     "@leyyo/vector": "*",
-    "@leyyo/document": "^4.1.45",
-    "@leyyo/document-couchbase": "^4.1.45"
+    "@leyyo/document": "^2.0.0",
+    "@leyyo/document-couchbase": "^2.0.0"
   }
 }
