@@ -42,17 +42,21 @@ VectorFaiss.configure(VECTOR_FAISS_CONFIG); // reads VECTOR_FAISS_*
 VectorFaiss.named('docs').configure({ folder: './data/faiss' }); // {} for memory only
 ```
 
-| Key                       | Option      | Meaning                                                    |
-| ------------------------- | ----------- | ---------------------------------------------------------- |
-| `VECTOR_FAISS_FOLDER`     | `folder`    | the folder of the collections; in memory only when missing |
-| `VECTOR_FAISS_TIMEOUT_MS` | `timeoutMs` | how long a call may take                                   |
+| Key                             | Option           | Meaning                                                                       |
+| ------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
+| `VECTOR_FAISS_FOLDER`           | `folder`         | the folder of the collections; in memory only when missing                    |
+| `VECTOR_FAISS_TIMEOUT_MS`       | `timeoutMs`      | how long a call may take                                                      |
+| `VECTOR_FAISS_SAVE_INTERVAL_MS` | `saveIntervalMs` | how long after a change the collections are written; 60000, `0` only at close |
 
 The config is read only when a store uses it. A store named other than `main` reads
 `VECTOR_FAISS_<NAME>_*` (`VECTOR_FAISS_DOCS_FOLDER`).
 
 Every collection is an exact flat index, built again on the first query after a change. Faiss has
-no filters, so queries take none. With a folder, the collections are read at connect and written
-at close, each to a temporary file renamed over the old one, so a crash never leaves half a file. A
+no filters, so queries take none. With a folder, the collections are read at connect, the changed
+ones written `saveIntervalMs` after a change (a minute by default, so a crash or a kill loses at
+most the writes of that time; `0` writes only at close), and all of them written at close, each to
+a temporary file renamed over the old one, so a crash never leaves half a file. A write that fails
+is logged as an error, never stops the other files, and is tried again after the next interval. A
 file that cannot be read at connect is logged as an error and its collection left out; the store
 opens with the others.
 
@@ -60,10 +64,11 @@ opens with the others.
 
 ## Environment variables
 
-| Key                       | Type                 | Default    | Secret | Aliases |
-| ------------------------- | -------------------- | ---------- | ------ | ------- |
-| `VECTOR_FAISS_FOLDER`     | text \| undefined    | (optional) |        |         |
-| `VECTOR_FAISS_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+| Key                             | Type                 | Default    | Secret | Aliases |
+| ------------------------------- | -------------------- | ---------- | ------ | ------- |
+| `VECTOR_FAISS_FOLDER`           | text \| undefined    | (optional) |        |         |
+| `VECTOR_FAISS_TIMEOUT_MS`       | integer \| undefined | (optional) |        |         |
+| `VECTOR_FAISS_SAVE_INTERVAL_MS` | integer \| undefined | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

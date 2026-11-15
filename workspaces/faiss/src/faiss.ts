@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { logger, type HookSet } from '@leyyo/core';
+import { BaseError, logger, type HookSet } from '@leyyo/core';
 import faiss from 'faiss-node';
 import {
   VectorQueryError,
@@ -16,7 +16,11 @@ import {
   type VectorHook,
   vectorDriverTool,
 } from '@leyyo/vector';
-import { VectorFaissConfig, type VectorFaissOptions } from './config/faiss.config.ts';
+import {
+  VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS,
+  VectorFaissConfig,
+  type VectorFaissOptions,
+} from './config/faiss.config.ts';
 
 /** The setup of `VectorFaiss`: `.configure(...)`, `.attach()`. */
 export class VectorFaissSetup extends VectorSetup<VectorFaiss, VectorFaissOptions> {}
@@ -53,10 +57,21 @@ interface CollectionFile {
  * only). Every collection is an exact flat index (L2, or inner product for `cosine` and
  * `dot`, `cosine` on unit vectors) with the records next to it; the index is built again on the
  * first query after a change. Faiss has no filters, so queries take none. With a folder, the
- * collections are read at connect and written at close.
+ * collections are read at connect, written `saveIntervalMs` (a minute by default) after a change,
+ * so a crash loses at most the writes of that time, and written at close. Each file is written
+ * beside its place and renamed over it, so a crash never leaves half a file; a write that fails is
+ * logged and tried again after the next interval.
  */
 export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   override readonly hasFilter: boolean = false;
+  /** The collections of the open store, for the writes after a change. */
+  private _data: FaissData | undefined;
+  /** The collections changed since they were last written. */
+  private readonly _dirty = new Set<string>();
+  /** The write after a change, while it waits. */
+  private _timer: NodeJS.Timeout | undefined;
+  /** The writes running, one after the other. */
+  private _saving: Promise<void> = Promise.resolve();
 
   /** The setup of a Faiss store. */
   static create(name?: string): VectorFaissSetup {
@@ -101,24 +116,128 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
         });
       }
     }
+    this._data = data;
+    this._dirty.clear();
     return data;
   }
 
   protected async shut(native: FaissData): Promise<void> {
+    clearTimeout(this._timer);
+    this._timer = undefined;
+    this._dirty.clear();
+    if (this._data === native) {
+      this._data = undefined;
+    }
+    // A write after a change that runs ends first, so the last state is written last.
+    await this._saving;
     const folder = this._folderOf();
     if (folder !== undefined) {
-      for (const [name, collection] of native) {
-        const saved: CollectionFile = {
-          shape: collection.shape,
-          records: [...collection.records.values()],
-        };
-        // Written beside the file and renamed over it: a crash never leaves half a file.
-        const target = join(folder, `${name}.json`);
-        await writeFile(`${target}.tmp`, JSON.stringify(saved));
-        await rename(`${target}.tmp`, target);
-      }
+      await this._write(folder, native, [...native.keys()]);
     }
     native.clear();
+  }
+
+  /**
+   * Notes a change of a collection: with a folder and a `saveIntervalMs` above `0`, the changed
+   * collections are written once that time has passed since the first change.
+   */
+  private _changed(collection: string): void {
+    if (this._folderOf() === undefined) {
+      return;
+    }
+    this._dirty.add(collection);
+    this._schedule();
+  }
+
+  /** Starts the wait for the next write, unless one waits already or writes run only at close. */
+  private _schedule(): void {
+    const interval = this.resolved().saveIntervalMs ?? VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS;
+    if (this._timer !== undefined || !(interval > 0) || this._dirty.size === 0) {
+      return;
+    }
+    this._timer = setTimeout(() => {
+      this._timer = undefined;
+      void this._flush();
+    }, interval);
+    // A store that waits to write never keeps the process alive; close writes the rest.
+    this._timer.unref();
+  }
+
+  /** Writes the changed collections, after the writes that run; never rejects. */
+  private _flush(): Promise<void> {
+    const run = this._saving.then(async () => {
+      const data = this._data;
+      const folder = this._folderOf();
+      if (data === undefined || folder === undefined) {
+        return;
+      }
+      const names = [...this._dirty].filter((n) => data.has(n));
+      this._dirty.clear();
+      const failed = await this._write(folder, data, names);
+      // Tried again after the next interval, unless a change notes it first.
+      for (const name of failed) {
+        if (data.has(name)) {
+          this._dirty.add(name);
+        }
+      }
+      this._schedule();
+    });
+    // The writes log their own failures; this only keeps a mistake from rejecting the chain.
+    const settled = run.catch((e: unknown) => {
+      log.error('The collections of Faiss could not be written', BaseError.cast(e), {
+        store: this.name,
+      });
+    });
+    this._saving = settled;
+    return settled;
+  }
+
+  /**
+   * Writes collections of `data` to their files, each beside its file and renamed over it, so a
+   * crash never leaves half a file. One that fails is logged and never stops the others.
+   * @returns The names of those that failed.
+   */
+  private async _write(
+    folder: string,
+    data: FaissData,
+    names: readonly string[],
+  ): Promise<string[]> {
+    // The content is taken at once: a change while the files are written waits for the next one.
+    const texts = names.flatMap((name): [string, string][] => {
+      const collection = data.get(name);
+      if (collection === undefined) {
+        return [];
+      }
+      const saved: CollectionFile = {
+        shape: collection.shape,
+        records: [...collection.records.values()],
+      };
+      return [[name, JSON.stringify(saved)]];
+    });
+    const results = await Promise.allSettled(
+      texts.map(async ([name, text]) => {
+        const target = join(folder, `${name}.json`);
+        await writeFile(`${target}.tmp`, text);
+        await rename(`${target}.tmp`, target);
+      }),
+    );
+    const failed: string[] = [];
+    results.forEach((result, index) => {
+      const name = texts[index]?.[0] ?? '';
+      if (result.status === 'rejected') {
+        failed.push(name);
+        log.error(
+          'A collection of Faiss could not be written to its file',
+          BaseError.cast(result.reason),
+          {
+            store: this.name,
+            collection: name,
+            file: join(folder, `${name}.json`),
+          },
+        );
+      }
+    });
+    return failed;
   }
 
   /** The content of a collection file, `undefined` when it is no JSON or not of that shape. */
@@ -157,13 +276,17 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     shape: VectorCollectionShape,
   ): Promise<void> {
     native.set(collection, { shape, records: new Map(), ids: [], index: undefined });
+    this._changed(collection);
     return Promise.resolve();
   }
 
   protected async removeCollection(native: FaissData, collection: string): Promise<void> {
     native.delete(collection);
+    this._dirty.delete(collection);
     const folder = this._folderOf();
     if (folder !== undefined) {
+      // A write that runs could put the file back after it is removed.
+      await this._saving;
       await rm(join(folder, `${collection}.json`), { force: true });
     }
   }
@@ -188,6 +311,7 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
       });
     }
     target.index = undefined;
+    this._changed(collection);
     return Promise.resolve();
   }
 
@@ -210,6 +334,7 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
       target.records.delete(id);
     }
     target.index = undefined;
+    this._changed(collection);
     return Promise.resolve();
   }
 

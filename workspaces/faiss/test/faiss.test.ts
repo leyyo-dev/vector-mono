@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
-import { config, DeveloperError, envSource, registry, Sealed } from '@leyyo/core';
+import { config, DeveloperError, envSource, logger, registry, Sealed } from '@leyyo/core';
 import {
   VectorDatabaseError,
   VectorQueryError,
@@ -10,7 +10,12 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_FAISS_CONFIG, VectorFaiss, VectorFaissConfig } from '@leyyo/vector-faiss';
+import {
+  VECTOR_FAISS_CONFIG,
+  VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS,
+  VectorFaiss,
+  VectorFaissConfig,
+} from '@leyyo/vector-faiss';
 import { testKit } from '@leyyo/test';
 import { vitestKit } from '@leyyo/test/vitest';
 
@@ -87,6 +92,85 @@ describe('[3.1] Faiss', () => {
     assert.equal(await store.count('docs'), 1);
     await store.close();
   });
+
+  test('[3.1.4] writes the changed collections saveIntervalMs after a change, before any close', async () => {
+    assert.equal(VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS, 60_000);
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('saved')
+      .configure({ folder: own.path, saveIntervalMs: 20 })
+      .attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+    // Not yet: the write waits for the interval.
+    assert.equal(existsSync(own.pathOf('docs.json')), false);
+    await vi.waitFor(() => {
+      testMatch.like(JSON.parse(readFileSync(own.pathOf('docs.json'), 'utf8')), {
+        records: [{ id: 'a' }],
+      });
+    });
+    await store.delete('docs', ['a']);
+    await vi.waitFor(() => {
+      const saved = JSON.parse(readFileSync(own.pathOf('docs.json'), 'utf8')) as {
+        records: unknown[];
+      };
+      assert.equal(saved.records.length, 0);
+    });
+    // What a crash leaves: the files of the last write, no temporary one.
+    testMatch.same(readdirSync(own.path), ['docs.json']);
+    const reopened = VectorFaiss.create('reopened').configure({ folder: own.path }).attach();
+    await reopened.connect();
+    assert.equal(await reopened.count('docs'), 0);
+    await reopened.close();
+    await store.close();
+  });
+
+  test('[3.1.5] with saveIntervalMs 0 the collections are written only at close', async () => {
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('closing')
+      .configure({ folder: own.path, saveIntervalMs: 0 })
+      .attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(existsSync(own.pathOf('docs.json')), false);
+    await store.close();
+    assert.equal(existsSync(own.pathOf('docs.json')), true);
+  });
+
+  test('[3.1.6] a write that fails is logged, leaves the others, and is tried again after the interval', async () => {
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('failing')
+      .configure({ folder: own.path, saveIntervalMs: 20 })
+      .attach();
+    await store.connect();
+    // A folder where the temporary file goes: its write fails.
+    mkdirSync(own.pathOf('bad.json.tmp'));
+    const lines = logger.$testCapture();
+    try {
+      await store.createCollection('bad', { dimension: 2 });
+      await store.createCollection('good', { dimension: 2 });
+      await vi.waitFor(() => {
+        assert.equal(existsSync(own.pathOf('good.json')), true);
+        assert.ok(lines.some((l) => l.level === 'error'));
+      });
+      testMatch.like(
+        lines.find((l) => l.level === 'error'),
+        {
+          message: 'A collection of Faiss could not be written to its file',
+          fields: { store: 'failing', collection: 'bad' },
+        },
+      );
+      rmSync(own.pathOf('bad.json.tmp'), { recursive: true });
+      await vi.waitFor(() => {
+        assert.equal(existsSync(own.pathOf('bad.json')), true);
+      });
+    } finally {
+      logger.$testReset();
+    }
+    await store.close();
+  });
 });
 
 describe('[3.2] config', () => {
@@ -129,6 +213,14 @@ describe('[3.2] config', () => {
       fields.filter((f) => registry.has(VectorFaissConfig, sealed, f)),
       ['folder'],
     );
+  });
+
+  test('[3.2.5] reads VECTOR_FAISS_SAVE_INTERVAL_MS, a tuning field that is not sealed', () => {
+    vi.stubEnv('VECTOR_FAISS_SAVE_INTERVAL_MS', '5000');
+    const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    testMatch.like(store.$leyyo.options(), { saveIntervalMs: 5000 });
+    assert.equal(registry.has(VectorFaissConfig, registry.get(Sealed), 'saveIntervalMs'), false);
   });
 });
 
