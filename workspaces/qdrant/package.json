@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-qdrant",
-  "version": "4.1.18",
+  "version": "4.1.19",
   "description": "The Qdrant driver of the Leyyo vector base, on @qdrant/js-client-rest",
   "keywords": [
     "leyyo",

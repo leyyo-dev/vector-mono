@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-/** Name-based UUIDs of version 5 (SHA-1), as RFC 9562 (formerly RFC 4122) defines them. */
+/**
+ * Name-based UUIDs of version 5 (SHA-1), as RFC 9562 (formerly RFC 4122) defines them.
+ * @see RFC 9562
+ */
 export interface UuidV5 {
   /**
    * The UUID v5 of a name in a namespace: the SHA-1 of the namespace's 16 bytes and the name's
