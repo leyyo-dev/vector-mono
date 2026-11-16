@@ -1,8 +1,10 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorDatabaseError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws';
 
@@ -97,5 +99,55 @@ describe('[3.2] config', () => {
       fields.filter((f) => registry.has(VectorAwsConfig, sealed, f)),
       ['bucket', 'region', 'endpoint'],
     );
+  });
+});
+
+describe('[3.3] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  test('[3.3.1] a 500 of the service is VectorDatabaseError; only an unavailable service marks it down', () => {
+    const store = VectorAws.create('errors').configure(NOWHERE).attach();
+    const named = (name: string): Error => Object.assign(new Error(name), { name });
+    const error = store.mapError(named('InternalServerException'));
+    assert.ok(error instanceof VectorDatabaseError);
+    assert.ok(!(error instanceof VectorUnavailableError));
+    assert.ok(
+      store.mapError(named('ServiceUnavailableException')) instanceof VectorUnavailableError,
+    );
+  });
+});
+
+describe('[3.4] the signal of a call', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  test('[3.4.1] a request of S3 Vectors is aborted at timeoutMs, so the server sees it end', async () => {
+    const closed: number[] = [];
+    // A server that takes every request and never answers.
+    const server = createServer((request) => {
+      request.on('close', () => closed.push(Date.now()));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${String(port)}`;
+    try {
+      const startedAt = Date.now();
+      const store = VectorAws.create('hung')
+        .configure({ ...NOWHERE, endpoint: url, timeoutMs: 200 })
+        .native(NOWHERE_CLIENT)
+        .attach();
+      await assert.rejects(store.connect(), VectorUnavailableError);
+      for (let tries = 0; tries < 50 && closed.length === 0; tries++) {
+        await testTool.settle(20);
+      }
+      assert.equal(closed.length, 1);
+      assert.ok((closed[0] ?? 0) - startedAt < 2000);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

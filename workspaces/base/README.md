@@ -53,7 +53,9 @@ Every driver is `Vector{Driver}` and extends `VectorBase`; its setup takes one `
 (the options, or the config's token, class or an arrow returning it, read at bootstrap), an
 optional `.native(...)` with the library's own options, and `.attach()`. The name is `main` without
 one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an option of every driver
-(`VECTOR_{DRIVER}_TIMEOUT_MS`; 5 minutes by default, `0` for no limit). The drivers on another Leyyo package (PostgreSQL, SQLite,
+(`VECTOR_{DRIVER}_TIMEOUT_MS`; 5 minutes by default, `0` for no limit). Each call gets an abort
+signal of its own (`callSignal` of a driver, with `callTimeLeftMs`), aborted when the call runs out
+of its time; a driver hands it to its library where that takes one, so the request ends too. The drivers on another Leyyo package (PostgreSQL, SQLite,
 MongoDB, Couchbase, Redis) fall back to that package's keys (secrets excepted) and share an
 attached connection with the same parameters (`dsr.5`).
 

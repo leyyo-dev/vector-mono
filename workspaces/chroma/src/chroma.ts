@@ -12,6 +12,7 @@ import {
   VectorQuotaError,
   VectorSetup,
   VectorBase,
+  VectorTimeoutError,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -72,9 +73,9 @@ const OPERATORS = {
   'not-in': '$nin',
 } as const;
 
+/** The client's error classes; `ChromaServerError` (any other status) is read by its status. */
 const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   ChromaConnectionError: VectorUnavailableError,
-  ChromaServerError: VectorUnavailableError,
   ChromaUnauthorizedError: VectorAuthenticationError,
   ChromaForbiddenError: VectorAuthenticationError,
   ChromaQuotaExceededError: VectorQuotaError,
@@ -91,6 +92,10 @@ const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
  * A Chroma store: `VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach()` reads
  * `VECTOR_CHROMA_*`, `.configure({ host, port })` takes the options. A collection is a Chroma
  * collection without an embedding function; the vectors come from the application.
+ *
+ * A call that runs out of `timeoutMs` is not cancelled on the wire: the Chroma client takes no
+ * abort signal and no fetch of its own per request (`fetchOptions` is fixed when it is made), so
+ * the request runs on until Chroma answers.
  */
 export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> {
   private readonly _library: VectorChromaNative;
@@ -276,6 +281,16 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
     if (!(e instanceof Error)) {
       return undefined;
+    }
+    if (e.name === 'ChromaServerError') {
+      // Every status the client does not name (5xx): a proxy without Chroma behind it answers
+      // `502: Bad Gateway` or `503: ...` and is down, `504: ...` ran out of time; any other answer of
+      // the server is a VectorDatabaseError that leaves the connection up.
+      const status = /^(\d{3}): /.exec(e.message)?.[1];
+      if (status === '502' || status === '503') {
+        return VectorUnavailableError;
+      }
+      return status === '504' ? VectorTimeoutError : undefined;
     }
     // fetch failed: the server could not be reached. Any other TypeError is a mistake.
     return (

@@ -231,7 +231,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
           upsert: true,
         },
       })),
-      { ordered: false },
+      { ordered: false, ...this._serverLimit() },
     );
   }
 
@@ -243,7 +243,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     await this._indexShapeOf(native, collection, 'get');
     const found = await native
       .collection<VectorDocument>(collection)
-      .find({ _id: { $in: [...ids] } })
+      .find({ _id: { $in: [...ids] } }, this._serverLimit())
       .toArray();
     return found.map((d) => ({
       id: d._id,
@@ -258,7 +258,9 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     ids: readonly string[],
   ): Promise<void> {
     await this._indexShapeOf(native, collection, 'delete');
-    await native.collection<VectorDocument>(collection).deleteMany({ _id: { $in: [...ids] } });
+    await native
+      .collection<VectorDocument>(collection)
+      .deleteMany({ _id: { $in: [...ids] } }, this._serverLimit());
   }
 
   protected async searchRecords(
@@ -272,25 +274,28 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     }
     const found = await native
       .collection<VectorDocument>(collection)
-      .aggregate<VectorDocument>([
-        {
-          $vectorSearch: {
-            index: INDEX,
-            path: 'embedding',
-            queryVector: [...search.vector],
-            numCandidates: Math.min(Math.max(search.limit * 20, 100), 10_000),
-            limit: search.limit,
-            ...(search.filter.length === 0 ? {} : { filter: this._filterOf(search.filter) }),
+      .aggregate<VectorDocument>(
+        [
+          {
+            $vectorSearch: {
+              index: INDEX,
+              path: 'embedding',
+              queryVector: [...search.vector],
+              numCandidates: Math.min(Math.max(search.limit * 20, 100), 10_000),
+              limit: search.limit,
+              ...(search.filter.length === 0 ? {} : { filter: this._filterOf(search.filter) }),
+            },
           },
-        },
-        {
-          $project: {
-            metadata: 1,
-            score: { $meta: 'vectorSearchScore' },
-            ...(search.includeVectors ? { embedding: 1 } : {}),
+          {
+            $project: {
+              metadata: 1,
+              score: { $meta: 'vectorSearchScore' },
+              ...(search.includeVectors ? { embedding: 1 } : {}),
+            },
           },
-        },
-      ])
+        ],
+        this._serverLimit(),
+      )
       .toArray();
     return found.map((d) => ({
       id: d._id,
@@ -302,7 +307,16 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
 
   protected async countRecords(native: mongodb.Db, collection: string): Promise<number> {
     await this._indexShapeOf(native, collection, 'count');
-    return native.collection(collection).countDocuments();
+    return native.collection(collection).countDocuments({}, this._serverLimit());
+  }
+
+  /**
+   * The limit of the call as the server's own (`maxTimeMS`), so MongoDB stops the work when the
+   * call gives up instead of running it to its end; nothing when `timeoutMs` is `0`.
+   */
+  private _serverLimit(): { maxTimeMS?: number } {
+    const timeoutMs = this.callTimeoutMs;
+    return timeoutMs === undefined ? {} : { maxTimeMS: timeoutMs };
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {

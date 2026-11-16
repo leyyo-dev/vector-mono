@@ -11,7 +11,15 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
-import { VECTOR_MILVUS_CONFIG, VectorMilvus, VectorMilvusConfig } from '@leyyo/vector-milvus';
+import {
+  milvus,
+  VECTOR_MILVUS_CONFIG,
+  VectorMilvus,
+  VectorMilvusConfig,
+} from '@leyyo/vector-milvus';
+
+const { MilvusClient } = milvus;
+type MilvusClient = InstanceType<typeof MilvusClient>;
 
 // Runs against a server when VECTOR_MILVUS_ADDRESS is set (host:19530, with VECTOR_MILVUS_TOKEN
 // when it checks users); skipped otherwise.
@@ -52,6 +60,34 @@ describe('[3.1] Milvus', () => {
     assert.ok(store.mapError(grpc(4)) instanceof VectorTimeoutError);
     assert.ok(store.mapError(grpc(14)) instanceof VectorUnavailableError);
   });
+
+  test('[3.1.3] the gRPC deadline of a request is timeoutMs, so Milvus cancels it; .native(...) may set its own', async () => {
+    /** The deadline of the client a failed connect opened and closed. */
+    const deadlineOf = async (store: VectorMilvus): Promise<unknown> => {
+      const closed: unknown[] = [];
+      const spy = vi.spyOn(MilvusClient.prototype, 'closeConnection').mockImplementation(function (
+        this: MilvusClient,
+      ) {
+        closed.push((this as unknown as { timeout: unknown }).timeout);
+        return Promise.resolve(0 as never);
+      });
+      try {
+        await assert.rejects(store.connect(), VectorUnavailableError);
+      } finally {
+        spy.mockRestore();
+      }
+      return closed[0];
+    };
+    const own = VectorMilvus.create('deadline')
+      .configure({ address: '127.0.0.1:1', timeoutMs: 1500 })
+      .attach();
+    assert.equal(await deadlineOf(own), 1500);
+    const given = VectorMilvus.create('given')
+      .configure({ address: '127.0.0.1:1', timeoutMs: 3000 })
+      .native({ timeout: 1000 })
+      .attach();
+    assert.equal(await deadlineOf(given), 1000);
+  }, 30_000);
 });
 
 describe('[3.2] config', () => {

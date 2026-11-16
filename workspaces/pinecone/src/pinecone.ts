@@ -73,10 +73,30 @@ const OPERATORS = {
 /** The dense vector field of every index. */
 const VECTOR_FIELD = 'values';
 
+/**
+ * How many ids one call of Pinecone takes: fetch and delete take at most 1,000; an upsert at most
+ * 1,000 records and 2 MB, so records go 100 at a time (Pinecone's advice for large vectors).
+ */
+const ID_BATCH = 1000;
+const UPSERT_BATCH = 100;
+
+/** Splits a list into parts of at most `size`. */
+function chunksOf<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
+  }
+  return chunks;
+}
+
+/**
+ * The SDK's error classes. A 500 of the server (`PineconeInternalServerError`) is an answer: a
+ * VectorDatabaseError that leaves the connection up; only an unreachable or unavailable (503)
+ * service is down.
+ */
 const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   PineconeConnectionError: VectorUnavailableError,
   PineconeRequestError: VectorUnavailableError,
-  PineconeInternalServerError: VectorUnavailableError,
   PineconeUnavailableError: VectorUnavailableError,
   PineconeTimeoutError: VectorTimeoutError,
   PineconeMaxRetriesExceededError: VectorUnavailableError,
@@ -139,11 +159,31 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     }
     const client = new Pinecone({
       ...this._library,
+      fetchApi: this._fetchOf(this._library.fetchApi),
       apiKey,
       ...(controllerHostUrl === undefined ? {} : { controllerHostUrl }),
     });
     await client.indexes.list();
     return client;
+  }
+
+  /**
+   * The fetch of the client (the one of `.native(...)`, else the global one) with the abort signal
+   * of the call (`callSignal`) on every request, joined with a signal the library gives itself:
+   * a request the caller gave up on (the call's `timeoutMs`) is cancelled instead of left running.
+   * The signal is found when the request starts, so one client serves every call.
+   */
+  private _fetchOf(given: typeof fetch | undefined): typeof fetch {
+    const base = given ?? ((input, init) => globalThis.fetch(input, init));
+    return (input, init) => {
+      const call = this.callSignal;
+      if (call === undefined) {
+        return base(input, init);
+      }
+      const own = init?.signal ?? undefined;
+      const signal = own === undefined ? call : AbortSignal.any([own, call]);
+      return base(input, { ...init, signal });
+    };
   }
 
   protected shut(): Promise<void> {
@@ -192,13 +232,15 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     records: readonly VectorRecord[],
   ): Promise<void> {
     const { index } = await this._indexOf(native, collection);
-    await index.upsert({
-      records: records.map((r) => ({
-        id: r.id,
-        values: [...r.vector],
-        ...(Object.keys(r.metadata ?? {}).length === 0 ? {} : { metadata: { ...r.metadata } }),
-      })),
-    });
+    for (const chunk of chunksOf(records, UPSERT_BATCH)) {
+      await index.upsert({
+        records: chunk.map((r) => ({
+          id: r.id,
+          values: [...r.vector],
+          ...(Object.keys(r.metadata ?? {}).length === 0 ? {} : { metadata: { ...r.metadata } }),
+        })),
+      });
+    }
   }
 
   protected async fetchRecords(
@@ -207,12 +249,18 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
     const { index } = await this._indexOf(native, collection);
-    const { records } = await index.fetch({ ids: [...ids] });
-    return Object.values(records).map((r) => ({
-      id: r.id,
-      vector: r.values ?? [],
-      metadata: (r.metadata ?? {}) as VectorMetadata,
-    }));
+    const found: VectorRecord[] = [];
+    for (const chunk of chunksOf(ids, ID_BATCH)) {
+      const { records } = await index.fetch({ ids: chunk });
+      for (const r of Object.values(records)) {
+        found.push({
+          id: r.id,
+          vector: r.values ?? [],
+          metadata: (r.metadata ?? {}) as VectorMetadata,
+        });
+      }
+    }
+    return found;
   }
 
   protected async deleteRecords(
@@ -221,7 +269,9 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     ids: readonly string[],
   ): Promise<void> {
     const { index } = await this._indexOf(native, collection);
-    await index.deleteMany({ ids: [...ids] });
+    for (const chunk of chunksOf(ids, ID_BATCH)) {
+      await index.deleteMany({ ids: chunk });
+    }
   }
 
   protected async searchRecords(

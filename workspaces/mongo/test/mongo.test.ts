@@ -95,3 +95,90 @@ describe('[3.1] MongoDB', () => {
     });
   });
 });
+
+describe('[3.2] server limits', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  /** A fake database with one collection of a known index: it records the options of each call. */
+  const dbOf = () => {
+    const options: Record<string, unknown> = {};
+    const cursor = (value: unknown[]) => ({ toArray: () => Promise.resolve(value) });
+    const collection = {
+      listSearchIndexes: () =>
+        cursor([
+          {
+            latestDefinition: {
+              fields: [{ type: 'vector', numDimensions: 2, similarity: 'cosine' }],
+            },
+          },
+        ]),
+      find: (_filter: unknown, given: unknown) => {
+        options['find'] = given;
+        return cursor([]);
+      },
+      aggregate: (_pipeline: unknown, given: unknown) => {
+        options['aggregate'] = given;
+        return cursor([]);
+      },
+      countDocuments: (_filter: unknown, given: unknown) => {
+        options['count'] = given;
+        return Promise.resolve(0);
+      },
+      deleteMany: (_filter: unknown, given: unknown) => {
+        options['delete'] = given;
+        return Promise.resolve({});
+      },
+      bulkWrite: (_operations: unknown, given: unknown) => {
+        options['upsert'] = given;
+        return Promise.resolve({});
+      },
+    };
+    const db = {
+      listCollections: () => cursor([{ name: 'docs' }]),
+      collection: () => collection,
+    };
+    return { db, options };
+  };
+
+  /** The protected members of a store the test calls with a fake database. */
+  interface Internals {
+    fetchRecords(n: unknown, c: string, ids: string[]): Promise<unknown>;
+    countRecords(n: unknown, c: string): Promise<unknown>;
+    deleteRecords(n: unknown, c: string, ids: string[]): Promise<unknown>;
+    upsertRecords(n: unknown, c: string, records: unknown[]): Promise<unknown>;
+    searchRecords(n: unknown, c: string, search: unknown): Promise<unknown>;
+  }
+
+  /** Every read and write of the store, on a fake database. */
+  const callsOf = (store: VectorMongo, db: unknown): Promise<unknown>[] => {
+    const s = store as unknown as Internals;
+    return [
+      s.fetchRecords(db, 'docs', ['a']),
+      s.countRecords(db, 'docs'),
+      s.deleteRecords(db, 'docs', ['a']),
+      s.upsertRecords(db, 'docs', [{ id: 'a', vector: [1, 0] }]),
+      s.searchRecords(db, 'docs', { vector: [1, 0], limit: 3, filter: [], includeVectors: false }),
+    ];
+  };
+
+  test('[3.2.1] every read and write carries timeoutMs as maxTimeMS, so the server stops it; 0 sends none', async () => {
+    const store = VectorMongo.create('limits')
+      .configure({ ...NOWHERE, timeoutMs: 1500 })
+      .attach();
+    const { db, options } = dbOf();
+    await Promise.all(callsOf(store, db));
+    for (const key of ['find', 'aggregate', 'count', 'delete', 'upsert']) {
+      testMatch.like(options[key], { maxTimeMS: 1500 }, key);
+    }
+    const off = VectorMongo.create('no-limit')
+      .configure({ ...NOWHERE, timeoutMs: 0 })
+      .attach();
+    const other = dbOf();
+    await Promise.all(callsOf(off, other.db));
+    for (const key of ['find', 'aggregate', 'count', 'delete']) {
+      assert.equal((other.options[key] as { maxTimeMS?: number }).maxTimeMS, undefined, key);
+    }
+  });
+});

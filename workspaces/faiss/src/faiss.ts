@@ -91,6 +91,7 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   }
 
   protected async open(): Promise<FaissData> {
+    this.checkLimitOption('saveIntervalMs', this.resolved().saveIntervalMs);
     const data: FaissData = new Map();
     const folder = this._folderOf();
     if (folder === undefined) {
@@ -98,6 +99,16 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     }
     await mkdir(folder, { recursive: true });
     for (const file of await readdir(folder)) {
+      if (file.endsWith('.json.tmp')) {
+        // Half a file of a write a crash cut off; its collection file is the last whole one.
+        await rm(join(folder, file), { force: true }).catch((e: unknown) => {
+          log.warn('A temporary file of Faiss cannot be removed', BaseError.cast(e), {
+            store: this.name,
+            file: join(folder, file),
+          });
+        });
+        continue;
+      }
       if (file.endsWith('.json')) {
         const saved = this._parseFile(await readFile(join(folder, file), 'utf8'));
         if (saved === undefined) {

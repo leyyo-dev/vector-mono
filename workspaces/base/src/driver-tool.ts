@@ -1,21 +1,7 @@
+import { networkErrors } from '@leyyo/core';
+
 /** A metadata field name every store takes: a letter, then letters, digits or `_`, 64 at most. */
 const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-
-/**
- * Error codes of Node.js sockets and name lookups for a connection that broke or could not be
- * made. Any other code (`ERR_INVALID_ARG_TYPE`, `ENOENT`, ...) is no sign of the network.
- */
-const NETWORK_CODES: ReadonlySet<string> = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ECONNABORTED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'ETIMEDOUT',
-  'EPIPE',
-]);
 
 /**
  * What the drivers and layers of the package share: `vectorDriverTool.isFieldName(key)`,
@@ -26,7 +12,7 @@ export interface VectorDriverTool {
   /** Whether a metadata field name is one every store takes (`[A-Za-z][A-Za-z0-9_]{0,63}`). */
   isFieldName(name: string): boolean;
 
-  /** Whether a Node.js socket error code (`ECONNREFUSED`, `EAI_AGAIN`, ...) says the connection broke. */
+  /** Whether a code is one of `networkErrors.codes` of `@leyyo/core` (`ECONNREFUSED`, `EAI_AGAIN`, ...). */
   isNetworkCode(code: unknown): boolean;
 
   /**
@@ -45,7 +31,7 @@ class VectorDriverToolImpl implements VectorDriverTool {
   }
 
   isNetworkCode(code: unknown): boolean {
-    return typeof code === 'string' && NETWORK_CODES.has(code);
+    return typeof code === 'string' && networkErrors.codes.has(code);
   }
 
   isFetchFailure(e: unknown): boolean {

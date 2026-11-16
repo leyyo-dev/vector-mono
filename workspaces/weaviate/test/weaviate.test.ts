@@ -124,6 +124,22 @@ describe('[3.3] errors', () => {
     assert.ok(bug instanceof VectorDatabaseError);
     assert.ok(!(bug instanceof VectorUnavailableError));
   });
+
+  test('[3.3.2] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError', () => {
+    const store = VectorWeaviate.create('statuses').configure({ httpHost: '127.0.0.1' }).attach();
+    const answer = (code: number): Error =>
+      Object.assign(new Error(`status ${String(code)}`), {
+        name: 'WeaviateUnexpectedStatusCodeError',
+        code,
+      });
+    for (const code of [500, 501]) {
+      const error = store.mapError(answer(code));
+      assert.ok(error instanceof VectorDatabaseError, String(code));
+      assert.ok(!(error instanceof VectorUnavailableError), String(code));
+    }
+    assert.ok(store.mapError(answer(502)) instanceof VectorUnavailableError);
+    assert.ok(store.mapError(answer(503)) instanceof VectorUnavailableError);
+  });
 });
 
 describe('[3.4] deleting records', () => {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
@@ -170,6 +170,36 @@ describe('[3.1] Faiss', () => {
       logger.$testReset();
     }
     await store.close();
+  });
+
+  test('[3.1.7] a temporary file a crash left is removed at the next connect; the collections open', async () => {
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('swept').configure({ folder: own.path }).attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+    await store.close();
+    writeFileSync(own.pathOf('docs.json.tmp'), '{"shape":');
+    await store.connect();
+    testMatch.same(readdirSync(own.path).sort(), ['docs.json']);
+    assert.equal(await store.count('docs'), 1);
+    await store.close();
+  });
+
+  test('[3.1.8] a saveIntervalMs that is no whole number from 0 to 2147483647 is refused at connect', async () => {
+    for (const saveIntervalMs of [-1, 0.5, 2_147_483_648]) {
+      const store = VectorFaiss.create('wrong-interval')
+        .configure({ folder: folder.path, saveIntervalMs })
+        .attach();
+      const error = await store.connect().then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      assert.ok(error instanceof DeveloperError);
+      assert.equal(error.code, 'leyyo.vector.invalid-option');
+      testMatch.like(error.params, { field: 'saveIntervalMs' });
+      vectors.$testReset();
+    }
   });
 });
 

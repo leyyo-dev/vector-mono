@@ -58,7 +58,8 @@ VectorPinecone.create('docs')
 
 A store named other than `main` reads `VECTOR_PINECONE_<NAME>_*`. `.native(...)` takes the rest of
 the client's options (headers, retries, a fetch of its own); the API key and the control plane of
-the options win.
+the options win. Every request carries the abort signal of its call (a given fetch is wrapped), so
+a call that runs out of `timeoutMs` cancels its request too.
 
 A collection is a Pinecone index (`my_docs` is `my-docs`), created managed on AWS `us-east-1`
 unless `cloud`, `region` or `environment` say otherwise, and waited for until it is ready.

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import {
   BaseError,
@@ -126,8 +127,10 @@ export interface VectorSearch {
 export interface VectorOptions {
   /**
    * How long a call may take; it fails with `VectorTimeoutError` after that (opening the connection
-   * with `VectorUnavailableError`), while the store may still finish it. 5 minutes by default
-   * (`dsr.10.3`); `0` turns the limit off.
+   * with `VectorUnavailableError`); the drivers pass it to the store as its own limit where the
+   * store has one (a gRPC deadline, `maxTimeMS`, `statement_timeout`, a request timeout), so the
+   * store stops the work too. 5 minutes by default (`dsr.10.3`); `0` turns the limit off; a whole
+   * number up to 2147483647, else connect fails with `leyyo.vector.invalid-option`.
    */
   readonly timeoutMs?: number | undefined;
 }
@@ -186,8 +189,18 @@ const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const COLLECTION = /^[a-z][a-z0-9_]{2,44}$/;
 const MAX_ID = 200;
 const MAX_LIMIT = 1000;
+/** The signal and the deadline of the call running now (`callSignal`, `callTimeLeftMs`). */
+interface CallScope {
+  readonly signal: AbortSignal;
+  readonly deadline: number | undefined;
+}
+
+const callScope = new AsyncLocalStorage<CallScope>();
+
 /** The limit of a call without `timeoutMs`: a ceiling that only stops a call that never ends. */
 const DEFAULT_TIMEOUT_MS = 300_000;
+/** The longest time `setTimeout` waits (about 24.8 days); a longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
 const ONE_VALUE: readonly VectorFilterOp[] = ['eq', 'not-eq', 'gt', 'gte', 'lt', 'lte'];
 const NUMBER_ONLY: readonly VectorFilterOp[] = ['gt', 'gte', 'lt', 'lte'];
 
@@ -290,9 +303,65 @@ export abstract class VectorBase<
   protected resolved(): O {
     if (this._vectorResolved === undefined) {
       const read = sourceSettings.read(this._vectorSettings, { area: 'vector', name: this.name });
-      this._vectorResolved = 'options' in read ? read.options : this.toOptions(read.config);
+      const options = 'options' in read ? read.options : this.toOptions(read.config);
+      this.checkLimitOption('timeoutMs', options.timeoutMs);
+      this._vectorResolved = options;
     }
     return this._vectorResolved;
+  }
+
+  /**
+   * Checks a time limit of the options: missing, or a whole number of milliseconds from `0` (no
+   * limit or off) to `max` (2147483647 by default, the longest timer of Node: a longer one fires at
+   * once). A driver checks its own limits with it when it opens.
+   * @throws {DeveloperError} `leyyo.vector.invalid-option`.
+   */
+  protected checkLimitOption(field: string, value: number | undefined, max = MAX_TIMER_MS): void {
+    if (value === undefined || (Number.isSafeInteger(value) && value >= 0 && value <= max)) {
+      return;
+    }
+    throw new DeveloperError(
+      'leyyo.vector.invalid-option',
+      'A limit of a vector store is a whole number from 0 to its maximum',
+      {
+        store: this.name,
+        field,
+        value,
+        max,
+        hint: 'A limit is a whole number of milliseconds; 0 turns it off. A negative, a fraction, NaN or Infinity cannot be honoured, and a time above 2147483647 ms would fire at once in Node.',
+        fix: `Give ${field} a whole number from 0 to ${String(max)} in the options or the config, or leave it out for the default.`,
+      },
+    );
+  }
+
+  /**
+   * The limit of one call in milliseconds (`timeoutMs`, 5 minutes by default); `undefined` when
+   * `0` turns it off. A driver passes it to its store as the store's own limit (a statement
+   * timeout, `maxTimeMS`, a request deadline), so the store stops the work when the call gives up.
+   */
+  protected get callTimeoutMs(): number | undefined {
+    const timeoutMs = this.resolved().timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    return timeoutMs > 0 ? timeoutMs : undefined;
+  }
+
+  /**
+   * The abort signal of the call running now, aborted (with its `VectorTimeoutError`) when the call
+   * runs out of `timeoutMs`; `undefined` outside a call or when `0` turns the limit off. A driver
+   * passes it to its library wherever that takes one, so a request the caller gave up on ends on
+   * the client side too. It is new for every call, so a listener the library adds never piles up.
+   */
+  protected get callSignal(): AbortSignal | undefined {
+    const scope = callScope.getStore();
+    return scope?.deadline === undefined ? undefined : scope.signal;
+  }
+
+  /**
+   * The milliseconds left of the call running now (at least 1); `undefined` outside a call or
+   * without a limit. A driver gives it to a library that takes a time instead of a signal.
+   */
+  protected get callTimeLeftMs(): number | undefined {
+    const deadline = callScope.getStore()?.deadline;
+    return deadline === undefined ? undefined : Math.max(1, deadline - Date.now());
   }
 
   /**
@@ -743,9 +812,14 @@ export abstract class VectorBase<
     call: () => Promise<T>,
     late?: (value: T) => Promise<void>,
   ): Promise<T> {
-    const timeoutMs = this.resolved().timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (!(timeoutMs > 0)) {
-      return call();
+    const timeoutMs = this.callTimeoutMs;
+    const controller = new AbortController();
+    // The call runs in its scope (its signal and deadline, `callSignal`); a synchronous throw of
+    // the driver is a rejection of the call, never an exception that leaves the timer behind.
+    const run = (deadline: number | undefined): Promise<T> =>
+      callScope.run({ signal: controller.signal, deadline }, async () => call());
+    if (timeoutMs === undefined) {
+      return run(undefined);
     }
     let timer: NodeJS.Timeout | undefined;
     const state = { isExpired: false };
@@ -753,10 +827,13 @@ export abstract class VectorBase<
       timer = setTimeout(() => {
         state.isExpired = true;
         const cls = op === 'connect' ? VectorUnavailableError : VectorTimeoutError;
-        reject(new cls({ store: this.name, op, timeoutMs }));
+        const error = new cls({ store: this.name, op, timeoutMs });
+        reject(error);
+        // The work the caller gave up ends too, where the library takes the signal.
+        controller.abort(error);
       }, timeoutMs);
     });
-    const pending = call();
+    const pending = run(Date.now() + timeoutMs);
     try {
       return await Promise.race([pending, expired]);
     } catch (e) {

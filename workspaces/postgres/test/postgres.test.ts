@@ -284,6 +284,31 @@ describe('[3.2] PostgreSQL statements', () => {
     assert.equal((error as DeveloperError).code, 'leyyo.vector.postgres.dimension');
     testMatch.same(pool.statements, []);
   });
+
+  test('[3.2.5] a timeoutMs below the pool statement_timeout is set on the server, so it cancels the statement', async () => {
+    const count = (store: VectorPostgres, pool: FakePool): Promise<unknown> =>
+      (store as unknown as { countRecords(n: unknown, c: string): Promise<unknown> }).countRecords(
+        pool,
+        'docs',
+      );
+    const short = VectorPostgres.create('short')
+      .configure({ ...NOWHERE, timeoutMs: 2000 })
+      .attach();
+    const pool = new FakePool();
+    await count(short, pool);
+    testMatch.same(pool.statements.slice(0, 2), ['BEGIN', 'SET LOCAL statement_timeout = 2000']);
+    assert.equal(pool.statements.at(-1), 'COMMIT');
+    const search = { vector: [1, 0], limit: 5, filter: [], includeVectors: false };
+    pool.statements.length = 0;
+    await internals(short).searchRecords(pool, 'docs', search);
+    assert.ok(pool.statements.includes('SET LOCAL statement_timeout = 2000'));
+    // The default limit equals the pool's 5 minutes: the pool's own statement_timeout cancels.
+    const plain = VectorPostgres.create('plain').configure(NOWHERE).attach();
+    const other = new FakePool();
+    await count(plain, other);
+    assert.equal(other.statements.length, 1);
+    assert.ok(other.statements[0]?.startsWith('SELECT count(*)'));
+  });
 });
 
 describe('[3.3] config', () => {

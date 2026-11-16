@@ -31,6 +31,7 @@ import {
   VectorSetup,
   VectorTimeoutError,
   VectorUnavailableError,
+  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorAwsConfig, type VectorAwsOptions } from './config/aws.config.ts';
 
@@ -71,6 +72,10 @@ const OPERATORS = {
 const WRITE_BATCH = 500;
 const READ_BATCH = 100;
 
+/**
+ * The SDK's error names. A 500 of the service (`InternalServerException`) is an answer: a
+ * VectorDatabaseError that leaves the connection up; only an unavailable service is down.
+ */
 const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   AccessDeniedException: VectorAuthenticationError,
   UnrecognizedClientException: VectorAuthenticationError,
@@ -80,7 +85,6 @@ const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   TooManyRequestsException: VectorQuotaError,
   ServiceQuotaExceededException: VectorQuotaError,
   ServiceUnavailableException: VectorUnavailableError,
-  InternalServerException: VectorUnavailableError,
   RequestTimeoutException: VectorTimeoutError,
   TimeoutError: VectorTimeoutError,
   NotFoundException: VectorQueryError,
@@ -165,12 +169,13 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   protected async check(native: S3VectorsClient): Promise<void> {
     await native.send(
       new ListIndexesCommand({ vectorBucketName: this.resolved().bucket, maxResults: 1 }),
+      this._sendOptions(),
     );
   }
 
   protected async existsCollection(native: S3VectorsClient, collection: string): Promise<boolean> {
     try {
-      await native.send(new GetIndexCommand(this._index(collection)));
+      await native.send(new GetIndexCommand(this._index(collection)), this._sendOptions());
       return true;
     } catch (e) {
       if (e instanceof Error && e.name === 'NotFoundException') {
@@ -192,11 +197,12 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
         dimension: shape.dimension,
         distanceMetric: shape.metric as AwsMetric,
       }),
+      this._sendOptions(),
     );
   }
 
   protected async removeCollection(native: S3VectorsClient, collection: string): Promise<void> {
-    await native.send(new DeleteIndexCommand(this._index(collection)));
+    await native.send(new DeleteIndexCommand(this._index(collection)), this._sendOptions());
   }
 
   protected async upsertRecords(
@@ -214,6 +220,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
             metadata: { ...r.metadata },
           })),
         }),
+        this._sendOptions(),
       );
     }
   }
@@ -232,6 +239,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
           returnData: true,
           returnMetadata: true,
         }),
+        this._sendOptions(),
       );
       for (const v of result.vectors ?? []) {
         found.push({
@@ -250,7 +258,10 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     ids: readonly string[],
   ): Promise<void> {
     for (const chunk of chunksOf(ids, WRITE_BATCH)) {
-      await native.send(new DeleteVectorsCommand({ ...this._index(collection), keys: chunk }));
+      await native.send(
+        new DeleteVectorsCommand({ ...this._index(collection), keys: chunk }),
+        this._sendOptions(),
+      );
     }
   }
 
@@ -268,6 +279,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
         returnDistance: true,
         ...(search.filter.length === 0 ? {} : { filter: this._filterOf(search.filter) }),
       }),
+      this._sendOptions(),
     );
     const matches = (result.vectors ?? []).map((v): VectorMatch => ({
       id: v.key ?? '',
@@ -296,11 +308,21 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
           maxResults: 1000,
           ...(nextToken === undefined ? {} : { nextToken }),
         }),
+        this._sendOptions(),
       );
       count += page.vectors?.length ?? 0;
       nextToken = page.nextToken;
     } while (nextToken !== undefined);
     return count;
+  }
+
+  /**
+   * The options of every request: the abort signal of the call (`callSignal`), so a request the
+   * caller gave up on (the call's `timeoutMs`) is cancelled instead of left running.
+   */
+  private _sendOptions(): { abortSignal?: AbortSignal } {
+    const signal = this.callSignal;
+    return signal === undefined ? {} : { abortSignal: signal };
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
@@ -309,10 +331,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     }
     const code = (e as { code?: unknown }).code;
     return (
-      ERRORS[e.name] ??
-      (typeof code === 'string' && /^(ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)/.test(code)
-        ? VectorUnavailableError
-        : undefined)
+      ERRORS[e.name] ?? (vectorDriverTool.isNetworkCode(code) ? VectorUnavailableError : undefined)
     );
   }
 

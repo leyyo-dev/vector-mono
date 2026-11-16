@@ -53,7 +53,8 @@ VectorAws.create('docs')
 
 A store named other than `main` reads `VECTOR_AWS_<NAME>_*`. The credentials come from the AWS
 SDK's default chain or `.native({ credentials })`; `.native(...)` takes every option of the
-`S3VectorsClient`, and the region and the endpoint of the options win.
+`S3VectorsClient`, and the region and the endpoint of the options win. Every request carries the
+abort signal of its call, so a call that runs out of `timeoutMs` cancels its request too.
 
 A collection is a vector index of the bucket (`my_docs` is `my-docs`); every metadata field is
 filterable. S3 Vectors has no dot product: collections are `cosine` or `euclidean`.

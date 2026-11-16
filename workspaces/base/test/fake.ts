@@ -63,6 +63,10 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   openGate: Promise<void> | undefined;
   /** Every client `open` gave. */
   readonly opened: FakeClient[] = [];
+  /** The `callSignal` and `callTimeLeftMs` the last call of the client saw. */
+  seen: { signal: AbortSignal | undefined; timeLeftMs: number | undefined } | undefined;
+  /** When set, the next call throws it synchronously, before any promise. */
+  throwNow: Error | undefined;
   override readonly hasFilter: boolean;
   override readonly metrics: readonly VectorMetric[];
 
@@ -176,7 +180,17 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   }
 
   /** Records the call, waits for `hold`, then throws `next` once or gives the value. */
-  private async _next<T>(native: FakeClient, call: string, value: T): Promise<T> {
+  private _next<T>(native: FakeClient, call: string, value: T): Promise<T> {
+    const now = this.throwNow;
+    this.throwNow = undefined;
+    if (now !== undefined) {
+      throw now;
+    }
+    this.seen = { signal: this.callSignal, timeLeftMs: this.callTimeLeftMs };
+    return this._answer(native, call, value);
+  }
+
+  private async _answer<T>(native: FakeClient, call: string, value: T): Promise<T> {
     native.calls.push(call);
     await native.hold;
     const error = native.next;

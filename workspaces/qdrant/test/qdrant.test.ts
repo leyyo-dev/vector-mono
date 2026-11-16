@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import {
   config,
   ConfigLoadError,
@@ -10,7 +12,12 @@ import {
   type SourceOpened,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
+import {
+  VectorDatabaseError,
+  vectors,
+  VectorTimeoutError,
+  VectorUnavailableError,
+} from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
 import { uuidV5 } from '../src/uuid-v5.ts';
@@ -236,5 +243,44 @@ describe('[3.5] errors', () => {
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
     assert.ok(bug instanceof VectorDatabaseError);
     assert.ok(!(bug instanceof VectorUnavailableError));
+  });
+
+  test('[3.5.2] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError', () => {
+    const store = VectorQdrant.create('statuses').configure({ url: 'http://127.0.0.1:1' }).attach();
+    const answer = (status: number): Error =>
+      Object.assign(new Error(`Unexpected Response: ${String(status)}`), { status });
+    for (const status of [500, 501, 507]) {
+      const error = store.mapError(answer(status));
+      assert.ok(error instanceof VectorDatabaseError, String(status));
+      assert.ok(!(error instanceof VectorUnavailableError), String(status));
+    }
+    assert.ok(store.mapError(answer(502)) instanceof VectorUnavailableError);
+    assert.ok(store.mapError(answer(503)) instanceof VectorUnavailableError);
+    assert.ok(store.mapError(answer(504)) instanceof VectorTimeoutError);
+  });
+
+  test('[3.5.3] a request is aborted at timeoutMs, so the server sees it end', async () => {
+    const closed: number[] = [];
+    // A server that takes every request and never answers.
+    const server = createServer((request) => {
+      request.on('close', () => closed.push(Date.now()));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const startedAt = Date.now();
+      const store = VectorQdrant.create('hung')
+        .configure({ url: `http://127.0.0.1:${String(port)}`, timeoutMs: 100 })
+        .attach();
+      await assert.rejects(store.connect(), VectorUnavailableError);
+      for (let tries = 0; tries < 50 && closed.length === 0; tries++) {
+        await testTool.settle(20);
+      }
+      assert.equal(closed.length, 1);
+      assert.ok((closed[0] ?? 0) - startedAt < 2000);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

@@ -233,6 +233,25 @@ describe('[3.4] calls and errors', () => {
       vi.useRealTimers();
     }
   });
+
+  test('[3.4.8] a timeoutMs that is no whole number from 0 to 2147483647 is refused at connect', async () => {
+    for (const timeoutMs of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648]) {
+      const store = FakeStore.create('wrong-limit').configure({ timeoutMs }).attach();
+      const error = await testTool.rejectionOf(store.connect());
+      assert.ok(error instanceof DeveloperError);
+      assert.equal(error.code, 'leyyo.vector.invalid-option');
+      testMatch.like(error.params, {
+        store: 'wrong-limit',
+        field: 'timeoutMs',
+        max: 2_147_483_647,
+      });
+      assert.equal(store.isConnected, false);
+      vectors.$testReset();
+    }
+    const longest = FakeStore.create('longest').configure({ timeoutMs: 2_147_483_647 }).attach();
+    await longest.connect();
+    assert.equal(longest.isConnected, true);
+  });
 });
 
 describe('[3.5] records and queries', () => {
@@ -424,5 +443,48 @@ describe('[3.8] metrics', () => {
     );
     await store.createCollection('others', { dimension: 2, metric: 'euclidean' });
     testMatch.same(store.native.calls, ['exists others', 'make others']);
+  });
+});
+
+describe('[3.9] the signal of a call', () => {
+  test('[3.9.1] a call gets a signal of its own, aborted with its VectorTimeoutError at the deadline', async () => {
+    const store = FakeStore.create('signal').configure({ timeoutMs: 30 }).attach();
+    await store.connect();
+    store.native.hold = new Promise(() => undefined);
+    const error = await testTool.rejectionOf(store.count('items'));
+    assert.ok(error instanceof VectorTimeoutError);
+    const signal = store.seen?.signal;
+    assert.ok(signal !== undefined);
+    assert.equal(signal.aborted, true);
+    assert.equal(signal.reason, error);
+    const left = store.seen?.timeLeftMs;
+    assert.ok(left !== undefined && left > 0 && left <= 30);
+  });
+
+  test('[3.9.2] every call has a new signal, so nothing piles up on one; a call that ends leaves it unaborted', async () => {
+    const store = await opened();
+    await store.count('items');
+    const first = store.seen?.signal;
+    await store.count('items');
+    const second = store.seen?.signal;
+    assert.ok(first !== undefined && second !== undefined);
+    assert.notEqual(first, second);
+    assert.equal(first.aborted, false);
+  });
+
+  test('[3.9.3] without a limit (timeoutMs 0) there is no signal and no time left', async () => {
+    const store = FakeStore.create('unlimited').configure({ timeoutMs: 0 }).attach();
+    await store.connect();
+    await store.count('items');
+    testMatch.same(store.seen, { signal: undefined, timeLeftMs: undefined });
+  });
+
+  test('[3.9.4] a driver call that throws at once fails that call only, leaving no timer behind', async () => {
+    const store = FakeStore.create('throws').configure({ timeoutMs: 20 }).attach();
+    await store.connect();
+    store.throwNow = fakeLibraryError('quota', 'at once');
+    await assert.rejects(store.count('items'), VectorQuotaError);
+    await testTool.settle(40);
+    assert.equal(await store.count('items'), 0);
   });
 });

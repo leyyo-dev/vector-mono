@@ -1,5 +1,7 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
@@ -119,5 +121,109 @@ describe('[3.3] errors', () => {
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
     assert.ok(bug instanceof VectorDatabaseError);
     assert.ok(!(bug instanceof VectorUnavailableError));
+  });
+
+  test('[3.3.2] a 500 of the server is VectorDatabaseError; only an unavailable service marks it down', () => {
+    const store = VectorPinecone.create('statuses').configure({ apiKey: 'x' }).attach();
+    const named = (name: string): Error => Object.assign(new Error(name), { name });
+    const error = store.mapError(named('PineconeInternalServerError'));
+    assert.ok(error instanceof VectorDatabaseError);
+    assert.ok(!(error instanceof VectorUnavailableError));
+    assert.ok(store.mapError(named('PineconeUnavailableError')) instanceof VectorUnavailableError);
+  });
+});
+
+describe('[3.4] batches', () => {
+  /** A fake client with one index: it records the size of every call. */
+  const clientOf = () => {
+    const sizes: Record<string, number[]> = { upsert: [], fetch: [], delete: [] };
+    const index = {
+      upsert: ({ records }: { records: unknown[] }) => {
+        sizes['upsert']?.push(records.length);
+        return Promise.resolve();
+      },
+      fetch: ({ ids }: { ids: string[] }) => {
+        sizes['fetch']?.push(ids.length);
+        return Promise.resolve({
+          records: Object.fromEntries(ids.map((i) => [i, { id: i, values: [1, 0] }])),
+        });
+      },
+      deleteMany: ({ ids }: { ids: string[] }) => {
+        sizes['delete']?.push(ids.length);
+        return Promise.resolve();
+      },
+    };
+    const native = {
+      indexes: {
+        describe: () =>
+          Promise.resolve({
+            name: 'docs',
+            host: 'docs.example',
+            schema: { fields: { v: { type: 'dense_vector', metric: 'cosine' } } },
+          }),
+      },
+      index: () => index,
+    };
+    return { native, sizes };
+  };
+  const idsOf = (count: number): string[] =>
+    Array.from({ length: count }, (_, index) => `r${String(index)}`);
+
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  test('[3.4.1] reads and deletes 1,000 ids per call and writes 100 records per call, never above the limits of Pinecone', async () => {
+    const store = VectorPinecone.create('batches').configure({ apiKey: 'x' }).attach();
+    const calls = store as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const { native, sizes } = clientOf();
+    const ids = idsOf(2_345);
+    await calls['upsertRecords']?.call(
+      store,
+      native,
+      'docs',
+      ids.slice(0, 250).map((i) => ({ id: i, vector: [1, 0] })),
+    );
+    const found = (await calls['fetchRecords']?.call(store, native, 'docs', ids)) as unknown[];
+    await calls['deleteRecords']?.call(store, native, 'docs', ids);
+    testMatch.same(sizes, {
+      upsert: [100, 100, 50],
+      fetch: [1000, 1000, 345],
+      delete: [1000, 1000, 345],
+    });
+    assert.equal(found.length, 2_345);
+  });
+});
+
+describe('[3.5] the signal of a call', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  test('[3.5.1] a request of Pinecone is aborted at timeoutMs, so the server sees it end', async () => {
+    const closed: number[] = [];
+    // A server that takes every request and never answers.
+    const server = createServer((request) => {
+      request.on('close', () => closed.push(Date.now()));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${String(port)}`;
+    try {
+      const startedAt = Date.now();
+      const store = VectorPinecone.create('hung')
+        .configure({ apiKey: 'x', controllerHostUrl: url, timeoutMs: 200 })
+        .native({ maxRetries: 0 })
+        .attach();
+      await assert.rejects(store.connect(), VectorUnavailableError);
+      for (let tries = 0; tries < 50 && closed.length === 0; tries++) {
+        await testTool.settle(20);
+      }
+      assert.equal(closed.length, 1);
+      assert.ok((closed[0] ?? 0) - startedAt < 2000);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

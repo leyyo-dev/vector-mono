@@ -322,7 +322,11 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       if (code === 408 || code === 504) {
         return VectorTimeoutError;
       }
-      return typeof code === 'number' && code >= 500 ? VectorUnavailableError : VectorQueryError;
+      if (code === 502 || code === 503) {
+        return VectorUnavailableError;
+      }
+      // Any other 5xx is an answer of the server: VectorDatabaseError, the connection stays up.
+      return typeof code === 'number' && code >= 500 ? undefined : VectorQueryError;
     }
     // fetch failed: the server could not be reached. Any other TypeError is a mistake.
     return (

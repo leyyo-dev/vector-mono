@@ -58,6 +58,10 @@ VectorChroma.create('docs')
 A store named other than `main` reads `VECTOR_CHROMA_<NAME>_*`. `.native(...)` takes the rest of
 the client's options (headers, fetch options); the options win.
 
+A call that runs out of `timeoutMs` fails with `VectorTimeoutError`, but its request is not
+cancelled: the Chroma client takes neither an abort signal nor a fetch of its own per request
+(`fetchOptions` is fixed when the client is made), so the request runs on until Chroma answers.
+
 A collection is a Chroma collection without an embedding function. An upsert replaces a known
 record in one call of Chroma's upsert, so a failed write never loses the stored record; since
 Chroma merges metadata, the keys the new record lacks are sent as `null`, which removes them.

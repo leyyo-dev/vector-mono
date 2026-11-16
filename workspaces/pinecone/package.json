@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-pinecone",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "The Pinecone driver of the Leyyo vector base, on @pinecone-database/pinecone",
   "keywords": [
     "leyyo",

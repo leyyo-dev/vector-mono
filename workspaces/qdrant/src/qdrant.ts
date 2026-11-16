@@ -107,8 +107,12 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     const library = Object.fromEntries(
       Object.entries(this._library).filter(([k]) => !(OWN_KEYS as readonly string[]).includes(k)),
     ) as VectorQdrantNative;
+    // The request is aborted when the call gives up, so the client never waits on past the limit
+    // (the client's own default is 5 minutes); `.native(...)` may set its own.
+    const timeout = this.callTimeoutMs;
     const client = new QdrantClient({
       checkCompatibility: false,
+      ...(timeout === undefined ? {} : { timeout }),
       ...library,
       url,
       ...(apiKey === undefined ? {} : { apiKey }),
@@ -249,7 +253,9 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     if (status >= 400 && status < 500) {
       return VectorQueryError;
     }
-    return status >= 500 ? VectorUnavailableError : undefined;
+    // A gateway that cannot reach Qdrant (502) or a node that is not ready (503) is down; any other
+    // 5xx is an answer of the server, a VectorDatabaseError that leaves the connection up.
+    return status === 502 || status === 503 ? VectorUnavailableError : undefined;
   }
 
   /** The HTTP status of an error of the client. */

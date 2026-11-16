@@ -68,6 +68,9 @@ const COMPARISONS = { eq: '==', gt: '>', gte: '>=', lt: '<', lte: '<=' } as cons
  */
 const IDS_FILTER = 'id in {ids}';
 
+/** The longest deadline of a request, for `timeoutMs: 0`: the longest timer of Node. */
+const NO_LIMIT_MS = 2_147_483_647;
+
 /** gRPC status codes: unavailable, deadline exceeded, resource exhausted, auth. */
 const GRPC_UNAVAILABLE = new Set([14]);
 const GRPC_DEADLINE_EXCEEDED = 4;
@@ -134,6 +137,10 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
     }
     const client = new MilvusClient({
       logLevel: 'error',
+      // The gRPC deadline of every request is the limit of the call, so Milvus cancels the work
+      // when the call gives up; without it the SDK cuts every request after 15 s. `0` (no limit)
+      // is the longest deadline, since the SDK reads 0 as its default. `.native(...)` may set its own.
+      timeout: this.callTimeoutMs ?? NO_LIMIT_MS,
       ...this._library,
       ...own,
       address: options.address,

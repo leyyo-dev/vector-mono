@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
-import { VectorQueryError, vectors } from '@leyyo/vector';
+import { VectorQueryError, VectorTimeoutError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_LANCE_CONFIG, VectorLance, VectorLanceConfig } from '@leyyo/vector-lance';
 import { testKit } from '@leyyo/test';
@@ -49,6 +49,44 @@ describe('[3.1] LanceDB', () => {
     await store.connect();
     assert.equal(await store.count('kept'), 1);
     await store.close();
+  });
+  test('[3.1.3] every call closes the table it opened, and a get of many ids reads them all', async () => {
+    const store = VectorLance.create('tables').configure({ uri: folder.path }).attach();
+    await store.connect();
+    await store.createCollection('tables', { dimension: 2 });
+    const opened: { isOpen(): boolean }[] = [];
+    const connection = store.native;
+    const openTable = connection.openTable.bind(connection);
+    const spy = vi.spyOn(connection, 'openTable').mockImplementation(async (...args) => {
+      const table = await openTable(...args);
+      opened.push(table);
+      return table;
+    });
+    try {
+      const ids = Array.from({ length: 50 }, (_, index) => `r${String(index)}`);
+      await store.upsert(
+        'tables',
+        ids.map((i) => ({ id: i, vector: [1, 0] })),
+      );
+      assert.equal((await store.get('tables', ids)).length, 50);
+      await store.query('tables', { vector: [1, 0], limit: 3 });
+      assert.equal(await store.count('tables'), 50);
+      await store.delete('tables', ids);
+      assert.ok(opened.length >= 5);
+      assert.equal(
+        opened.some((t) => t.isOpen()),
+        false,
+      );
+    } finally {
+      spy.mockRestore();
+      await store.close();
+    }
+  });
+
+  test('[3.1.4] a remote call that ran out of time is VectorTimeoutError and never marks the store down', () => {
+    const store = VectorLance.create('errors').configure({ uri: folder.path }).attach();
+    const error = store.mapError(new Error('request timed out after 30s'));
+    assert.ok(error instanceof VectorTimeoutError);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   VectorQueryError,
   VectorSetup,
   VectorBase,
+  VectorTimeoutError,
   VectorUnavailableError,
   type VectorCollectionShape,
   type VectorCondition,
@@ -167,28 +168,29 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     collection: string,
     records: readonly VectorRecord[],
   ): Promise<void> {
-    const table = await native.openTable(collection);
-    const fields = (await table.schema()).fields
-      .map((f) => f.name)
-      .filter((f) => f !== 'id' && f !== 'vector' && f !== 'metadata');
-    const dimension = this._dimensionOf(await table.schema());
-    const wrong = records.find((r) => r.vector.length !== dimension);
-    if (wrong !== undefined) {
-      throw new VectorQueryError({
-        store: this.name,
-        op: 'upsert',
-        collection,
-        dimension: wrong.vector.length,
-        reason: 'wrong-dimension',
-      });
-    }
-    const rows = records.map((r) => ({
-      id: r.id,
-      vector: [...r.vector],
-      metadata: JSON.stringify(r.metadata ?? {}),
-      ...Object.fromEntries(fields.map((f) => [f, r.metadata?.[f] ?? null])),
-    }));
-    await table.mergeInsert('id').whenMatchedUpdateAll().whenNotMatchedInsertAll().execute(rows);
+    await this._withTable(native, collection, async (table) => {
+      const fields = (await table.schema()).fields
+        .map((f) => f.name)
+        .filter((f) => f !== 'id' && f !== 'vector' && f !== 'metadata');
+      const dimension = this._dimensionOf(await table.schema());
+      const wrong = records.find((r) => r.vector.length !== dimension);
+      if (wrong !== undefined) {
+        throw new VectorQueryError({
+          store: this.name,
+          op: 'upsert',
+          collection,
+          dimension: wrong.vector.length,
+          reason: 'wrong-dimension',
+        });
+      }
+      const rows = records.map((r) => ({
+        id: r.id,
+        vector: [...r.vector],
+        metadata: JSON.stringify(r.metadata ?? {}),
+        ...Object.fromEntries(fields.map((f) => [f, r.metadata?.[f] ?? null])),
+      }));
+      await table.mergeInsert('id').whenMatchedUpdateAll().whenNotMatchedInsertAll().execute(rows);
+    });
   }
 
   protected async fetchRecords(
@@ -196,13 +198,16 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
-    const table = await native.openTable(collection);
-    const rows = (await table
-      .query()
-      .where(`id IN (${ids.map((i) => this._literalOf(i)).join(', ')})`)
-      .select(['id', 'vector', 'metadata'])
-      .toArray()) as Row[];
-    return rows.map((r) => this._recordOf(r));
+    return this._withTable(native, collection, async (table) => {
+      const rows = (await table
+        .query()
+        .where(`id IN (${ids.map((i) => this._literalOf(i)).join(', ')})`)
+        .select(['id', 'vector', 'metadata'])
+        // Every id at most once, so the read is never cut by a default limit.
+        .limit(ids.length)
+        .toArray()) as Row[];
+      return rows.map((r) => this._recordOf(r));
+    });
   }
 
   protected async deleteRecords(
@@ -210,8 +215,9 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<void> {
-    const table = await native.openTable(collection);
-    await table.delete(`id IN (${ids.map((i) => this._literalOf(i)).join(', ')})`);
+    await this._withTable(native, collection, (table) =>
+      table.delete(`id IN (${ids.map((i) => this._literalOf(i)).join(', ')})`),
+    );
   }
 
   protected async searchRecords(
@@ -219,30 +225,50 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     collection: string,
     search: VectorSearch,
   ): Promise<VectorMatch[]> {
-    const table = await native.openTable(collection);
-    const distance = await this._distanceTypeOf(table, collection);
-    let query = table
-      .vectorSearch([...search.vector])
-      .distanceType(distance)
-      .limit(search.limit)
-      .select(search.includeVectors ? ['id', 'metadata', 'vector'] : ['id', 'metadata']);
-    if (search.filter.length > 0) {
-      query = query.where(search.filter.map((c) => this._conditionOf(c)).join(' AND '));
-    }
-    const rows = (await query.toArray()) as Row[];
-    return rows.map((r) => {
-      const { id, vector, metadata } = this._recordOf(r);
-      return {
-        id,
-        distance: this._distanceOf(distance, r._distance ?? 0),
-        metadata: metadata ?? {},
-        ...(search.includeVectors ? { vector } : {}),
-      };
+    return this._withTable(native, collection, async (table) => {
+      const distance = await this._distanceTypeOf(table, collection);
+      let query = table
+        .vectorSearch([...search.vector])
+        .distanceType(distance)
+        .limit(search.limit)
+        .select(search.includeVectors ? ['id', 'metadata', 'vector'] : ['id', 'metadata']);
+      if (search.filter.length > 0) {
+        query = query.where(search.filter.map((c) => this._conditionOf(c)).join(' AND '));
+      }
+      const rows = (await query.toArray()) as Row[];
+      return rows.map((r) => {
+        const { id, vector, metadata } = this._recordOf(r);
+        return {
+          id,
+          distance: this._distanceOf(distance, r._distance ?? 0),
+          metadata: metadata ?? {},
+          ...(search.includeVectors ? { vector } : {}),
+        };
+      });
     });
   }
 
   protected async countRecords(native: Connection, collection: string): Promise<number> {
-    return (await native.openTable(collection)).countRows();
+    return this._withTable(native, collection, (table) => table.countRows());
+  }
+
+  /**
+   * Runs `work` on the table of a collection and closes the table after it, so its native
+   * resources are freed at once instead of whenever it is collected.
+   */
+  private async _withTable<T>(
+    native: Connection,
+    collection: string,
+    work: (table: Table) => Promise<T>,
+  ): Promise<T> {
+    const table = await native.openTable(collection);
+    try {
+      return await work(table);
+    } finally {
+      if (table.isOpen()) {
+        table.close();
+      }
+    }
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
@@ -259,7 +285,11 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     if (/permission|access denied|unauthori[sz]ed|forbidden/i.test(e.message)) {
       return VectorAuthenticationError;
     }
-    return /connect|timed? ?out|unavailable|No such file|IO error/i.test(e.message)
+    // A remote call that ran out of time fails the call only; the connection stays up.
+    if (/timed? ?out|deadline/i.test(e.message)) {
+      return VectorTimeoutError;
+    }
+    return /connect|unavailable|No such file|IO error/i.test(e.message)
       ? VectorUnavailableError
       : undefined;
   }

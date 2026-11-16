@@ -3,8 +3,12 @@ import { strict as assert } from 'node:assert';
 import { config, envSource } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
-import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
-import { vectors } from '@leyyo/vector';
+import {
+  couchbase,
+  DocumentCouchbase,
+  type DocumentCouchbaseOptions,
+} from '@leyyo/document-couchbase';
+import { VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';
 
@@ -121,5 +125,19 @@ describe('[3.1] Couchbase', () => {
       timeoutMs: 2000,
     });
     assert.equal(options.password, undefined);
+  });
+});
+
+describe('[3.2] errors', () => {
+  afterEach(() => {
+    vectors.$testReset();
+  });
+
+  test('[3.2.1] a busy server (tmpfail) is VectorQuotaError and never marks the store down; a closed cluster is', () => {
+    const store = VectorCouchbase.create('errors')
+      .configure({ url: 'couchbase://127.0.0.1:1', username: 'x', bucket: 'x' })
+      .attach();
+    assert.ok(store.mapError(new couchbase.TemporaryFailureError()) instanceof VectorQuotaError);
+    assert.ok(store.mapError(new couchbase.ClusterClosedError()) instanceof VectorUnavailableError);
   });
 });

@@ -2,7 +2,12 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
+import {
+  VectorDatabaseError,
+  vectors,
+  VectorTimeoutError,
+  VectorUnavailableError,
+} from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
 
@@ -154,5 +159,21 @@ describe('[3.3] errors', () => {
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
     assert.ok(bug instanceof VectorDatabaseError);
     assert.ok(!(bug instanceof VectorUnavailableError));
+  });
+
+  test('[3.3.2] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError, 504 a timeout', () => {
+    const store = VectorChroma.create('statuses')
+      .configure({ host: 'http://127.0.0.1:1' })
+      .attach();
+    const answer = (message: string): Error =>
+      Object.assign(new Error(message), { name: 'ChromaServerError' });
+    for (const message of ['500: Internal Server Error', 'the index is corrupt']) {
+      const error = store.mapError(answer(message));
+      assert.ok(error instanceof VectorDatabaseError, message);
+      assert.ok(!(error instanceof VectorUnavailableError), message);
+    }
+    assert.ok(store.mapError(answer('502: Bad Gateway')) instanceof VectorUnavailableError);
+    assert.ok(store.mapError(answer('503: Service Unavailable')) instanceof VectorUnavailableError);
+    assert.ok(store.mapError(answer('504: Gateway Timeout')) instanceof VectorTimeoutError);
   });
 });

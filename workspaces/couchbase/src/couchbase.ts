@@ -68,10 +68,11 @@ const ERRORS: Readonly<Record<string, VectorErrorClass>> = {
   ServiceNotAvailableError: VectorUnavailableError,
   ConnectionClosedError: VectorUnavailableError,
   ClusterClosedError: VectorUnavailableError,
-  TemporaryFailureError: VectorUnavailableError,
   AuthenticationFailureError: VectorAuthenticationError,
   RateLimitedError: VectorQuotaError,
   QuotaLimitedError: VectorQuotaError,
+  // The server is busy for now (KV tmpfail): a throttle, never a sign the cluster is down.
+  TemporaryFailureError: VectorQuotaError,
   ValueTooLargeError: VectorQuotaError,
   CollectionNotFoundError: VectorQueryError,
   ScopeNotFoundError: VectorQueryError,

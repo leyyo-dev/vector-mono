@@ -1,5 +1,6 @@
 import { DeveloperError, type HookSet } from '@leyyo/core';
 import {
+  SQL_TIMEOUT_DEFAULTS,
   SqlAuthenticationError,
   SqlDuplicateError,
   SqlIntegrityError,
@@ -224,7 +225,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
 
   protected async removeCollection(native: PgPool, collection: string): Promise<void> {
     this._metrics.delete(collection);
-    await native.query(`DROP TABLE ${this._table(collection)}`);
+    await this._limited(native, (q) => q.query(`DROP TABLE ${this._table(collection)}`));
   }
 
   protected async upsertRecords(
@@ -238,9 +239,11 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
       const at = values.length;
       return `($${String(at - 2)}, $${String(at - 1)}::vector, $${String(at)}::jsonb)`;
     });
-    await native.query(
-      `INSERT INTO ${this._table(collection)} (id, embedding, metadata) VALUES ${tuples.join(', ')} ON CONFLICT (id) DO UPDATE SET embedding = excluded.embedding, metadata = excluded.metadata`,
-      values,
+    await this._limited(native, (q) =>
+      q.query(
+        `INSERT INTO ${this._table(collection)} (id, embedding, metadata) VALUES ${tuples.join(', ')} ON CONFLICT (id) DO UPDATE SET embedding = excluded.embedding, metadata = excluded.metadata`,
+        values,
+      ),
     );
   }
 
@@ -249,9 +252,11 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
-    const result = await native.query<Row>(
-      `SELECT id, embedding::text AS embedding, metadata FROM ${this._table(collection)} WHERE id = ANY($1::text[])`,
-      [[...ids]],
+    const result = await this._limited(native, (q) =>
+      q.query<Row>(
+        `SELECT id, embedding::text AS embedding, metadata FROM ${this._table(collection)} WHERE id = ANY($1::text[])`,
+        [[...ids]],
+      ),
     );
     return result.rows.map((r) => ({
       id: r.id,
@@ -265,9 +270,9 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<void> {
-    await native.query(`DELETE FROM ${this._table(collection)} WHERE id = ANY($1::text[])`, [
-      [...ids],
-    ]);
+    await this._limited(native, (q) =>
+      q.query(`DELETE FROM ${this._table(collection)} WHERE id = ANY($1::text[])`, [[...ids]]),
+    );
   }
 
   protected async searchRecords(
@@ -313,6 +318,10 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     const client: PgClient = await native.connect();
     try {
       await client.query('BEGIN');
+      const limit = this._statementLimit();
+      if (limit !== undefined) {
+        await client.query(`SET LOCAL statement_timeout = ${String(limit)}`);
+      }
       const value = await work(client);
       await client.query('COMMIT');
       return value;
@@ -322,6 +331,34 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Runs one statement of `work`. When the limit of the call is shorter than the pool's
+   * `statement_timeout`, it runs in a transaction that sets the call's limit, so the server cancels
+   * it when the call gives up instead of running it on; otherwise as it is, on the pool.
+   */
+  private _limited<T>(
+    native: PgPool,
+    work: (client: Pick<PgPool, 'query'>) => Promise<T>,
+  ): Promise<T> {
+    return this._statementLimit() === undefined
+      ? work(native)
+      : this._inTransaction(native, (client) => work(client));
+  }
+
+  /**
+   * The `statement_timeout` a call sets for itself: its limit (`timeoutMs`) when that is shorter
+   * than the pool's (`statementTimeoutMs`, 5 minutes by default); `undefined` when the pool's own
+   * cancels the statement in time.
+   */
+  private _statementLimit(): number | undefined {
+    const limit = this.callTimeoutMs;
+    if (limit === undefined) {
+      return undefined;
+    }
+    const pool = this.resolved().statementTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.statementMs;
+    return pool > 0 && pool <= limit ? undefined : limit;
   }
 
   /** Whether the server's pgvector is 0.8 or later, which has `hnsw.iterative_scan`. */
@@ -337,8 +374,8 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   }
 
   protected async countRecords(native: PgPool, collection: string): Promise<number> {
-    const result = await native.query<{ count: number }>(
-      `SELECT count(*)::int AS count FROM ${this._table(collection)}`,
+    const result = await this._limited(native, (q) =>
+      q.query<{ count: number }>(`SELECT count(*)::int AS count FROM ${this._table(collection)}`),
     );
     return result.rows[0]?.count ?? 0;
   }
