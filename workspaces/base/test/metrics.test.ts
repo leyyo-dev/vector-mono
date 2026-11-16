@@ -1,23 +1,30 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
-import { MetricsService } from '@leyyo/app-infra';
-import { vectorMetrics, vectors } from '@leyyo/vector';
+import { config, testResets } from '@leyyo/core';
+import { testTool, type RecordingInfra } from '@leyyo/core/testing';
+import { vectors } from '@leyyo/vector';
 import { fakeLibraryError, FakeStore } from './fake.ts';
 
-afterEach(() => {
-  vectorMetrics.$testReset();
+afterEach(async () => {
   vectors.$testReset();
   config.$testReset();
+  await testResets.$testRun();
 });
+
+/** How many measurements of `metric` carry these labels. */
+function countOf(
+  infra: RecordingInfra,
+  metric: string,
+  labels: Readonly<Record<string, string>>,
+): number {
+  const calls = infra.metrics.get(metric)?.calls ?? [];
+  return calls.filter((c) => Object.entries(labels).every(([k, v]) => c.labels[k] === v)).length;
+}
 
 describe('[7.1] metrics', () => {
   test('[7.1.1] operations are counted by result and timed, labelled by connection and op', async () => {
     config.load({ sources: [testTool.source()] });
-    const service = new MetricsService();
-    vectorMetrics.attach(service);
-    vectorMetrics.attach(service);
+    const infra = testTool.infra();
     const store = FakeStore.create('main').configure({}).attach();
     await store.connect();
     await store.createCollection('items', { dimension: 2 });
@@ -32,7 +39,6 @@ describe('[7.1] metrics', () => {
     await store.delete('items', ['doc-42']);
     await store.dropCollection('items');
     await store.ping();
-    const text = await service.render();
     for (const op of [
       'connect',
       'create-collection',
@@ -45,24 +51,39 @@ describe('[7.1] metrics', () => {
       'drop-collection',
       'ping',
     ]) {
-      assert.ok(
-        text.includes(`vector_operations_total{connection="main",op="${op}",result="ok"} 1`),
+      assert.equal(
+        countOf(infra, 'vector_operations_total', { connection: 'main', op, result: 'ok' }),
+        1,
       );
     }
-    assert.ok(
-      text.includes('vector_operations_total{connection="main",op="get",result="not-found"} 1'),
+    assert.equal(
+      countOf(infra, 'vector_operations_total', {
+        connection: 'main',
+        op: 'get',
+        result: 'not-found',
+      }),
+      1,
     );
-    assert.ok(
-      text.includes('vector_operations_total{connection="main",op="query",result="error"} 1'),
+    assert.equal(
+      countOf(infra, 'vector_operations_total', {
+        connection: 'main',
+        op: 'query',
+        result: 'error',
+      }),
+      1,
     );
-    assert.ok(
-      text.includes('vector_operation_duration_seconds_count{connection="main",op="query"} 2'),
+    assert.equal(
+      countOf(infra, 'vector_operation_duration_seconds', { connection: 'main', op: 'query' }),
+      2,
     );
     // Never a collection, an id, a vector or metadata (inf.4.3).
-    assert.ok(!text.includes('items'));
-    assert.ok(!text.includes('doc-4'));
-    assert.ok(!text.includes('0.75'));
-    assert.ok(!text.includes('lang'));
+    const labels = JSON.stringify(
+      [...infra.metrics.values()].flatMap((m) => m.calls.map((c) => c.labels)),
+    );
+    assert.ok(!labels.includes('items'));
+    assert.ok(!labels.includes('doc-4'));
+    assert.ok(!labels.includes('0.75'));
+    assert.ok(!labels.includes('lang'));
     await store.close();
   });
 
@@ -71,9 +92,8 @@ describe('[7.1] metrics', () => {
     await store.connect();
     await store.ping();
     config.load({ sources: [testTool.source()] });
-    const service = new MetricsService();
-    vectorMetrics.attach(service);
-    assert.ok(!(await service.render()).includes('connection="quiet"'));
+    const infra = testTool.infra();
+    assert.equal(countOf(infra, 'vector_operations_total', { connection: 'quiet' }), 0);
     await store.close();
   });
 });

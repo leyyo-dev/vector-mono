@@ -121,9 +121,9 @@ classes that inject it (`@InjectVector`).
 
 ## Health and metrics
 
-When the application has imported `@leyyo/app-infra`, `VectorHost` gives every store a
-non-critical health check, `vector-<name>` (`ping()`), and `vectorMetrics` measures the operations
-on the metrics endpoint:
+`VectorHost` gives every store a non-critical health check, `vector-<name>` (`ping()`), through
+`healthChecks` of `@leyyo/core`, and `vectorMetrics` measures the operations through
+`metricFactory` of `@leyyo/core`:
 
 | Metric                              | Labels                       |
 | ----------------------------------- | ---------------------------- |
@@ -133,8 +133,9 @@ on the metrics endpoint:
 `op` is `connect`, `ping` (the health check), `has-collection`, `create-collection`,
 `drop-collection`, `upsert`, `get`, `delete`, `query` or `count`; `result` is `ok`, `not-found` (a
 `get` that found none of its ids) or `error`. They are measured in the base, so every driver has
-them. The labels never hold a collection, an id, a vector or a filter. Without `@leyyo/app-infra`
-nothing is measured. `vectorMetrics` is not `metrics` of a store, which lists its distance metrics.
+them. The labels never hold a collection, an id, a vector or a filter. The checks run and the
+metrics reach the metrics endpoint once the application imports `@leyyo/app-infra`, which plugs
+into these contracts; without it nothing is checked or measured. `vectorMetrics` is not `metrics` of a store, which lists its distance metrics.
 
 <!-- lists:start -->
 

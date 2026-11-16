@@ -3,12 +3,11 @@ import {
   logger,
   Injectable,
   type Connection,
+  healthChecks,
   OnBootstrap,
   OnShutdown,
-  packageGuard,
 } from '@leyyo/core';
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
-import { vectorMetrics } from './metrics.ts';
 import { vectors, type VectorPoolImpl } from './pool.ts';
 
 const log = logger.named('leyyo.vector');
@@ -18,9 +17,9 @@ const storePool = vectors as VectorPoolImpl;
 
 /**
  * Puts the vector stores into the lifecycle: they open at bootstrap and close at shutdown.
- * When the application has imported `@leyyo/app-infra`, every connection gets a non-critical
- * health check, `vector-<name>`, and `vectorMetrics` measures the operations. Joins the
- * application when the package is imported; never call it yourself.
+ * Every connection gets a non-critical health check, `vector-<name>`, in `healthChecks` of
+ * `@leyyo/core`, and `vectorMetrics` measures the operations; they run once the application has
+ * plugged a health and metrics package into the core. Joins the application when the package is imported; never call it yourself.
  */
 @Injectable()
 export class VectorHost {
@@ -42,7 +41,7 @@ export class VectorHost {
         }),
       ),
     );
-    await this._attachInfra();
+    this._registerChecks();
   }
 
   /**
@@ -62,27 +61,17 @@ export class VectorHost {
     });
   }
 
-  /**
-   * A check per connection and the metrics of `vectorMetrics`, when the application has imported
-   * `@leyyo/app-infra`; it is never loaded from here, so an application without it gets no infra
-   * endpoints.
-   */
-  private async _attachInfra(): Promise<void> {
-    if (!packageGuard.has('@leyyo/app-infra')) {
-      return;
-    }
-    const infra = await import('@leyyo/app-infra');
-    vectorMetrics.attach(infra.metrics);
+  /** A non-critical check per connection, registered once per process. */
+  private _registerChecks(): void {
     for (const connection of storePool.list()) {
       const name = `vector-${connection.name}`;
-      if (!storePool.checked.has(name)) {
-        infra.health.register({
+      if (!healthChecks.has(name)) {
+        healthChecks.register({
           name,
           critical: false,
           ...this._connectionOf(connection.name),
           check: () => connection.ping(),
         });
-        storePool.checked.add(name);
       }
     }
   }

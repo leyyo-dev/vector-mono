@@ -1,9 +1,7 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, connections, ServiceUnavailableError } from '@leyyo/core';
+import { config, connections, ServiceUnavailableError, testResets } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import '@leyyo/app-infra';
-import { health } from '@leyyo/app-infra';
 import {
   VectorAuthenticationError,
   VectorHost,
@@ -13,14 +11,12 @@ import {
 } from '@leyyo/vector';
 import { fakeLibraryError, FakeStore } from './fake.ts';
 
-// The metrics are not reset here: infra's shared registry keeps their names, so attaching them
-// again after a reset would be a duplicate.
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   connections.$testReset();
   vectors.$testReset();
-  health.$testReset();
   config.$testReset();
+  await testResets.$testRun();
 });
 
 describe('[5.1] health checks', () => {

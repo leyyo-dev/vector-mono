@@ -118,8 +118,9 @@ Mistakes in the code are `DeveloperError`s with a key: `leyyo.vector.invalid-nam
 ## 6. Lifecycle and health
 
 `VectorHost` opens every attached store at bootstrap (a setup left without `.attach()` is attached first) and
-closes them at shutdown. With `@leyyo/app-infra` loaded, every store gets a non-critical health
-check `vector-<name>` running `ping()`, and `vectorMetrics` measures the operations
+closes them at shutdown. Every store gets a non-critical health check `vector-<name>` running
+`ping()` (`healthChecks` of `@leyyo/core`), and `vectorMetrics` measures the operations through
+`metricFactory` of `@leyyo/core`; `@leyyo/app-infra` plugs into both when the application imports it
 (`vector_operations_total{connection, op, result}`,
 `vector_operation_duration_seconds{connection, op}`).
 
@@ -170,7 +171,7 @@ filters), `settleMs` for stores that index in the background (Pinecone, MongoDB)
    databases with a vector index (S3 Vectors, Couchbase, sqlite-vec added 2026-11-07).
 8. A driver lists the metrics it has (`metrics`); sqlite-vec and S3 Vectors have no dot product,
    and a collection of a missing metric is a `DeveloperError` (2026-11-07).
-9. **Prometheus metrics** (2026-11-07, through `@leyyo/app-infra`). `vector_operations_total{connection,
+9. **Prometheus metrics** (2026-11-07; through the contracts of `@leyyo/core` since 2026-11-16). `vector_operations_total{connection,
 op, result}` and `vector_operation_duration_seconds{connection, op}`, measured in the base around
    `connect`, `ping`, `has-collection`, `create-collection`, `drop-collection`, `upsert`, `get`,
    `delete`, `query` and `count`, so every driver has them; `ping` is its own `op`, as in

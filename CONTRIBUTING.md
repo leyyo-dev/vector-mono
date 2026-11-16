@@ -55,9 +55,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
 - A driver whose store cannot filter sets `hasFilter` to `false` (Faiss); the base refuses
   filters.
-- When the application has imported `@leyyo/app-infra`, `VectorHost` registers a non-critical
-  health check per store (`vector-<name>`, running `ping()`); the package never loads it itself.
-  The host also attaches `vectorMetrics` (`vector_operations_total{connection, op, result}`,
+- `VectorHost` registers a non-critical health check per store (`vector-<name>`, running
+  `ping()`) with `healthChecks` of `@leyyo/core`; `@leyyo/app-infra` plugs into it when the
+  application imports it, and the package never depends on it or loads it. `vectorMetrics` creates
+  its metrics through `metricFactory` of `@leyyo/core` at their first use (`vector_operations_total{connection, op, result}`,
   `vector_operation_duration_seconds{connection, op}`), measured in the base for every driver;
   labels never hold a collection, an id, a vector or a filter (`inf.4.3`). `vectorMetrics` is the
   Prometheus instance; `metrics` of a store stays the list of its distance metrics.
