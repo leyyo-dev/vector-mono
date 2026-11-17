@@ -29,12 +29,12 @@ export const VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS = 60_000;
 @Config(VECTOR_FAISS_CONFIG, { prefix: 'VECTOR_FAISS', onDemand: true })
 export class VectorFaissConfig implements VectorFaissOptions {
   /** `VECTOR_FAISS_FOLDER`: the folder of the collections; in memory only when missing. */
-  @Field('text | undefined') @Sealed() folder: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Sealed() folder: string | undefined;
   /** `VECTOR_FAISS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
   /**
    * `VECTOR_FAISS_SAVE_INTERVAL_MS`: how long after a change the collections are written; 60000
    * when missing, `0` to write only at close.
    */
-  @Field('integer | undefined') saveIntervalMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') saveIntervalMs: number | undefined;
 }

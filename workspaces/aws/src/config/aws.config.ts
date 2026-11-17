@@ -25,14 +25,15 @@ export interface VectorAwsOptions extends VectorOptions {
 @Config(VECTOR_AWS_CONFIG, { prefix: 'VECTOR_AWS', onDemand: true })
 export class VectorAwsConfig implements VectorAwsOptions {
   /** `VECTOR_AWS_BUCKET`: the vector bucket of the collections. */
-  @Field('text') @Sealed() bucket!: string;
+  @Field('leyyo.core.PlainText') @Sealed() bucket!: string;
   /** `VECTOR_AWS_REGION`, or `AWS_REGION`. */
-  @Field('text | undefined') @Alias('AWS_REGION') @Sealed() region: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Alias('AWS_REGION') @Sealed() region:
+    string | undefined;
   /** `VECTOR_AWS_ENDPOINT`, or `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL`. */
-  @Field('text | undefined')
+  @Field('leyyo.core.PlainText | undefined')
   @Alias('AWS_ENDPOINT_URL_S3VECTORS', 'AWS_ENDPOINT_URL')
   @Sealed()
   endpoint: string | undefined;
   /** `VECTOR_AWS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
 }

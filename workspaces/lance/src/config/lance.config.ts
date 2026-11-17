@@ -26,13 +26,13 @@ export interface VectorLanceOptions extends VectorOptions {
 @Config(VECTOR_LANCE_CONFIG, { prefix: 'VECTOR_LANCE', onDemand: true })
 export class VectorLanceConfig implements VectorLanceOptions {
   /** `VECTOR_LANCE_URI`: where the database is. */
-  @Field('text') @Sealed() uri!: string;
+  @Field('leyyo.core.PlainText') @Sealed() uri!: string;
   /** `VECTOR_LANCE_API_KEY`: the API key of LanceDB Cloud. */
-  @Field('text | undefined') @Secret() @Sealed() apiKey: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() apiKey: string | undefined;
   /** `VECTOR_LANCE_REGION`: the region of LanceDB Cloud. */
-  @Field('text | undefined') @Sealed() region: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Sealed() region: string | undefined;
   /** `VECTOR_LANCE_HOST_OVERRIDE`: another address of LanceDB Cloud. */
-  @Field('text | undefined') @Sealed() hostOverride: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Sealed() hostOverride: string | undefined;
   /** `VECTOR_LANCE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
 }

@@ -27,5 +27,5 @@ export class VectorCouchbaseConfig
   implements VectorCouchbaseOptions
 {
   /** `VECTOR_COUCHBASE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
 }

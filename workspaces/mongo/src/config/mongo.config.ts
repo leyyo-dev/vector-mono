@@ -27,7 +27,7 @@ export interface VectorMongoOptions extends DocumentMongodbOptions, VectorOption
 })
 export class VectorMongoConfig extends DocumentMongodbConfig implements VectorMongoOptions {
   /** `VECTOR_MONGO_INDEX_WAIT_MS`: how long a new search index may take; 60 s when missing. */
-  @Field('integer | undefined') indexWaitMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') indexWaitMs: number | undefined;
   /** `VECTOR_MONGO_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
 }

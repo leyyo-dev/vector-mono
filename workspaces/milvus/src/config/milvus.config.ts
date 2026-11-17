@@ -31,17 +31,17 @@ export interface VectorMilvusOptions extends VectorOptions {
 @Config(VECTOR_MILVUS_CONFIG, { prefix: 'VECTOR_MILVUS', onDemand: true })
 export class VectorMilvusConfig implements VectorMilvusOptions {
   /** `VECTOR_MILVUS_ADDRESS`: the address of the gRPC API. */
-  @Field('text') @Sealed() address!: string;
+  @Field('leyyo.core.PlainText') @Sealed() address!: string;
   /** `VECTOR_MILVUS_TOKEN`: the token, instead of a user. */
-  @Field('text | undefined') @Secret() @Sealed() token: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() token: string | undefined;
   /** `VECTOR_MILVUS_USERNAME`: the user; missing without authorization. */
-  @Field('text | undefined') @Sealed() username: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Sealed() username: string | undefined;
   /** `VECTOR_MILVUS_PASSWORD`: the password of the user. */
-  @Field('text | undefined') @Secret() @Sealed() password: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() password: string | undefined;
   /** `VECTOR_MILVUS_DATABASE`: the database; `default` when missing. */
-  @Field('text | undefined') @Sealed() database: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Sealed() database: string | undefined;
   /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
   /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
 }
