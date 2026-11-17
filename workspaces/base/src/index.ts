@@ -1,6 +1,5 @@
 import './guard.ts';
 import './literals.ts';
-import type { MetricBackend } from '@leyyo/core';
 
 export { vectorDriverTool, type VectorDriverTool } from './driver-tool.ts';
 export { VectorAuthenticationError } from './vector-authentication.error.ts';
@@ -19,11 +18,6 @@ export {
   type VectorOperation,
 } from './metrics.ts';
 
-/**
- * @deprecated The vector base creates its metrics through `metricFactory` of `@leyyo/core` and takes no
- * factory any more; use `MetricBackend` of `@leyyo/core`. This alias goes away in the next release.
- */
-export type MetricFactory = MetricBackend;
 export {
   VectorMemory,
   VectorMemorySetup,
