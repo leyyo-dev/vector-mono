@@ -19,3 +19,10 @@
 - [9][nth] **SQLite sharing**: `VectorSqlite` always opens its own connection, since sqlite-vec
   needs `allowExtension` in `.native(...)` and `shareOf` never shares a root with `.native(...)`.
   Sharing would need `shareOf` to compare the `.native(...)` options too (`dsr.5.5` allows it).
+
+## Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [10][mid] `docs/design.md` puts metrics out of scope (they exist) and its errors table misses
+  `VectorTimeoutError`.

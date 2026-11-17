@@ -1,0 +1,230 @@
+# Use cases
+
+The reasons behind features, written down when they were decided, so the examples, the tutorials
+and the getting-started guide (Phase 6 of `todo.md` in leyyo/common-mono) can tell the story behind
+each API. One section per feature: the situation, what NestJS does, what Leyyo offers, what it
+brings and why it is shaped this way.
+
+## Fourteen vector stores, one API (2026-11-07)
+
+**Situation.** A team builds retrieval for its support articles. It starts on pgvector because
+PostgreSQL is already there, a second team wants Qdrant, and a prototype runs on LanceDB in
+process. Every library has its own client, its own way to create a collection, write records and
+query, and its own options.
+
+**In NestJS.** There is no official vector package. A team writes a custom provider around the
+library, or uses LangChain.js, whose `VectorStore` classes cover more databases than Leyyo does
+and are the better choice when the whole pipeline lives in LangChain. LangChain leaves the
+lifecycle, the injection, the errors, filters (each store takes its own filter object) and the
+score form (a similarity in one store, a distance in another) to each integration.
+
+**What Leyyo offers.** Thirteen drivers and a memory store behind one base: collections
+(`createCollection`, `hasCollection`, `dropCollection`), records (`upsert`, `get`, `delete`,
+`count`) and similarity queries with filters (`query`), with the same setup chain, opened at
+bootstrap and closed at shutdown, and injected by name:
+
+```ts
+import { Injectable } from '@leyyo/core';
+import { InjectVector, type VectorBase } from '@leyyo/vector';
+import { VectorQdrant } from '@leyyo/vector-qdrant';
+
+VectorQdrant.create('docs').configure({ url, apiKey, timeoutMs: 5_000 }).attach();
+
+@Injectable()
+class ArticleSearch {
+  @InjectVector('docs') accessor store!: VectorBase;
+
+  async setup(): Promise<void> {
+    await this.store.createCollection('articles', {
+      dimension: 1536,
+      metric: 'cosine',
+      fields: { lang: 'string', year: 'number' },
+    });
+  }
+
+  similar(vector: number[]) {
+    return this.store.query('articles', {
+      vector,
+      limit: 10,
+      filter: [{ name: 'lang', op: 'in', values: ['en', 'tr'] }],
+    }); // [{ id, distance, metadata }], the closest first
+  }
+}
+```
+
+**What it brings.**
+
+- Qdrant, Chroma, PostgreSQL (pgvector), Weaviate, Redis, Pinecone, MongoDB Atlas Vector Search,
+  Milvus, LanceDB, Faiss, SQLite (sqlite-vec), Couchbase 8 and Amazon S3 Vectors are swapped by
+  changing one setup line.
+- Names, ids and metadata are checked against the strictest store, so code written on one store
+  runs on the others (collection names fit Pinecone and Weaviate, ids that are not UUIDs are kept
+  for Qdrant and Weaviate).
+- Whatever the base does not cover (hybrid search, sparse vectors, index options) is still at
+  hand through `native`, the library's own client.
+
+**Why it is shaped this way.** A base of its own, not on `@leyyo/sql` or `@leyyo/document`:
+dimensions, metrics, similarity queries and distances differ from both (decision 2 of
+`design.md`). Embeddings stay out: the vectors come from the application, or from LangChain's
+embeddings through `@leyyo/vector-langchain`.
+
+## One form of distance (2026-11-07)
+
+**Situation.** Qdrant gives a cosine similarity (higher is closer), Chroma a squared L2 distance,
+Pinecone a score, MongoDB a scaled score between 0 and 1. A threshold such as "closer than 0.2"
+means something else in every store, and a switch of store silently breaks it.
+
+**In NestJS.** Nothing; LangChain passes each store's own score through.
+
+**What Leyyo offers.** Every driver converts what its database gives into pgvector's form: lower is
+closer; `cosine` is `1 - cosine similarity`, `euclidean` the L2 distance (not its square), `dot`
+the negative dot product. A driver lists the metrics it has in `metrics`; asking for another one is
+the developer error `leyyo.vector.unsupported-metric`.
+
+**What it brings.**
+
+- A relevance threshold works the same on every store.
+- The shared suite checks the distances of every metric on every driver.
+
+## Filters in the shape of the list filters (2026-11-07)
+
+**Situation.** "Only English and Turkish articles after 2024" is a payload filter in Qdrant, a
+`where` object in Chroma, a JSON path in pgvector, a pre-filter of a search index in MongoDB and
+Redis. Some stores filter only on fields indexed up front.
+
+**In NestJS.** Each store's filter syntax is written by hand; with LangChain, each integration
+takes its own filter object.
+
+**What Leyyo offers.** A filter is a list of conditions joined with AND, with the operators of the
+Leyyo list filters: `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte`, `in`, `not-in`. The fields filters use
+are declared in `fields` of the collection; the memory store and Redis refuse a filter on another
+field with `VectorQueryError`, as the strictest stores do.
+
+**What it brings.**
+
+- One filter works on every driver, and the same operator names as the HTTP list filters.
+- A filter that one store would ignore is refused everywhere in tests, not discovered in
+  production on another store.
+
+**Why it is shaped this way.** AND only: OR and nested conditions wait until a use needs them
+(decision 4).
+
+## One set of errors for every vector library (2026-11-07)
+
+**Situation.** A wrong dimension is a 400 with a message in Qdrant, an exception of `pg` in
+pgvector, a gRPC status in Milvus. A quota hit in Pinecone is an HTTP 429.
+
+**In NestJS.** The library errors pass through; an exception filter per library maps them.
+
+**What Leyyo offers.** `VectorUnavailableError` (503), `VectorAuthenticationError`,
+`VectorTimeoutError` (504), `VectorQuotaError` (429), `VectorQueryError` (unknown collection,
+wrong dimension, a filter it cannot run) and `VectorDatabaseError`, mapped by every driver; code
+mistakes are `DeveloperError`s with `leyyo.vector.*` keys.
+
+**What it brings.**
+
+- One `catch` and the right HTTP status on every store.
+- `timeoutMs` (5 minutes by default, `0` for none) fails a call with `VectorTimeoutError` on every
+  driver, also those whose library has no timeout.
+
+## One connection for the SQL, document or cache layer and the vectors (2026-11-07)
+
+**Situation.** The application already talks to PostgreSQL through `@leyyo/sql-postgres`, to
+MongoDB, Redis or Couchbase through their Leyyo packages. Opening a second pool to the same server
+just for vectors doubles the connections and the config.
+
+**In NestJS.** The vector code usually opens its own client; sharing the TypeORM or Mongoose
+connection means reaching into it by hand.
+
+**What Leyyo offers.** The drivers on those systems build on the Leyyo package of the system:
+`VectorPostgres` on `@leyyo/sql-postgres`, `VectorMongo` on `@leyyo/document-mongodb`,
+`VectorRedis` on `@leyyo/cache-redis`, `VectorCouchbase` on `@leyyo/document-couchbase`. At
+bootstrap a store shares an attached connection with the same parameters, or opens its own.
+
+**What it brings.**
+
+- One pool per server, whatever layer uses it.
+- The vector store's `opened` hook names the shared connection in `sharedWith`.
+
+## LangChain retrievers on any store (2026-11-07)
+
+**Situation.** A team writes its RAG chain with LangChain, but wants the store set up, injected,
+measured and mapped like the rest of the application.
+
+**In NestJS.** LangChain's own store integrations, each with its own client and setup.
+
+**What Leyyo offers.** `LangChainVectorStore` of `@leyyo/vector-langchain` is a LangChain
+`VectorStore` over a collection of any Leyyo store:
+
+```ts
+import { OpenAIEmbeddings } from '@langchain/openai';
+import { LangChainVectorStore } from '@leyyo/vector-langchain';
+
+const store = new LangChainVectorStore(new OpenAIEmbeddings(), {
+  store: 'docs',
+  collection: 'articles',
+});
+const retriever = store.asRetriever(5);
+```
+
+**What it brings.**
+
+- Retrievers and chains of LangChain run on all thirteen drivers and the memory store.
+- The filter is a Leyyo `VectorFilter`, and the score of a match is its distance in the one form.
+
+**Why it is shaped this way.** LangChain is an adapter over any store, not a driver (decision 6),
+so one integration serves every database.
+
+## A shared suite every driver passes, and a memory store for tests (2026-11-07)
+
+**Situation.** Thirteen drivers drift in the details: how a missing field meets `not-in`, whether
+an upsert merges metadata (Chroma does), whether cosine vectors are normalized (Qdrant does).
+
+**In NestJS.** No contract between integrations; tests mock the client or start a server.
+
+**What Leyyo offers.** `vectorSuite` of `@leyyo/vector/testing` checks collections, records,
+every operator, the three metrics and their distances, errors and the connection on every driver.
+A driver declares its `gaps` with the reason (Faiss has no filters), `settleMs` for stores that
+index in the background and `isNormalizing`. `VectorMemory` is as strict as the strictest store and
+runs the suite itself:
+
+```ts
+import { VectorMemory } from '@leyyo/vector';
+import { vectorSuite } from '@leyyo/vector/testing';
+
+vectorSuite(6, { attach: (name) => VectorMemory.create(name).configure({}).attach() });
+```
+
+**What it brings.**
+
+- A service's tests run on `VectorMemory` with no container, and still fail on a dimension or a
+  filter that a real store would refuse.
+- Driver differences that cannot be closed are written down as gaps, not found by surprise.
+
+**Status.** The suite passes on memory, LanceDB, Faiss, SQLite, Qdrant, Chroma, pgvector, Redis,
+MongoDB Atlas Local, Milvus and Couchbase 8. Pinecone (todo [1]) and S3 Vectors (todo [3]) are
+built but have not run on a real account yet; Weaviate passed on 1.33 but has not run since the
+setup chain changed (todo [8]); all three are `acc`.
+
+## Health checks, metrics and hooks per store (2026-11-07, 2026-11-16)
+
+**Situation.** Operations want each vector store on the health page and its latency in Prometheus.
+
+**In NestJS.** A custom terminus indicator and counters per store.
+
+**What Leyyo offers.** A non-critical health check `vector-<name>` per store (running `ping()`),
+`vector_operations_total{connection, op, result}` and
+`vector_operation_duration_seconds{connection, op}` measured in the base around every operation,
+and `vectors.hook(...)` for `vector.opened` / `vector.closed`.
+
+**What it brings.**
+
+- Every driver is measured the same way with no code of its own.
+- The labels never hold a collection, an id, a vector or a filter.
+
+## At parity with NestJS
+
+- **The library's own client.** `native` gives the library's client, as a hand-written provider
+  would.
+- **Several named stores.** Done in Nest with one injection token each; here by
+  `create(name)` and `@InjectVector(name)`.
