@@ -161,7 +161,7 @@ export interface VectorBaseLeyyo<O> {
   readonly library: unknown;
 }
 
-const log = logger.named('leyyo.vector');
+const log = logger.named('leyyo.vector.VectorBase');
 
 /**
  * The values of options as plain data, to compare them: no class, no `undefined` field and no
@@ -408,7 +408,11 @@ export abstract class VectorBase<
     const shared = matches[0];
     this._vectorShared = shared === undefined ? undefined : { area, name: shared.name };
     if (shared !== undefined) {
-      log.info('a vector store shares a connection', { store: this.name, connection: shared.name });
+      log.info('a vector store shares a connection', {
+        store: this.name,
+        driver: this.tech,
+        connection: shared.name,
+      });
     }
     return shared;
   }
@@ -846,6 +850,7 @@ export abstract class VectorBase<
               .catch((f: unknown) => {
                 log.warn('a client that opened after the timeout failed to close', f, {
                   store: this.name,
+                  driver: this.tech,
                   op,
                 });
               }),

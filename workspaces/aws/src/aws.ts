@@ -49,7 +49,7 @@ export class VectorAwsSetup extends VectorSetup<
   VectorAwsNative
 > {}
 
-const log = logger.named('leyyo.vector.aws');
+const log = logger.named('leyyo.vector.VectorAws');
 
 /** A filter of a query, the SDK's document type. */
 type AwsFilter = NonNullable<QueryVectorsCommandInput['filter']>;

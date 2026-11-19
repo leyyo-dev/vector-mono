@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-milvus",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "The Milvus driver of the Leyyo vector base, on @zilliz/milvus2-sdk-node",
   "keywords": [
     "leyyo",

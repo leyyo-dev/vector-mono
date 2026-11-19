@@ -48,7 +48,7 @@ export class VectorPineconeSetup extends VectorSetup<
   VectorPineconeNative
 > {}
 
-const log = logger.named('leyyo.vector.pinecone');
+const log = logger.named('leyyo.vector.VectorPinecone');
 
 /** The metrics of Pinecone. */
 type PineconeMetric = 'cosine' | 'euclidean' | 'dotproduct';

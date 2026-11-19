@@ -43,7 +43,7 @@ export class VectorQdrantSetup extends VectorSetup<
   VectorQdrantNative
 > {}
 
-const log = logger.named('leyyo.vector.qdrant');
+const log = logger.named('leyyo.vector.VectorQdrant');
 
 /** The keys of the client's options that the options of the store set. */
 const OWN_KEYS = ['url', 'host', 'port', 'https', 'prefix', 'apiKey'] as const;

@@ -61,7 +61,7 @@ export class VectorWeaviateSetup extends VectorSetup<
   VectorWeaviateNative
 > {}
 
-const log = logger.named('leyyo.vector.weaviate');
+const log = logger.named('leyyo.vector.VectorWeaviate');
 
 /** The property that keeps the id of a record; a metadata field never starts with `_`. */
 const ID_KEY = '_leyyoId';

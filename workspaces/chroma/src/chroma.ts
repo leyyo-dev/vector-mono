@@ -51,7 +51,7 @@ export class VectorChromaSetup extends VectorSetup<
   VectorChromaNative
 > {}
 
-const log = logger.named('leyyo.vector.chroma');
+const log = logger.named('leyyo.vector.VectorChroma');
 
 /** The distance spaces of Chroma. */
 type ChromaSpace = 'cosine' | 'l2' | 'ip';

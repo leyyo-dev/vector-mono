@@ -10,7 +10,7 @@ import {
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectors, type VectorPoolImpl } from './pool.ts';
 
-const log = logger.named('leyyo.vector');
+const log = logger.named('leyyo.vector.VectorHost');
 
 // The pool with the methods the package uses itself.
 const storePool = vectors as VectorPoolImpl;

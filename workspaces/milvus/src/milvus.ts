@@ -49,7 +49,7 @@ export class VectorMilvusSetup extends VectorSetup<
   VectorMilvusNative
 > {}
 
-const log = logger.named('leyyo.vector.milvus');
+const log = logger.named('leyyo.vector.VectorMilvus');
 
 /** The metric types of Milvus. */
 type MilvusMetric = 'COSINE' | 'L2' | 'IP';

@@ -44,7 +44,7 @@ export class VectorLanceSetup extends VectorSetup<
   VectorLanceNative
 > {}
 
-const log = logger.named('leyyo.vector.lance');
+const log = logger.named('leyyo.vector.VectorLance');
 
 /** The options of `connect` the options of the store set. */
 const OWN_KEYS = ['apiKey', 'region', 'hostOverride'] as const;

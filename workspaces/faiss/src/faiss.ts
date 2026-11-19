@@ -43,7 +43,7 @@ export interface FaissCollection {
 /** The collections of a Faiss store, by name; the `native` of `VectorFaiss`. */
 export type FaissData = Map<string, FaissCollection>;
 
-const log = logger.named('leyyo.vector.faiss');
+const log = logger.named('leyyo.vector.VectorFaiss');
 
 /** What the file of a collection holds. */
 interface CollectionFile {
