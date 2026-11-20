@@ -98,6 +98,14 @@ const NOT_READY = [
   couchbase.UnambiguousTimeoutError,
 ];
 
+/** The collection of the markers in the store's scope, beside the vector collections. */
+const MARKERS = 'leyyo_vector_markers';
+
+/** A document of the markers. */
+interface StoredMarker {
+  readonly value: string;
+}
+
 /** What a collection keeps in `leyyo_vector_collections`. */
 interface CollectionMeta {
   readonly dimension: number;
@@ -367,6 +375,69 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
       { scanConsistency: couchbase.QueryScanConsistency.RequestPlus },
     );
     return result.rows[0] ?? 0;
+  }
+
+  /** Makes the collection of the markers in the scope when it is missing, as a vector one is made. */
+  protected override async prepareMarkers(native: VectorCouchbaseConnection): Promise<void> {
+    await this._ensureCollection(native, MARKERS);
+  }
+
+  /** Reads the marker by its key from the data service, which always has the latest write. */
+  protected override async readMarker(
+    native: VectorCouchbaseConnection,
+    key: string,
+  ): Promise<string | undefined> {
+    try {
+      return ((await native.scope.collection(MARKERS).get(key)).content as StoredMarker).value;
+    } catch (e) {
+      if (e instanceof couchbase.DocumentNotFoundError) {
+        return undefined;
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Writes a marker with the atomic operations of the data service: a create is `insert`, which
+   * only one taker of a key wins (the others get `DocumentExistsError`); a change or a removal reads
+   * the document with its CAS and `replace`s or `remove`s it with that CAS, which the server
+   * refuses (`CasMismatchError`, `DocumentNotFoundError`) when another write came in between.
+   */
+  protected override async writeMarkerIf(
+    native: VectorCouchbaseConnection,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    const collection = native.scope.collection(MARKERS);
+    try {
+      if (expected === undefined) {
+        if (next === undefined) {
+          return !(await collection.exists(key)).exists;
+        }
+        await collection.insert(key, { value: next } satisfies StoredMarker);
+        return true;
+      }
+      const current = await collection.get(key);
+      if ((current.content as StoredMarker).value !== expected) {
+        return false;
+      }
+      if (next === undefined) {
+        await collection.remove(key, { cas: current.cas });
+      } else {
+        await collection.replace(key, { value: next } satisfies StoredMarker, { cas: current.cas });
+      }
+      return true;
+    } catch (e) {
+      if (
+        e instanceof couchbase.DocumentExistsError ||
+        e instanceof couchbase.CasMismatchError ||
+        e instanceof couchbase.DocumentNotFoundError
+      ) {
+        return false;
+      }
+      throw e;
+    }
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {

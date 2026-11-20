@@ -64,6 +64,30 @@ implementations of the other leyyo data sources, from `@leyyo/vector/testing`: i
 the strictest store. Distances are lower-is-closer for every driver: `cosine` is
 `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
 
+## Markers
+
+A marker is a small keyed text the driver keeps beside the collections (`leyyo_vector_markers`),
+for leases and locks across processes; `@leyyo/vector-migrate` keeps its lease and its history in
+two of them. It is not a record: it has no vector and no collection (decided 2026-11-20: "record"
+is the vector row here, so the other areas' `getRecord` is `getMarker` in this one).
+
+```ts
+if (embeddings.hasMarkers) {
+  const taken = await embeddings.setMarkerIf('lease:re-embed', undefined, `${pod}|${until}`);
+}
+```
+
+- `setMarkerIf(key, expected, next)` writes only while the marker holds `expected` (`undefined`:
+  while it is missing), atomically; `next` `undefined` removes it. A write that lost to another is
+  `false`, as a value that differs is.
+- PostgreSQL, SQLite, MongoDB, Couchbase and Redis write them atomically in their own way (a
+  matched count, a duplicate key, a CAS, one script); the stores in the process (memory, Faiss)
+  keep them in the connection's memory.
+- Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB and S3 Vectors have no conditional write:
+  `hasMarkers` is `false` and the markers are refused (`leyyo.vector.no-compare-and-set`).
+- Keys are letters, digits and `:._-`, at most 200 characters (`leyyo.vector.invalid-marker-key`).
+- The shared suite checks them (`[n.8] markers`, skipped on a store without).
+
 ## Hooks
 
 The application attaches hooks that are told when a connection opens and closes (`docs/hooks.md`
@@ -167,11 +191,13 @@ The codes of the `DeveloperError`s the package throws: a mistake in the code or 
 | `leyyo.vector.duplicate-name`     | A vector store of this name is already attached              |
 | `leyyo.vector.invalid-collection` | A collection name is snake_case, 3 to 45 characters          |
 | `leyyo.vector.invalid-id`         | An id is a text of 1 to ${String(MAX_ID)} characters         |
+| `leyyo.vector.invalid-marker-key` | Invalid marker key: ${key}                                   |
 | `leyyo.vector.invalid-name`       | A vector store name is kebab-case                            |
 | `leyyo.vector.invalid-query`      | Invalid query: ${reason}                                     |
 | `leyyo.vector.invalid-record`     | A record id is given twice                                   |
 | `leyyo.vector.invalid-spec`       | Invalid collection spec: ${reason}                           |
 | `leyyo.vector.missing-options`    | A vector setup needs .configure(...) before .attach()        |
+| `leyyo.vector.no-compare-and-set` | ${tech} (${name}) cannot write a marker atomically           |
 | `leyyo.vector.no-filter`          | This vector store cannot filter                              |
 | `leyyo.vector.not-found`          | No vector store of this name                                 |
 | `leyyo.vector.not-open`           | The native client exists once the connection is open         |

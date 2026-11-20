@@ -69,6 +69,13 @@ a shared cache connection set up as one server has asked its own server the same
 
 <!-- lists:start -->
 
+## Markers
+
+The markers (`getMarker`, `setMarkerIf`) are string keys `{keyPrefix}leyyo_vector_markers:{key}`
+(`vector:leyyo_vector_markers:...` by default): small keyed texts for leases and locks across
+processes, not vector records; no vector index (`ON HASH`) takes them in. A create is `SET NX`
+(one taker wins), a change or a removal a Lua script that compares and writes as one command.
+
 ## Environment variables
 
 | Key                       | Type                 | Default                               | Secret | Aliases |

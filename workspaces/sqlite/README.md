@@ -61,6 +61,16 @@ does not allow extensions. A `:memory:` database lives as long as the store's co
 
 <!-- lists:start -->
 
+## Markers
+
+The table `leyyo_vector_markers` (`key TEXT PRIMARY KEY, value TEXT NOT NULL`) keeps the markers
+(`getMarker`, `setMarkerIf`): small keyed texts for leases and locks across processes on one file,
+not vector records. It is made at the first marker call. Every write is one statement counted by
+its changes (`INSERT ... ON CONFLICT DO NOTHING`, `UPDATE` / `DELETE` on the key and the value
+expected) under SQLite's write lock of the file; a process that finds the lock taken waits up to
+the `timeout` of `.native(...)`, then fails with `SQLITE_BUSY`, a `VectorTimeoutError`. A `:memory:` database shares its
+markers with no other process.
+
 ## Environment variables
 
 | Key                        | Type                 | Default                             | Secret | Aliases |

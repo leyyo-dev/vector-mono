@@ -36,7 +36,8 @@
     "workspaces/sqlite",
     "workspaces/couchbase",
     "workspaces/aws",
-    "workspaces/langchain"
+    "workspaces/langchain",
+    "workspaces/migrate"
   ],
   "engines": {
     "node": ">=26"

@@ -40,6 +40,8 @@ export class VectorMemorySetup extends VectorSetup<VectorMemory, VectorMemoryOpt
  * value of another type, are `VectorQueryError`. Its records are gone when it closes.
  */
 export class VectorMemory extends VectorBase<MemoryVectorData> {
+  /** Keeps its markers in the process, like its records. */
+  protected override readonly keepsMarkersInProcess: boolean = true;
   /** The setup of a memory store. */
   static create(name?: string): VectorMemorySetup {
     return new VectorMemorySetup(

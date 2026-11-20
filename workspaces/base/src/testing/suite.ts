@@ -343,4 +343,83 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       assert.throws(() => other.native, DeveloperError);
     });
   });
+
+  describe(`[${n}.8] markers`, () => {
+    // The lease of a re-embedding of Velo's product texts, under a key of this run only.
+    const key = (name: string): string => `suite:${suffix}:${name}`;
+    /** A test of a store with markers; skipped on one without (`hasMarkers`). */
+    const withMarkers =
+      (id: string) =>
+      (title: string, body: () => Promise<void>): void => {
+        test(id)(title, async (context) => {
+          if (!store.hasMarkers) {
+            context.skip('the store keeps no markers');
+          }
+          await body();
+        });
+      };
+
+    withMarkers('8.1')(
+      `[${n}.8.1] a missing marker is written once; a second taker is refused`,
+      async () => {
+        const lease = key('lease-1');
+        assert.equal(await store.getMarker(lease), undefined);
+        assert.equal(await store.setMarkerIf(lease, undefined, 'pod-a'), true);
+        assert.equal(await store.setMarkerIf(lease, undefined, 'pod-b'), false);
+        assert.equal(await store.getMarker(lease), 'pod-a');
+        assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), true);
+      },
+    );
+
+    withMarkers('8.2')(
+      `[${n}.8.2] a marker is written from the value read; a stale value is refused`,
+      async () => {
+        const lease = key('lease-2');
+        await store.setMarkerIf(lease, undefined, 'pod-a|100');
+        assert.equal(await store.setMarkerIf(lease, 'pod-a|100', 'pod-b|200'), true);
+        assert.equal(await store.setMarkerIf(lease, 'pod-a|100', 'pod-c|300'), false);
+        assert.equal(await store.getMarker(lease), 'pod-b|200');
+        assert.equal(await store.setMarkerIf(lease, 'pod-b|200', undefined), true);
+      },
+    );
+
+    withMarkers('8.3')(`[${n}.8.3] a marker is removed only while it holds the value`, async () => {
+      const lease = key('lease-3');
+      await store.setMarkerIf(lease, undefined, 'pod-a');
+      assert.equal(await store.setMarkerIf(lease, 'pod-b', undefined), false);
+      assert.equal(await store.getMarker(lease), 'pod-a');
+      assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), true);
+      assert.equal(await store.getMarker(lease), undefined);
+      assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), false);
+      assert.equal(await store.setMarkerIf(lease, undefined, 'pod-c'), true);
+      assert.equal(await store.getMarker(lease), 'pod-c');
+      await store.setMarkerIf(lease, 'pod-c', undefined);
+    });
+
+    withMarkers('8.4')(`[${n}.8.4] of many takers at once, one wins`, async () => {
+      const lease = key('lease-4');
+      const won = await Promise.all(
+        ['pod-a', 'pod-b', 'pod-c', 'pod-d'].map((pod) => store.setMarkerIf(lease, undefined, pod)),
+      );
+      assert.equal(won.filter((w) => w).length, 1);
+      const holder = await store.getMarker(lease);
+      assert.ok(holder !== undefined);
+      await store.setMarkerIf(lease, holder, undefined);
+    });
+
+    test('8.5')(
+      `[${n}.8.5] a key that is no plain text, or a store without markers, is a developer error`,
+      async () => {
+        await assert.rejects(
+          store.getMarker('lease 1'),
+          (e: unknown) =>
+            e instanceof DeveloperError &&
+            e.code ===
+              (store.hasMarkers
+                ? 'leyyo.vector.invalid-marker-key'
+                : 'leyyo.vector.no-compare-and-set'),
+        );
+      },
+    );
+  });
 }

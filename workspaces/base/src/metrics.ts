@@ -11,7 +11,9 @@ export type VectorOperation =
   | 'get'
   | 'delete'
   | 'query'
-  | 'count';
+  | 'count'
+  | 'get-marker'
+  | 'set-marker';
 
 /** How an operation ended; `not-found` when `get` found none of its ids. */
 export type OperationResult = 'ok' | 'not-found' | 'error';

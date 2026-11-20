@@ -5,6 +5,7 @@ import {
   SqlDuplicateError,
   SqlIntegrityError,
   SqlQueryError,
+  SqlTimeoutError,
   SqlUnavailableError,
 } from '@leyyo/sql';
 import { SqlSqlite, type SqlSqliteOptions, type SqlSqliteSetup } from '@leyyo/sql-sqlite';
@@ -27,6 +28,7 @@ import {
   type VectorSearch,
   type VectorSettings,
   VectorSetup,
+  VectorTimeoutError,
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorSqliteConfig, type VectorSqliteOptions } from './config/sqlite.config.ts';
@@ -53,6 +55,8 @@ const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
   [SqlUnavailableError, VectorUnavailableError],
   [SqlAuthenticationError, VectorAuthenticationError],
   [SqlQueryError, VectorQueryError],
+  // SQLITE_BUSY / SQLITE_LOCKED: the busy `timeout` ran out while another connection held the lock.
+  [SqlTimeoutError, VectorTimeoutError],
   // The package has no conflict class: a duplicate key and a failed integrity rule are both
   // faults of the statement.
   [SqlDuplicateError, VectorQueryError],
@@ -69,6 +73,9 @@ const RANGES = { gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
 
 /** The table that keeps the dimension and the metric of every collection. */
 const COLLECTIONS = 'leyyo_vector_collections';
+
+/** The table of the markers, beside the collection tables in the database. */
+const MARKERS = 'leyyo_vector_markers';
 
 /** A row of a collection table. */
 interface Row {
@@ -302,6 +309,55 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
       .prepare(`SELECT count(*) AS count FROM ${vectorDriverTool.quote(collection)}`)
       .get() as { count: number } | undefined;
     return Promise.resolve(row?.count ?? 0);
+  }
+
+  /** Makes the table of the markers when it is missing; `IF NOT EXISTS` lets another process race it. */
+  protected override prepareMarkers(native: DatabaseSync): Promise<void> {
+    native.exec(
+      `CREATE TABLE IF NOT EXISTS ${MARKERS} (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+    );
+    return Promise.resolve();
+  }
+
+  /** Reads the marker's row by its primary key; SQLite reads the last committed write of the file. */
+  protected override readMarker(native: DatabaseSync, key: string): Promise<string | undefined> {
+    const row = native.prepare(`SELECT value FROM ${MARKERS} WHERE key = ?`).get(key) as
+      { value: string } | undefined;
+    return Promise.resolve(row?.value);
+  }
+
+  /**
+   * Writes a marker in one statement, by its count of changed rows: a create is `INSERT ... ON
+   * CONFLICT DO NOTHING`, which the primary key lets only one taker win; a change or a removal is an
+   * `UPDATE` / `DELETE` on the key and the value expected. A statement holds SQLite's write lock of
+   * the file from its check to its write, so no other process (or connection) writes between them.
+   * A process that finds the lock taken waits up to the `timeout` of `.native(...)`, then fails
+   * with `SQLITE_BUSY`, a `VectorTimeoutError`.
+   */
+  protected override writeMarkerIf(
+    native: DatabaseSync,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    let changes: number | bigint;
+    if (expected === undefined) {
+      if (next === undefined) {
+        return this.readMarker(native, key).then((value) => value === undefined);
+      }
+      ({ changes } = native
+        .prepare(`INSERT INTO ${MARKERS} (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`)
+        .run(key, next));
+    } else if (next === undefined) {
+      ({ changes } = native
+        .prepare(`DELETE FROM ${MARKERS} WHERE key = ? AND value = ?`)
+        .run(key, expected));
+    } else {
+      ({ changes } = native
+        .prepare(`UPDATE ${MARKERS} SET value = ? WHERE key = ? AND value = ?`)
+        .run(next, key, expected));
+    }
+    return Promise.resolve(Number(changes) === 1);
   }
 
   /** The class of `@leyyo/sql-sqlite`'s mapping, as a class of this package. */

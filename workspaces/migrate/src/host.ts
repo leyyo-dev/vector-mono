@@ -1,0 +1,40 @@
+import { config, Injectable, OnBootstrap, tasks } from '@leyyo/core';
+import { VectorHost } from '@leyyo/vector';
+import { migrateHooks } from '@leyyo/migrate';
+import { vectorMigrate } from './area.ts';
+import { VectorMigrateConfig, VectorSeedConfig } from './config.ts';
+
+/** The longest timeout a Node.js timer takes: the hooks wait as long as the steps take. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * Applies the migrations at bootstrap when `VECTOR_MIGRATE_ON_START` is on: after `VectorHost`
+ * opened the connections, before the ready stage. A run of `leyyo run` skips it. Joins the
+ * application when the package is imported.
+ */
+@Injectable()
+export class VectorMigrateHost {
+  /** Applies the pending migrations of every attached connection, when asked to. */
+  @OnBootstrap({ after: [VectorHost], timeoutMs: MAX_TIMER_MS })
+  async migrate(): Promise<void> {
+    if (!tasks.isTask && config.get(VectorMigrateConfig).onStart) {
+      await vectorMigrate.migrate();
+    }
+  }
+}
+
+/**
+ * Applies the seeds of `DEPLOY_ENV` at the end of bootstrap when `VECTOR_SEED_ON_START` is on:
+ * after the migrations and every other bootstrap hook (but the seeds of the other areas), before the
+ * ready stage. A run of `leyyo run` skips it. Joins the application when the package is imported.
+ */
+@Injectable()
+export class VectorSeedHost {
+  /** Applies the pending seeds of every attached connection, when asked to. */
+  @OnBootstrap(migrateHooks.seedHook(() => VectorSeedHost, MAX_TIMER_MS))
+  async seed(): Promise<void> {
+    if (!tasks.isTask && config.get(VectorSeedConfig).onStart) {
+      await vectorMigrate.seed();
+    }
+  }
+}

@@ -64,6 +64,15 @@ of its own, which it closes with itself; a shared one stays its own host's.
 
 <!-- lists:start -->
 
+## Markers
+
+The table `leyyo_vector_markers` (`key text PRIMARY KEY, value text NOT NULL`) in the store's
+schema keeps the markers (`getMarker`, `setMarkerIf`): small keyed texts for leases and locks across
+processes, not vector records. It is made at the first marker call. Every write is one statement
+counted by its rows: a create is `INSERT ... ON CONFLICT DO NOTHING`, a change or a removal an
+`UPDATE` / `DELETE` on the key and the value expected, so of two processes that read the same value
+only one writes.
+
 ## Environment variables
 
 | Key                                    | Type                 | Default                                              | Secret | Aliases      |

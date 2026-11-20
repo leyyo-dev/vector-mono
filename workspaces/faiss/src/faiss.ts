@@ -64,6 +64,8 @@ interface CollectionFile {
  */
 export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   override readonly hasFilter: boolean = false;
+  /** Keeps its markers in the process, like its collections. */
+  protected override readonly keepsMarkersInProcess: boolean = true;
   /** The collections of the open store, for the writes after a change. */
   private _data: FaissData | undefined;
   /** The collections changed since they were last written. */

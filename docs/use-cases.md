@@ -222,6 +222,34 @@ and `vectors.hook(...)` for `vector.opened` / `vector.closed`.
 - Every driver is measured the same way with no code of its own.
 - The labels never hold a collection, an id, a vector or a filter.
 
+## Migrations of a vector store, one pod at a time or one job (2026-11-20)
+
+**Situation.** Velo moves its product search to a larger embedding model: a new collection of
+the new dimension, every product text embedded again into it, the old one dropped later. Three
+pods start at once after the deploy.
+
+**In NestJS.** There is no migration tool for vector stores; teams run a re-embedding script by
+hand, with no record of which store has which collection.
+
+**What Leyyo offers.** `@leyyo/vector-migrate`, on the engine of the other areas: steps in code by
+version, once each, with a history in the store. Where the store can write conditionally
+(PostgreSQL, SQLite, MongoDB, Couchbase, Redis) a lease marker keeps the pods apart; where it
+cannot (Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB, S3 Vectors) the migrations run only as
+a task of a deploy job.
+
+```ts
+vectorMigrations.define({ connection: 'main', version: 2, name: 'products-large-model', up });
+// leyyo migrate vector --qdrant   in the deploy job
+```
+
+**What it brings.**
+
+- A costly re-embedding runs once per deploy, not once per pod.
+- A store that cannot lock says so instead of running a step twice.
+
+**Why it is shaped this way.** As in the search area: a lease kept in another data source would
+tie the store to a connection the application may not have.
+
 ## At parity with NestJS
 
 - **The library's own client.** `native` gives the library's client, as a hand-written provider

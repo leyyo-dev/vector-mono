@@ -60,6 +60,14 @@ of `.native(...)`, which it closes with itself; a shared one stays its own host'
 
 <!-- lists:start -->
 
+## Markers
+
+The collection `leyyo_vector_markers` keeps the markers (`getMarker`, `setMarkerIf`): small keyed
+texts for leases and locks across processes, not vector records; a marker is `{ _id: key, value }`,
+read by its `_id`, never through a search index. A create is `insertOne` (the unique `_id` lets one
+taker in), a change or a removal `updateOne` / `deleteOne` filtered on `_id` and the value expected;
+each is atomic on its document.
+
 ## Environment variables
 
 | Key                          | Type                 | Default                                        | Secret | Aliases |

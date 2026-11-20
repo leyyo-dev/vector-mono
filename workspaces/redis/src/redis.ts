@@ -46,6 +46,23 @@ export class VectorRedisSetup extends VectorSetup<
   RedisClientOptions
 > {}
 
+/** The key segment of the markers, after the key prefix: `vector:leyyo_vector_markers:<key>`. */
+const MARKERS = 'leyyo_vector_markers';
+
+/**
+ * Changes or removes a marker only while it holds the value expected (`ARGV[1]`): `ARGV[2]` is the
+ * new value, none removes it. Redis runs a script as one command, so nothing comes in between.
+ */
+const COMPARE_AND_SET = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+if #ARGV == 1 then
+  redis.call('DEL', KEYS[1])
+else
+  redis.call('SET', KEYS[1], ARGV[2])
+end
+return 1`;
+
 /** What the meta hash of a collection holds. */
 interface CollectionMeta {
   readonly dimension: number;
@@ -412,6 +429,47 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     return reply.total_results;
   }
 
+  /**
+   * Reads the marker's string key; Redis answers every read with the latest write. A marker is a
+   * plain string, never a hash, so no vector index (`ON HASH`) takes it in.
+   */
+  protected override async readMarker(
+    native: RedisVectorClient,
+    key: string,
+  ): Promise<string | undefined> {
+    const value = await native.sendCommand<string | null>(['GET', this._markerKeyOf(key)]);
+    return value ?? undefined;
+  }
+
+  /**
+   * Writes a marker atomically: a create is `SET NX`, which only one taker of a key wins; a change
+   * or a removal runs `COMPARE_AND_SET`, a Lua script Redis runs as one command, so no other write
+   * comes between its read and its write.
+   */
+  protected override async writeMarkerIf(
+    native: RedisVectorClient,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    const name = this._markerKeyOf(key);
+    if (expected === undefined) {
+      if (next === undefined) {
+        return (await native.sendCommand<number>(['EXISTS', name])) === 0;
+      }
+      return (await native.sendCommand<string | null>(['SET', name, next, 'NX'])) !== null;
+    }
+    const written = await native.sendCommand<number>([
+      'EVAL',
+      COMPARE_AND_SET,
+      '1',
+      name,
+      expected,
+      ...(next === undefined ? [] : [next]),
+    ]);
+    return written === 1;
+  }
+
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
     if (!(e instanceof Error)) {
       return undefined;
@@ -452,6 +510,11 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
   /** The index of a collection, also the key of its meta hash. */
   private _indexOf(collection: string): string {
     return `${this.resolved().keyPrefix ?? 'vector:'}${collection}`;
+  }
+
+  /** The key of a marker. */
+  private _markerKeyOf(key: string): string {
+    return `${this.resolved().keyPrefix ?? 'vector:'}${MARKERS}:${key}`;
   }
 
   /** The key of a record. */

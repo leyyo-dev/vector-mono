@@ -60,6 +60,15 @@ one stays its own host's.
 
 <!-- lists:start -->
 
+## Markers
+
+The collection `leyyo_vector_markers` of the store's scope keeps the markers (`getMarker`,
+`setMarkerIf`): small keyed texts for leases and locks across processes, not vector records; a
+marker is the document `{ value }` under its key, read from the data service. It is made at the
+first marker call. A create is `insert` (one taker of a key wins), a change or a removal a
+`replace` / `remove` with the CAS of the document read, which the server refuses when another write
+came in between.
+
 ## Environment variables
 
 | Key                           | Type                 | Default    | Secret | Aliases |

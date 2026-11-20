@@ -249,6 +249,10 @@ export abstract class VectorBase<
   /** The driver, e.g. `qdrant`. */
   readonly tech: string;
   private _native: N | undefined;
+  /** The preparation of the store of markers, and the client it is for. */
+  private _markersReady: { readonly native: N; readonly ready: Promise<void> } | undefined;
+  /** The markers of a store in the process. */
+  private readonly _processMarkers = new Map<string, string>();
   /** The open in flight, so a second `connect` shares it and `close` waits for it. */
   private _connecting: Promise<void> | undefined;
   private _vectorOpenedAt = 0;
@@ -543,6 +547,117 @@ export abstract class VectorBase<
   }
 
   /**
+   * Whether the store keeps markers (`getMarker`, `setMarkerIf`): a write it can make
+   * conditionally (a matched count, a duplicate key, a CAS, one script), or the process's own
+   * memory for a store in the process (memory, Faiss). Pinecone, Qdrant, Milvus, Weaviate, Chroma,
+   * LanceDB and S3 Vectors have none.
+   */
+  get hasMarkers(): boolean {
+    return (
+      this.keepsMarkersInProcess ||
+      (this.readMarker !== undefined && this.writeMarkerIf !== undefined)
+    );
+  }
+
+  /**
+   * The value of a marker: a small keyed text the driver keeps beside the collections
+   * (`leyyo_vector_markers`), for leases and locks across processes (`@leyyo/vector-migrate`);
+   * `undefined` when there is none. Not a vector record: it has no vector and no collection.
+   * @throws {DeveloperError} `leyyo.vector.invalid-marker-key`, `leyyo.vector.no-compare-and-set`
+   * for a store without markers (`hasMarkers`).
+   * @throws {VectorUnavailableError} when the store is not open, and the other error classes.
+   */
+  getMarker(key: string): Promise<string | undefined> {
+    return this._measureOperation('get-marker', async () => {
+      this._checkMarkers(key);
+      if (this.keepsMarkersInProcess) {
+        return this._processMarkers.get(key);
+      }
+      return this._call('get-marker', async (n) => {
+        await this._prepareMarkers(n);
+        return this.readMarker?.(n, key);
+      });
+    });
+  }
+
+  /**
+   * Writes a marker only while it holds `expected` (`undefined`: while it is missing), atomically:
+   * two processes that read the same value never both write. `next` `undefined` removes it. A
+   * write another process made at the same time is `false`, as a value that differs is.
+   * @returns Whether it was written.
+   * @throws {DeveloperError} `leyyo.vector.invalid-marker-key`, `leyyo.vector.no-compare-and-set`.
+   * @throws {VectorUnavailableError} when the store is not open, and the other error classes.
+   */
+  setMarkerIf(
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    return this._measureOperation('set-marker', async () => {
+      this._checkMarkers(key);
+      if (this.keepsMarkersInProcess) {
+        if (this._processMarkers.get(key) !== expected) {
+          return false;
+        }
+        if (next === undefined) {
+          this._processMarkers.delete(key);
+        } else {
+          this._processMarkers.set(key, next);
+        }
+        return true;
+      }
+      return this._call('set-marker', async (n) => {
+        await this._prepareMarkers(n);
+        return (await this.writeMarkerIf?.(n, key, expected, next)) === true;
+      });
+    });
+  }
+
+  /**
+   * Creates the store of the markers once per client; calls at the same time share the one
+   * preparation, and a failed one is tried again by the next call.
+   */
+  private async _prepareMarkers(native: N): Promise<void> {
+    if (this._markersReady?.native !== native) {
+      const ready = Promise.resolve(this.prepareMarkers?.(native));
+      this._markersReady = { native, ready };
+      ready.catch(() => {
+        if (this._markersReady?.ready === ready) {
+          this._markersReady = undefined;
+        }
+      });
+    }
+    await this._markersReady.ready;
+  }
+
+  /**
+   * A marker key: letters, digits and `:._-`, at most 200 characters; a store with markers.
+   * @throws {DeveloperError} `leyyo.vector.invalid-marker-key`, `leyyo.vector.no-compare-and-set`.
+   */
+  private _checkMarkers(key: string): void {
+    if (!this.hasMarkers) {
+      throw new DeveloperError(
+        'leyyo.vector.no-compare-and-set',
+        `${this.tech} (${this.name}) cannot write a marker atomically`,
+        {
+          store: this.name,
+          tech: this.tech,
+          hint: `${this.tech} has no conditional write, so two processes could both take the same lease.`,
+          fix: 'Run what needs the lease from one process: `leyyo run vector.migrate` in a deploy job, not at the start of every pod.\nCheck .hasMarkers in code that runs on several stores.',
+        },
+      );
+    }
+    if (!/^[A-Za-z0-9:._-]{1,200}$/.test(key)) {
+      throw new DeveloperError('leyyo.vector.invalid-marker-key', `Invalid marker key: ${key}`, {
+        store: this.name,
+        key,
+        hint: 'A marker key is a document id or a row key in every store, kept plain so it reads the same in each: letters, digits and :._- only.',
+        fix: "Give a key such as 'lease:migrate' or 'history'.",
+      });
+    }
+  }
+
+  /**
    * Whether the collection exists.
    * @throws {DeveloperError} `leyyo.vector.invalid-collection`.
    */
@@ -744,6 +859,32 @@ export abstract class VectorBase<
   protected abstract countRecords(native: N, collection: string): Promise<number>;
   /** The error class of a library error; `undefined` for `VectorDatabaseError`. */
   protected abstract errorClassOf(e: unknown): VectorErrorClass | undefined;
+
+  /**
+   * Whether the markers live in the connection's own memory: a store in the process (memory,
+   * Faiss), which no other process shares.
+   */
+  protected readonly keepsMarkersInProcess: boolean = false;
+  /**
+   * Creates the store of the markers when it is missing (a table, a collection
+   * `leyyo_vector_markers`); once per client, before the first marker is read or written. Optional.
+   */
+  protected prepareMarkers?(native: N): Promise<void>;
+  /**
+   * The value of a marker, `undefined` when there is none. A driver without it (and without
+   * `writeMarkerIf`) has no markers: `hasMarkers` is false.
+   */
+  protected readMarker?(native: N, key: string): Promise<string | undefined>;
+  /**
+   * Writes a marker only while it holds `expected` (`undefined`: missing), atomically; `next`
+   * `undefined` removes it. A write that lost to another answers `false`.
+   */
+  protected writeMarkerIf?(
+    native: N,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean>;
 
   /**
    * A `VectorQueryError` of a collection that the driver finds itself (a wrong dimension, a

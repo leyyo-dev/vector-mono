@@ -54,6 +54,18 @@ const SQL_CLASSES: readonly (readonly [unknown, VectorErrorClass])[] = [
   [SqlIntegrityError, VectorQueryError],
 ];
 
+/** The table of the markers, beside the collection tables in the schema. */
+const MARKERS = 'leyyo_vector_markers';
+
+/** SQLSTATE of a table made at the same time by another session: `duplicate_table`. */
+const DUPLICATE_TABLE = '42P07';
+
+/**
+ * SQLSTATE `unique_violation`: two sessions running `CREATE TABLE IF NOT EXISTS` at once can both
+ * pass the check, and the later one fails on the catalog's unique index of the type name.
+ */
+const UNIQUE_VIOLATION = '23505';
+
 /** The distance operator and the index operator class of each metric. */
 const METRICS: Readonly<Record<VectorMetric, { operator: string; ops: string }>> = {
   cosine: { operator: '<=>', ops: 'vector_cosine_ops' },
@@ -380,10 +392,78 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     return result.rows[0]?.count ?? 0;
   }
 
+  /** Makes the table of the markers when it is missing; another process making it too is fine. */
+  protected override async prepareMarkers(native: PgPool): Promise<void> {
+    try {
+      await this._limited(native, (q) =>
+        q.query(
+          `CREATE TABLE IF NOT EXISTS ${this._table(MARKERS)} (key text PRIMARY KEY, value text NOT NULL)`,
+        ),
+      );
+    } catch (e) {
+      const code = this._codeOf(e);
+      if (code !== DUPLICATE_TABLE && code !== UNIQUE_VIOLATION) {
+        throw e;
+      }
+    }
+  }
+
+  /** Reads the marker's row by its primary key; a committed write is seen at once. */
+  protected override async readMarker(native: PgPool, key: string): Promise<string | undefined> {
+    const result = await this._limited(native, (q) =>
+      q.query<{ value: string }>(`SELECT value FROM ${this._table(MARKERS)} WHERE key = $1`, [key]),
+    );
+    return result.rows[0]?.value;
+  }
+
+  /**
+   * Writes a marker in one statement, by its row count: a create is `INSERT ... ON CONFLICT DO
+   * NOTHING`, which the primary key lets only one taker win; a change or a removal is an `UPDATE` /
+   * `DELETE` on the key and the value expected. Such a statement locks the row, and one that waited
+   * for another's lock checks the value again on the row that one left, so it writes nothing when
+   * the value changed meanwhile.
+   */
+  protected override async writeMarkerIf(
+    native: PgPool,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    const table = this._table(MARKERS);
+    if (expected === undefined) {
+      if (next === undefined) {
+        return (await this.readMarker(native, key)) === undefined;
+      }
+      const inserted = await this._limited(native, (q) =>
+        q.query(`INSERT INTO ${table} (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [
+          key,
+          next,
+        ]),
+      );
+      return inserted.rowCount === 1;
+    }
+    const result = await this._limited(native, (q) =>
+      next === undefined
+        ? q.query(`DELETE FROM ${table} WHERE key = $1 AND value = $2`, [key, expected])
+        : q.query(`UPDATE ${table} SET value = $3 WHERE key = $1 AND value = $2`, [
+            key,
+            expected,
+            next,
+          ]),
+    );
+    return result.rowCount === 1;
+  }
+
+  /** The SQLSTATE of a pg error, `undefined` for another value. */
+  private _codeOf(e: unknown): string | undefined {
+    const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+    return typeof code === 'string' ? code : undefined;
+  }
+
   /** The class of `@leyyo/sql-postgres`'s mapping, as a class of this package. */
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
-    const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
-    if (typeof code === 'string' && TIMEOUT_STATES.has(code)) {
+    const code = this._codeOf(e);
+    if (code !== undefined && TIMEOUT_STATES.has(code)) {
       return VectorTimeoutError;
     }
     const mapped = this.database?.mapError(e);

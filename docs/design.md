@@ -183,3 +183,10 @@ options?)` attaches a `VectorHook` (`= SourceHook`) or a transport; the base tel
     after a connection opened and `closed` after it closed (channels `vector.opened`,
     `vector.closed`), with the secrets of the driver's config as digests. A driver that shares a
     root connection (postgres, couchbase, mongo, redis; `dsr.5.5`) names it in `sharedWith`.
+11. **Markers and migrations** (2026-11-20). `getMarker` / `setMarkerIf` write a small keyed text
+    atomically where the store can (a matched count, a duplicate key, a CAS, one script; the
+    memory of the connection for the stores in the process); `hasMarkers` says so. They are not
+    called records, which are the vector rows here. `@leyyo/vector-migrate` keeps its lease and
+    history in them. Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB and S3 Vectors have none:
+    their migrations run only from a task of a deploy job, as the search area decided, with the
+    history a record of `leyyo_migrations`.

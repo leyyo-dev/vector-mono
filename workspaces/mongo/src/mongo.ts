@@ -64,6 +64,18 @@ const OPERATORS = {
 /** The name of the vector search index of every collection. */
 const INDEX = 'vector';
 
+/** The collection of the markers, beside the vector collections in the database. */
+const MARKERS = 'leyyo_vector_markers';
+
+/** The error code of MongoDB for a duplicate key. */
+const DUPLICATE_KEY = 11000;
+
+/** A document of the markers. */
+interface StoredMarker {
+  readonly _id: string;
+  readonly value: string;
+}
+
 /** Error codes of MongoDB for refused credentials or rights. */
 const AUTH_CODES = new Set([13, 18]);
 
@@ -308,6 +320,58 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
   protected async countRecords(native: mongodb.Db, collection: string): Promise<number> {
     await this._indexShapeOf(native, collection, 'count');
     return native.collection(collection).countDocuments({}, this._serverLimit());
+  }
+
+  /** Reads the marker by its `_id` from its collection, never through a vector search index. */
+  protected override async readMarker(
+    native: mongodb.Db,
+    key: string,
+  ): Promise<string | undefined> {
+    const found = await native
+      .collection<StoredMarker>(MARKERS)
+      .findOne({ _id: key }, this._serverLimit());
+    return found?.value;
+  }
+
+  /**
+   * Writes a marker in one operation of a single document, which MongoDB applies atomically: a
+   * create is `insertOne`, where the unique `_id` lets only one of the takers in (the others get a
+   * duplicate key, `false`); a change or a removal filters on `_id` and the value expected, so it
+   * matches only while the document still holds it, and its count says whether it was written. The
+   * collection is made by the first insert; MongoDB makes it once when several race.
+   */
+  protected override async writeMarkerIf(
+    native: mongodb.Db,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    const target = native.collection<StoredMarker>(MARKERS);
+    if (expected === undefined) {
+      if (next === undefined) {
+        return (
+          (await target.countDocuments({ _id: key }, { limit: 1, ...this._serverLimit() })) === 0
+        );
+      }
+      try {
+        await target.insertOne({ _id: key, value: next });
+        return true;
+      } catch (e) {
+        if ((e as { code?: unknown } | undefined)?.code === DUPLICATE_KEY) {
+          return false;
+        }
+        throw e;
+      }
+    }
+    if (next === undefined) {
+      const { deletedCount } = await target.deleteOne({ _id: key, value: expected });
+      return deletedCount === 1;
+    }
+    const { matchedCount } = await target.updateOne(
+      { _id: key, value: expected },
+      { $set: { value: next } },
+    );
+    return matchedCount === 1;
   }
 
   /**
