@@ -1,12 +1,13 @@
 import {
   attachGuard,
+  type ConfigClass,
+  type ConfigRef,
   connections,
   DeveloperError,
   HookSet,
-  sourceSettings,
-  type ConfigClass,
-  type ConfigRef,
   type HookTransport,
+  setupChecks,
+  sourceSettings,
   type TransportHookOptions,
 } from '@leyyo/core';
 import { VECTOR_DEFAULT_NAME, type VectorBase, type VectorSettings } from './base.ts';
@@ -35,7 +36,7 @@ export interface VectorSetupLeyyo<D extends VectorBase> {
    * Creates the connection without adding it to the pool, for a package that owns it: no
    * `attachGuard`, no name in `vectors`; the package opens and closes it.
    * @throws {DeveloperError} `leyyo.vector.missing-options`, `leyyo.vector.no-config`,
-   * `leyyo.vector.attached`.
+   * `leyyo.core.setup.attached`.
    */
   build(): D;
 }
@@ -83,7 +84,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
    * from the environment and the config files: the FQN token (`VECTOR_QDRANT_CONFIG`), the config
    * class, or an arrow returning it. A store named other than `main` reads `<PREFIX>_<NAME>_*`
    * (`VECTOR_QDRANT_DOCS_URL`).
-   * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
+   * @throws {DeveloperError} `leyyo.core.setup.repeated-option`, `leyyo.core.setup.attached`.
    */
   configure(value: O | ConfigRef<C>): this {
     this._assertOpen();
@@ -95,7 +96,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
   /**
    * The library's own options, which no environment variable carries (TLS objects, credentials,
    * timeouts of the client). Leyyo's own settings win over them; the driver says which.
-   * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
+   * @throws {DeveloperError} `leyyo.core.setup.repeated-option`, `leyyo.core.setup.attached`.
    */
   native(options: L): this {
     this._assertOpen();
@@ -108,7 +109,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
    * Makes the store optional: the application starts without it. When it cannot open, it is
    * logged once as down and tried again in the background; its operations fail at once with
    * `VectorUnavailableError` until it is back. Every store is required otherwise.
-   * @throws {DeveloperError} `leyyo.vector.repeated-option`, `leyyo.vector.attached`.
+   * @throws {DeveloperError} `leyyo.core.setup.repeated-option`, `leyyo.core.setup.attached`.
    */
   optional(): this {
     this._assertOpen();
@@ -126,7 +127,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
    * one of those was attached with `override: true`. `options.digestKey` digests the secrets of
    * the options. Only the application attaches.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
-   * `leyyo.core.pool.attach-from-package`, `leyyo.vector.attached`.
+   * `leyyo.core.pool.attach-from-package`, `leyyo.core.setup.attached`.
    */
   hook(value: VectorHook | HookTransport, options?: TransportHookOptions): this {
     this._assertOpen();
@@ -139,7 +140,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
    * Creates the connection and adds it to the pool; it opens at bootstrap.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.vector.missing-options` without
-   * `.configure(...)`, `leyyo.vector.no-config`, `leyyo.vector.attached`,
+   * `.configure(...)`, `leyyo.vector.no-config`, `leyyo.core.setup.attached`,
    * `leyyo.vector.duplicate-name` and the checks of the connection.
    */
   attach(): D {
@@ -195,29 +196,14 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
   }
 
   private _assertOnce(value: unknown, method: string): void {
-    if (value !== undefined) {
-      throw new DeveloperError(
-        'leyyo.vector.repeated-option',
-        `.${method}() can be called once on a vector setup`,
-        {
-          method,
-          hint: `Each setup method sets one group of settings; a second .${method}(...) would silently replace the first.`,
-          fix: `Call .${method}(...) once on the "${this._name}" setup with everything it needs; for a second store create another setup, e.g. VectorQdrant.named('other-name').configure(...).`,
-        },
-      );
-    }
+    setupChecks.once(value, method, {
+      area: 'vector',
+      name: this._name,
+      className: 'VectorQdrant',
+    });
   }
 
   private _assertOpen(): void {
-    if (this._isUsed) {
-      throw new DeveloperError(
-        'leyyo.vector.attached',
-        'This vector setup is already attached; create a new one',
-        {
-          hint: 'A setup builds its store once, at .attach() or at bootstrap; changing it afterwards would not reach the store.',
-          fix: `Call .configure(...), .native(...) and .hook(...) before .attach() on the "${this._name}" setup; for another store create a new setup, e.g. VectorQdrant.named('other-name').configure(...).`,
-        },
-      );
-    }
+    setupChecks.open(this._isUsed, { area: 'vector', name: this._name, className: 'VectorQdrant' });
   }
 }

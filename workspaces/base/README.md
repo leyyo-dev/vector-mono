@@ -184,26 +184,26 @@ The error classes the package defines.
 
 The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
 
-| Code                              | Message                                                      |
-| --------------------------------- | ------------------------------------------------------------ |
-| `leyyo.vector.ambiguous-share`    | Several connections have the parameters of this vector store |
-| `leyyo.vector.attached`           | This vector setup is already attached; create a new one      |
-| `leyyo.vector.duplicate-name`     | A vector store of this name is already attached              |
-| `leyyo.vector.invalid-collection` | A collection name is snake_case, 3 to 45 characters          |
-| `leyyo.vector.invalid-id`         | An id is a text of 1 to ${String(MAX_ID)} characters         |
-| `leyyo.vector.invalid-marker-key` | Invalid marker key: ${key}                                   |
-| `leyyo.vector.invalid-name`       | A vector store name is kebab-case                            |
-| `leyyo.vector.invalid-query`      | Invalid query: ${reason}                                     |
-| `leyyo.vector.invalid-record`     | A record id is given twice                                   |
-| `leyyo.vector.invalid-spec`       | Invalid collection spec: ${reason}                           |
-| `leyyo.vector.missing-options`    | A vector setup needs .configure(...) before .attach()        |
-| `leyyo.vector.no-compare-and-set` | ${tech} (${name}) cannot write a marker atomically           |
-| `leyyo.vector.no-filter`          | This vector store cannot filter                              |
-| `leyyo.vector.not-found`          | No vector store of this name                                 |
-| `leyyo.vector.not-open`           | The native client exists once the connection is open         |
-| `leyyo.vector.repeated-option`    | .${method}() can be called once on a vector setup            |
-| `leyyo.vector.unsupported-metric` | This vector store has no collections of this metric          |
-| `leyyo.vector.wrong-class`        | The vector store of this name is of another class            |
+| Code                               | Message                                                      |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `leyyo.vector.ambiguous-share`     | Several connections have the parameters of this vector store |
+| `leyyo.core.setup.attached`        | This vector setup is already attached; create a new one      |
+| `leyyo.vector.duplicate-name`      | A vector store of this name is already attached              |
+| `leyyo.vector.invalid-collection`  | A collection name is snake_case, 3 to 45 characters          |
+| `leyyo.vector.invalid-id`          | An id is a text of 1 to ${String(MAX_ID)} characters         |
+| `leyyo.vector.invalid-marker-key`  | Invalid marker key: ${key}                                   |
+| `leyyo.vector.invalid-name`        | A vector store name is kebab-case                            |
+| `leyyo.vector.invalid-query`       | Invalid query: ${reason}                                     |
+| `leyyo.vector.invalid-record`      | A record id is given twice                                   |
+| `leyyo.vector.invalid-spec`        | Invalid collection spec: ${reason}                           |
+| `leyyo.vector.missing-options`     | A vector setup needs .configure(...) before .attach()        |
+| `leyyo.vector.no-compare-and-set`  | ${tech} (${name}) cannot write a marker atomically           |
+| `leyyo.vector.no-filter`           | This vector store cannot filter                              |
+| `leyyo.vector.not-found`           | No vector store of this name                                 |
+| `leyyo.vector.not-open`            | The native client exists once the connection is open         |
+| `leyyo.core.setup.repeated-option` | .${method}() can be called once on a vector setup            |
+| `leyyo.vector.unsupported-metric`  | This vector store has no collections of this metric          |
+| `leyyo.vector.wrong-class`         | The vector store of this name is of another class            |
 
 ## Literals
 

@@ -41,7 +41,7 @@ describe('[3.2] setup', () => {
   test('[3.2.2] each method is called once', () => {
     assert.equal(
       testTool.codeOf(() => FakeStore.create('a').configure({}).configure({})),
-      'leyyo.vector.repeated-option',
+      'leyyo.core.setup.repeated-option',
     );
   });
 
