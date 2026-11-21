@@ -100,6 +100,54 @@ describe('[3.2] config', () => {
       ['bucket', 'region', 'endpoint'],
     );
   });
+
+  test('[3.2.5] the credential fields of @leyyo/cloud-aws are read under VECTOR_AWS_*, sealed', () => {
+    vi.stubEnv('VECTOR_AWS_BUCKET', 'vectors');
+    vi.stubEnv('VECTOR_AWS_PROFILE', 'dev');
+    vi.stubEnv('VECTOR_AWS_ROLE_ARN', 'arn:aws:iam::1:role/vectors');
+    const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    testMatch.like(store.$leyyo.options(), {
+      profile: 'dev',
+      roleArn: 'arn:aws:iam::1:role/vectors',
+    });
+    assert.equal(registry.has(VectorAwsConfig, registry.get(Sealed), 'roleArn'), true);
+  });
+
+  test('[3.2.6] the keys of the options sign the requests, over the credentials of .native(...)', async () => {
+    const authorizations: string[] = [];
+    const server = createServer((request, response) => {
+      authorizations.push(request.headers.authorization ?? '');
+      response.writeHead(403, { 'content-type': 'application/json' });
+      response.end('{"message":"denied"}');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const store = VectorAws.create('keys')
+        .configure({
+          ...NOWHERE,
+          endpoint: `http://127.0.0.1:${String(port)}`,
+          accessKeyId: 'AKIDVECTOR',
+          secretAccessKey: 'secret',
+        })
+        .native(NOWHERE_CLIENT)
+        .attach();
+      await assert.rejects(store.connect());
+      assert.match(authorizations[0] ?? '', /Credential=AKIDVECTOR\//);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test('[3.2.7] credential options that do not fit together fail at connect, before S3 Vectors', async () => {
+    const store = VectorAws.create('partial')
+      .configure({ ...NOWHERE, accessKeyId: 'AKIDTEST' })
+      .attach();
+    const error = await testTool.rejectionOf(store.connect());
+    assert.equal((error as { code?: string }).code, 'leyyo.cloud.aws.partial-credentials');
+  });
 });
 
 describe('[3.3] errors', () => {

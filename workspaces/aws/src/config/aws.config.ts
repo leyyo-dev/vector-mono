@@ -1,34 +1,33 @@
 import { Alias, Config, Field, Sealed } from '@leyyo/core';
+import { awsCredentials, type AwsCredentialsOptions } from '@leyyo/cloud-aws';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorAwsConfig`, its token in `.configure(...)`. */
 export const VECTOR_AWS_CONFIG = 'leyyo.vector.aws.VectorAwsConfig';
 
 /**
- * The options of an S3 Vectors store. Credentials come from the default chain of the AWS SDK or
- * from `.native({ credentials })`.
+ * The options of an S3 Vectors store: the region and the credentials of `@leyyo/cloud-aws` (keys,
+ * profile, role, web identity; the default chain of the AWS SDK without them), and those of S3
+ * Vectors. A credential provider of `.native({ credentials })` is used when the options name none.
  */
-export interface VectorAwsOptions extends VectorOptions {
+export interface VectorAwsOptions extends VectorOptions, AwsCredentialsOptions {
   /** The vector bucket that holds the collections; it must exist. */
   readonly bucket: string;
-  /** The AWS region; the SDK's own (the profile) when missing. */
-  readonly region?: string | undefined;
   /** Another endpoint of S3 Vectors. */
   readonly endpoint?: string | undefined;
 }
 
 /**
  * The config of an S3 Vectors store, `VECTOR_AWS_*`, read only when a store uses it
- * (`.configure(VECTOR_AWS_CONFIG)`). The AWS SDK's own variables are aliases: `AWS_REGION`, and
- * `AWS_ENDPOINT_URL_S3VECTORS` or `AWS_ENDPOINT_URL`.
+ * (`.configure(VECTOR_AWS_CONFIG)`). The credential fields come from `@leyyo/cloud-aws`
+ * (`VECTOR_AWS_REGION` or `AWS_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_SESSION_TOKEN`,
+ * `_PROFILE`, `_ROLE_ARN`, `_ROLE_SESSION_NAME`, `_EXTERNAL_ID`, `_WEB_IDENTITY_TOKEN_FILE`). The
+ * endpoint falls back to `AWS_ENDPOINT_URL_S3VECTORS` or `AWS_ENDPOINT_URL`.
  */
 @Config(VECTOR_AWS_CONFIG, { prefix: 'VECTOR_AWS', onDemand: true })
-export class VectorAwsConfig implements VectorAwsOptions {
+export class VectorAwsConfig extends awsCredentials.fieldsOf(Object) implements VectorAwsOptions {
   /** `VECTOR_AWS_BUCKET`: the vector bucket of the collections. */
   @Field('leyyo.core.PlainText') @Sealed() bucket!: string;
-  /** `VECTOR_AWS_REGION`, or `AWS_REGION`. */
-  @Field('leyyo.core.PlainText | undefined') @Alias('AWS_REGION') @Sealed() region:
-    string | undefined;
   /** `VECTOR_AWS_ENDPOINT`, or `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL`. */
   @Field('leyyo.core.PlainText | undefined')
   @Alias('AWS_ENDPOINT_URL_S3VECTORS', 'AWS_ENDPOINT_URL')

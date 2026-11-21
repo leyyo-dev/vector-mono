@@ -33,6 +33,7 @@ import {
   VectorUnavailableError,
   vectorDriverTool,
 } from '@leyyo/vector';
+import { awsCredentials } from '@leyyo/cloud-aws';
 import { VectorAwsConfig, type VectorAwsOptions } from './config/aws.config.ts';
 
 /** The library's own options of `.native(...)`: credentials, retries, handlers of the client. */
@@ -135,13 +136,18 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
 
   /**
    * Makes the client and lists an index of the bucket, so a wrong bucket or account fails at
-   * start. The region and the endpoint of the options win over those of `.native(...)`.
+   * start. The region, the endpoint and the credentials of the options win over those of
+   * `.native(...)`.
+   * @throws {DeveloperError} `leyyo.cloud.aws.*` when the credential options don't fit together.
    */
   protected async open(): Promise<S3VectorsClient> {
-    const { region, endpoint } = this.resolved();
+    const options = this.resolved();
+    const { region, endpoint } = options;
+    const credentials = awsCredentials.sdkProviderOf(options);
     for (const [key, value] of [
       ['region', region],
       ['endpoint', endpoint],
+      ['credentials', credentials],
     ] as const) {
       if (value !== undefined && this._library[key] !== undefined) {
         log.warn('an option of .native(...) is overridden by the options', {
@@ -154,6 +160,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
       ...this._library,
       ...(region === undefined ? {} : { region }),
       ...(endpoint === undefined ? {} : { endpoint }),
+      ...(credentials === undefined ? {} : { credentials }),
     });
     try {
       await this.check(client);

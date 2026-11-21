@@ -51,9 +51,12 @@ VectorAws.create('docs')
 | `VECTOR_AWS_ENDPOINT`   | `endpoint`  | aliases `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
 | `VECTOR_AWS_TIMEOUT_MS` | `timeoutMs` | how long a call may take                                 |
 
-A store named other than `main` reads `VECTOR_AWS_<NAME>_*`. The credentials come from the AWS
-SDK's default chain or `.native({ credentials })`; `.native(...)` takes every option of the
-`S3VectorsClient`, and the region and the endpoint of the options win. Every request carries the
+A store named other than `main` reads `VECTOR_AWS_<NAME>_*`. The credentials are those of
+`@leyyo/cloud-aws`: `VECTOR_AWS_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` and `_SESSION_TOKEN`, a
+`_PROFILE`, a `_ROLE_ARN` (with `_ROLE_SESSION_NAME`, `_EXTERNAL_ID`) or a
+`_WEB_IDENTITY_TOKEN_FILE`; without them the AWS SDK's default chain, or a provider of
+`.native({ credentials })`. `.native(...)` takes every option of the `S3VectorsClient`, and the
+region, the endpoint and the credentials of the options win. Every request carries the
 abort signal of its call, so a call that runs out of `timeoutMs` cancels its request too.
 
 A collection is a vector index of the bucket (`my_docs` is `my-docs`); every metadata field is
@@ -63,12 +66,20 @@ filterable. S3 Vectors has no dot product: collections are `cosine` or `euclidea
 
 ## Environment variables
 
-| Key                     | Type                 | Default    | Secret | Aliases                                          |
-| ----------------------- | -------------------- | ---------- | ------ | ------------------------------------------------ |
-| `VECTOR_AWS_BUCKET`     | text                 | (required) |        |                                                  |
-| `VECTOR_AWS_REGION`     | text \| undefined    | (optional) |        | `AWS_REGION`                                     |
-| `VECTOR_AWS_ENDPOINT`   | text \| undefined    | (optional) |        | `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
-| `VECTOR_AWS_TIMEOUT_MS` | integer \| undefined | (optional) |        |                                                  |
+| Key                                  | Type                 | Default    | Secret | Aliases                                          |
+| ------------------------------------ | -------------------- | ---------- | ------ | ------------------------------------------------ |
+| `VECTOR_AWS_BUCKET`                  | text                 | (required) |        |                                                  |
+| `VECTOR_AWS_REGION`                  | text \| undefined    | (optional) |        | `AWS_REGION`                                     |
+| `VECTOR_AWS_ACCESS_KEY_ID`           | text \| undefined    | (optional) | yes    |                                                  |
+| `VECTOR_AWS_SECRET_ACCESS_KEY`       | text \| undefined    | (optional) | yes    |                                                  |
+| `VECTOR_AWS_SESSION_TOKEN`           | text \| undefined    | (optional) | yes    |                                                  |
+| `VECTOR_AWS_PROFILE`                 | text \| undefined    | (optional) |        |                                                  |
+| `VECTOR_AWS_ROLE_ARN`                | text \| undefined    | (optional) |        |                                                  |
+| `VECTOR_AWS_ROLE_SESSION_NAME`       | text \| undefined    | (optional) |        |                                                  |
+| `VECTOR_AWS_EXTERNAL_ID`             | text \| undefined    | (optional) |        |                                                  |
+| `VECTOR_AWS_WEB_IDENTITY_TOKEN_FILE` | text \| undefined    | (optional) |        |                                                  |
+| `VECTOR_AWS_ENDPOINT`                | text \| undefined    | (optional) |        | `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
+| `VECTOR_AWS_TIMEOUT_MS`              | integer \| undefined | (optional) |        |                                                  |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 
