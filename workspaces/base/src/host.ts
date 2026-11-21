@@ -36,7 +36,7 @@ export class VectorHost {
           area: 'vector',
           name: d.name,
           open: () => d.connect(),
-          probe: () => (d.isConnected ? d.ping() : d.connect()),
+          probe: () => connections.probe(d),
           unavailable: () => new VectorUnavailableError({ store: d.name, op: 'down' }),
         }),
       ),
