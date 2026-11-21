@@ -25,9 +25,9 @@ import {
   VectorSetup,
   VectorTimeoutError,
   VectorUnavailableError,
-  vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorRedisConfig, type VectorRedisOptions } from './config/redis.config.ts';
+import { redisErrors } from '@leyyo/util-redis';
 
 /** The options of node-redis's `createClient`, as `@leyyo/cache-redis` takes them. */
 export type RedisClientOptions = Parameters<CacheRedisSetup['native']>[0];
@@ -77,14 +77,6 @@ const METRICS: Readonly<Record<VectorMetric, string>> = {
 };
 
 const FIELD_TYPES = { string: 'TAG', number: 'NUMERIC', boolean: 'TAG' } as const;
-
-/** The classes of node-redis for a reply of an error; a pipeline's is MultiErrorReply. */
-const REPLY_ERRORS: ReadonlySet<string> = new Set([
-  'ErrorReply',
-  'SimpleError',
-  'BlobError',
-  'MultiErrorReply',
-]);
 
 /** The characters a TAG value escapes in a query. */
 const TAG_SPECIALS = /[,.<>{}[\]"':;!@#$%^&*()\-+=~|/\\ ]/g;
@@ -471,40 +463,14 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
-    if (!(e instanceof Error)) {
-      return undefined;
-    }
-    // A pipeline (`multi().exec()`) fails with a MultiErrorReply; its first failed reply says why.
-    const replies = 'replies' in e && Array.isArray(e.replies) ? (e.replies as unknown[]) : [];
-    const failed = replies.find((r) => r instanceof Error);
-    const reply = failed instanceof Error ? failed : e;
-    if (/^(WRONGPASS|NOAUTH|NOPERM)/.test(reply.message)) {
-      return VectorAuthenticationError;
-    }
-    if (reply.message.startsWith('OOM')) {
-      return VectorQuotaError;
-    }
-    // node-redis's own errors keep the name `Error`; their class tells them apart. The replies of
-    // errors are ErrorReply and its subclasses.
-    if (REPLY_ERRORS.has(reply.constructor.name) || REPLY_ERRORS.has(e.constructor.name)) {
-      return VectorQueryError;
-    }
-    // A command that ran out of time; a socket or a connection that timed out is a broken
-    // connection.
-    const kind = e.constructor.name;
-    if (kind === 'TimeoutError' || kind === 'CommandTimeoutDuringMaintenanceError') {
-      return VectorTimeoutError;
-    }
-    const code = (e as { code?: unknown }).code;
-    return [e.name, kind].some(
-      (n) =>
-        n.includes('Socket') ||
-        n.includes('Timeout') ||
-        n === 'ClientClosedError' ||
-        n === 'ClientOfflineError',
-    ) || vectorDriverTool.isNetworkCode(code)
-      ? VectorUnavailableError
-      : undefined;
+    // One classification of node-redis's failures for every driver on Redis (@leyyo/util-redis).
+    return redisErrors.classOf<VectorErrorClass>(e, {
+      authentication: VectorAuthenticationError,
+      quota: VectorQuotaError,
+      query: VectorQueryError,
+      timeout: VectorTimeoutError,
+      unavailable: VectorUnavailableError,
+    });
   }
 
   /** The index of a collection, also the key of its meta hash. */
