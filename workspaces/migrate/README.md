@@ -22,6 +22,18 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 vector
+🟩 database
+🟩 migration
+🟩 seed
+🟩 embedding
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/vector-migrate
 
 Versioned changes (migrations) and starting data (seeds) of the vector stores of `@leyyo/vector`,
