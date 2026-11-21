@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['cosine', 'euclidean', 'dot'] as const;
 /**
  * How a collection measures how close two vectors are. Every driver gives the distance in the same

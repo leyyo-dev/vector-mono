@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['string', 'number', 'boolean'] as const;
 /** The type of a metadata field that filters use, declared when the collection is created. */
 export type VectorFieldType = (typeof ITEMS)[number];

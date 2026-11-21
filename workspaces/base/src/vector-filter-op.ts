@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['eq', 'not-eq', 'gt', 'gte', 'lt', 'lte', 'in', 'not-in'] as const;
 /**
  * The operator of a filter condition, the names of the leyyo list filters: `eq` to `lte` take one
