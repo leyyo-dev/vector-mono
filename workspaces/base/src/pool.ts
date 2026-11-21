@@ -43,10 +43,63 @@ export interface VectorPool {
   hook(hookOrTransport: VectorHook | HookTransport, options?: HookAddOptions): void;
   /** Only for tests: forgets every connection, setup and hook without closing them. */
   $testReset(): void;
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  readonly $leyyo: VectorPoolLeyyo;
+}
+
+/**
+ * The members of `VectorPool` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+interface VectorPoolLeyyo {
+  /** Remembers a setup until it is attached. */
+  track(setup: object): void;
+
+  /** Forgets a setup that was built outside the pool (`VectorSetup.$leyyo.build()`). */
+  untrack(setup: object): void;
+
+  /**
+   * Adds an attached connection.
+   * @throws {DeveloperError} `leyyo.vector.duplicate-name`.
+   */
+  add(setup: object, store: VectorBase): void;
+
+  /**
+   * Attaches every setup left without `.attach()`, in the order they were created; the host calls
+   * it before it opens the connections.
+   */
+  verify(): void;
 }
 
 /** The pool with the methods the package uses itself; not exported from the package. */
-export class VectorPoolImpl implements VectorPool {
+class VectorPoolImpl implements VectorPool {
+  private _view: VectorPoolLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): VectorPoolLeyyo {
+    this._view ??= {
+      track: (setup) => {
+        this._track(setup);
+      },
+      untrack: (setup) => {
+        this._untrack(setup);
+      },
+      add: (setup, store) => {
+        this._add(setup, store);
+      },
+      verify: () => {
+        this._verify();
+      },
+    };
+    return this._view;
+  }
+
   private readonly _stores = new Map<string, VectorBase>();
   private readonly _pending = new Set<object>();
 
@@ -103,12 +156,12 @@ export class VectorPoolImpl implements VectorPool {
   }
 
   /** Remembers a setup until it is attached. */
-  track(setup: object): void {
+  private _track(setup: object): void {
     this._pending.add(setup);
   }
 
   /** Forgets a setup that was built outside the pool (`VectorSetup.$leyyo.build()`). */
-  untrack(setup: object): void {
+  private _untrack(setup: object): void {
     this._pending.delete(setup);
   }
 
@@ -116,7 +169,7 @@ export class VectorPoolImpl implements VectorPool {
    * Adds an attached connection.
    * @throws {DeveloperError} `leyyo.vector.duplicate-name`.
    */
-  add(setup: object, store: VectorBase): void {
+  private _add(setup: object, store: VectorBase): void {
     this._pending.delete(setup);
     if (this._stores.has(store.name)) {
       throw new DeveloperError(
@@ -136,7 +189,7 @@ export class VectorPoolImpl implements VectorPool {
    * Attaches every setup left without `.attach()`, in the order they were created; the host calls
    * it before it opens the connections.
    */
-  verify(): void {
+  private _verify(): void {
     for (const setup of [...this._pending]) {
       (setup as { attach(): unknown }).attach();
     }

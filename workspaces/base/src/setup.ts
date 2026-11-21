@@ -11,10 +11,9 @@ import {
 } from '@leyyo/core';
 import { VECTOR_DEFAULT_NAME, type VectorBase, type VectorSettings } from './base.ts';
 import type { VectorHook } from './hooks.ts';
-import { vectors, type VectorPoolImpl } from './pool.ts';
+import { vectors } from './pool.ts';
 
 // The pool with the methods the package uses itself.
-const storePool = vectors as VectorPoolImpl;
 
 /**
  * Creates a vector store from where its settings come from, its name, `.native(...)` and its own
@@ -76,7 +75,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       owner: '@leyyo/vector',
       skipCreator: true,
     });
-    storePool.track(this);
+    vectors.$leyyo.track(this);
   }
 
   /**
@@ -151,7 +150,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       owner: '@leyyo/vector',
     });
     const database = this._build();
-    storePool.add(this, database);
+    vectors.$leyyo.add(this, database);
     return database;
   }
 
@@ -164,7 +163,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
       build: () => {
         this._assertOpen();
         const database = this._build();
-        storePool.untrack(this);
+        vectors.$leyyo.untrack(this);
         return database;
       },
     };

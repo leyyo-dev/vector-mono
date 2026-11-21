@@ -8,12 +8,11 @@ import {
   OnShutdown,
 } from '@leyyo/core';
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
-import { vectors, type VectorPoolImpl } from './pool.ts';
+import { vectors } from './pool.ts';
 
 const log = logger.named('leyyo.vector.VectorHost');
 
 // The pool with the methods the package uses itself.
-const storePool = vectors as VectorPoolImpl;
 
 /**
  * Puts the vector stores into the lifecycle: they open at bootstrap and close at shutdown.
@@ -29,9 +28,9 @@ export class VectorHost {
    */
   @OnBootstrap()
   async connect(): Promise<void> {
-    storePool.verify();
+    vectors.$leyyo.verify();
     await Promise.all(
-      storePool.list().map((d) =>
+      vectors.list().map((d) =>
         connections.open({
           area: 'vector',
           name: d.name,
@@ -51,7 +50,7 @@ export class VectorHost {
   @OnShutdown()
   async close(): Promise<void> {
     connections.stop('vector');
-    const list = storePool.list();
+    const list = vectors.list();
     const results = await Promise.allSettled(list.map((d) => d.close()));
     // A failed close may lose data (a store that writes on close); it is never silent.
     results.forEach((r, index) => {
@@ -63,7 +62,7 @@ export class VectorHost {
 
   /** A non-critical check per connection, registered once per process. */
   private _registerChecks(): void {
-    for (const connection of storePool.list()) {
+    for (const connection of vectors.list()) {
       const name = `vector-${connection.name}`;
       if (!healthChecks.has(name)) {
         healthChecks.register({
