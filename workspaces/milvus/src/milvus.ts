@@ -131,7 +131,10 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
         continue;
       }
       if (given[key] !== undefined) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
       Object.assign(own, { [key]: value });
     }

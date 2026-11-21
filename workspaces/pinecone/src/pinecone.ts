@@ -154,7 +154,10 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
     const { apiKey, controllerHostUrl } = this.resolved();
     for (const key of OWN_KEYS) {
       if ((this._library as Partial<PineconeConfiguration>)[key] !== undefined) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
     }
     const client = new Pinecone({

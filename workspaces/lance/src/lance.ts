@@ -109,7 +109,10 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
         own[key] !== undefined &&
         (this._library as Partial<ConnectionOptions>)[key] !== undefined
       ) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
     }
     const connection = await connect(uri, {

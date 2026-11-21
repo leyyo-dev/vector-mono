@@ -100,7 +100,10 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     const { url, apiKey } = this.resolved();
     for (const key of OWN_KEYS) {
       if ((this._library as QdrantClientParams)[key] !== undefined) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
     }
     // Only the url of the options gives the address: the client refuses a url with a host.

@@ -130,14 +130,17 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
         continue;
       }
       if (given[key] !== undefined) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
       Object.assign(own, { [key]: value });
     }
     let headers = given.headers;
     if (options.apiKey !== undefined) {
       if (headers?.[TOKEN_HEADER] !== undefined) {
-        log.warn(`the ${TOKEN_HEADER} header of .native(...) is overridden by the options`, {
+        log.warn('the x-chroma-token header of .native(...) is overridden by the options', {
           store: this.name,
         });
       }

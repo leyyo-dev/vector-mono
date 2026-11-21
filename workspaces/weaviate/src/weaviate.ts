@@ -138,7 +138,10 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     const given = this._library as ConnectToCustomOptions;
     for (const key of ADDRESS_KEYS) {
       if (given[key] !== undefined) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
     }
     if (options.apiKey !== undefined && given.authCredentials !== undefined) {

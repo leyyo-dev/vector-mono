@@ -144,7 +144,10 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
       ['endpoint', endpoint],
     ] as const) {
       if (value !== undefined && this._library[key] !== undefined) {
-        log.warn(`${key} of .native(...) is overridden by the options`, { store: this.name });
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          store: this.name,
+        });
       }
     }
     const client = new S3VectorsClient({
