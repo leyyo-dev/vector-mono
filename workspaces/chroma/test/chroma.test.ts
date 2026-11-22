@@ -24,24 +24,24 @@ const host = env['host'];
 const port = env['port'];
 const server = { host: host ?? '', ...(port === undefined ? {} : { port: Number(port) }) };
 
-describe.skipIf(host === undefined)('[2] the shared suite on Chroma', () => {
+describe.skipIf(host === undefined)('the shared suite on Chroma', () => {
   vectorSuite(2, {
     attach: (name) => VectorChroma.create(name).configure(server).attach(),
   });
 });
 
-describe('[3.1] Chroma', () => {
+describe('Chroma', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[vector-t96] a server that cannot be reached stops connect', async () => {
     const store = VectorChroma.create('missing').configure({ host: '127.0.0.1', port: 1 }).attach();
     await assert.rejects(store.connect(), VectorUnavailableError);
     assert.equal(store.isConnected, false);
   });
 
-  test('[3.1.2] an upsert is one call of Chroma upsert, removing the keys a record lost', async () => {
+  test('[vector-t97] an upsert is one call of Chroma upsert, removing the keys a record lost', async () => {
     const store = VectorChroma.create('upsert').configure({ host: '127.0.0.1' }).attach();
     const calls: string[] = [];
     let sent: unknown;
@@ -85,14 +85,14 @@ describe('[3.1] Chroma', () => {
   });
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] reads VECTOR_CHROMA_*, the client variables as aliases', () => {
+  test('[vector-t98] reads VECTOR_CHROMA_*, the client variables as aliases', () => {
     for (const key of ['VECTOR_CHROMA_TENANT', 'VECTOR_CHROMA_DATABASE']) {
       vi.stubEnv(key, undefined);
     }
@@ -116,21 +116,21 @@ describe('[3.2] config', () => {
     });
   });
 
-  test('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[vector-t99] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_CHROMA_HOST', undefined);
     const store = VectorChroma.create().configure(VECTOR_CHROMA_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  test('[3.2.3] a named store reads VECTOR_CHROMA_<NAME>_*', () => {
+  test('[vector-t100] a named store reads VECTOR_CHROMA_<NAME>_*', () => {
     vi.stubEnv('VECTOR_CHROMA_DOCS_HOST', 'docs');
     const store = VectorChroma.create('docs').configure(VECTOR_CHROMA_CONFIG).attach();
     config.load({ sources: [envSource()] });
     testMatch.like(store.$leyyo.options(), { host: 'docs' });
   });
 
-  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t101] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorChromaConfig)[] = [
       'host',
@@ -148,12 +148,12 @@ describe('[3.2] config', () => {
   });
 });
 
-describe('[3.3] errors', () => {
+describe('errors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[vector-t102] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorChroma.create('errors').configure({ host: '127.0.0.1', port: 1 }).attach();
     assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
@@ -161,7 +161,7 @@ describe('[3.3] errors', () => {
     assert.ok(!(bug instanceof VectorUnavailableError));
   });
 
-  test('[3.3.2] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError, 504 a timeout', () => {
+  test('[vector-t103] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError, 504 a timeout', () => {
     const store = VectorChroma.create('statuses')
       .configure({ host: 'http://127.0.0.1:1' })
       .attach();

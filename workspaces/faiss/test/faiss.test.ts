@@ -29,7 +29,7 @@ vectorSuite(2, {
   },
 });
 
-describe('[3.1] Faiss', () => {
+describe('Faiss', () => {
   const folder = testKit.tempFolder();
 
   afterEach(() => {
@@ -40,7 +40,7 @@ describe('[3.1] Faiss', () => {
     folder.remove();
   });
 
-  test('[3.1.1] refuses filters', async () => {
+  test('[vector-t108] refuses filters', async () => {
     const store = VectorFaiss.create('plain').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
@@ -55,7 +55,7 @@ describe('[3.1] Faiss', () => {
     await store.close();
   });
 
-  test('[3.1.2] keeps the collections in its folder between close and connect', async () => {
+  test('[vector-t109] keeps the collections in its folder between close and connect', async () => {
     const store = VectorFaiss.create('kept').configure({ folder: folder.path }).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, metric: 'euclidean' });
@@ -72,7 +72,7 @@ describe('[3.1] Faiss', () => {
     await store.close();
   });
 
-  test('[3.1.3] a broken collection file is left out; the others open', async () => {
+  test('[vector-t110] a broken collection file is left out; the others open', async () => {
     const own = vitestKit.tempFolder({
       'broken.json': '{"shape":{"dimension":2',
       'wrong.json': '[1, 2]',
@@ -93,7 +93,7 @@ describe('[3.1] Faiss', () => {
     await store.close();
   });
 
-  test('[3.1.4] writes the changed collections saveIntervalMs after a change, before any close', async () => {
+  test('[vector-t111] writes the changed collections saveIntervalMs after a change, before any close', async () => {
     assert.equal(VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS, 60_000);
     const own = vitestKit.tempFolder({});
     const store = VectorFaiss.create('saved')
@@ -125,7 +125,7 @@ describe('[3.1] Faiss', () => {
     await store.close();
   });
 
-  test('[3.1.5] with saveIntervalMs 0 the collections are written only at close', async () => {
+  test('[vector-t112] with saveIntervalMs 0 the collections are written only at close', async () => {
     const own = vitestKit.tempFolder({});
     const store = VectorFaiss.create('closing')
       .configure({ folder: own.path, saveIntervalMs: 0 })
@@ -139,7 +139,7 @@ describe('[3.1] Faiss', () => {
     assert.equal(existsSync(own.pathOf('docs.json')), true);
   });
 
-  test('[3.1.6] a write that fails is logged, leaves the others, and is tried again after the interval', async () => {
+  test('[vector-t113] a write that fails is logged, leaves the others, and is tried again after the interval', async () => {
     const own = vitestKit.tempFolder({});
     const store = VectorFaiss.create('failing')
       .configure({ folder: own.path, saveIntervalMs: 20 })
@@ -172,7 +172,7 @@ describe('[3.1] Faiss', () => {
     await store.close();
   });
 
-  test('[3.1.7] a temporary file a crash left is removed at the next connect; the collections open', async () => {
+  test('[vector-t114] a temporary file a crash left is removed at the next connect; the collections open', async () => {
     const own = vitestKit.tempFolder({});
     const store = VectorFaiss.create('swept').configure({ folder: own.path }).attach();
     await store.connect();
@@ -186,7 +186,7 @@ describe('[3.1] Faiss', () => {
     await store.close();
   });
 
-  test('[3.1.8] a saveIntervalMs that is no whole number from 0 to 2147483647 is refused at connect', async () => {
+  test('[vector-t115] a saveIntervalMs that is no whole number from 0 to 2147483647 is refused at connect', async () => {
     for (const saveIntervalMs of [-1, 0.5, 2_147_483_648]) {
       const store = VectorFaiss.create('wrong-interval')
         .configure({ folder: folder.path, saveIntervalMs })
@@ -203,14 +203,14 @@ describe('[3.1] Faiss', () => {
   });
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] reads VECTOR_FAISS_*', () => {
+  test('[vector-t116] reads VECTOR_FAISS_*', () => {
     vi.stubEnv('VECTOR_FAISS_FOLDER', './data/faiss');
     vi.stubEnv('VECTOR_FAISS_TIMEOUT_MS', '500');
     const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
@@ -218,7 +218,7 @@ describe('[3.2] config', () => {
     testMatch.like(store.$leyyo.options(), { folder: './data/faiss', timeoutMs: 500 });
   });
 
-  test('[3.2.2] a named store reads VECTOR_FAISS_<NAME>_*', () => {
+  test('[vector-t117] a named store reads VECTOR_FAISS_<NAME>_*', () => {
     vi.stubEnv('VECTOR_FAISS_FOLDER', './data/main');
     vi.stubEnv('VECTOR_FAISS_DOCS_FOLDER', './data/docs');
     const store = VectorFaiss.create('docs').configure(VECTOR_FAISS_CONFIG).attach();
@@ -226,7 +226,7 @@ describe('[3.2] config', () => {
     testMatch.like(store.$leyyo.options(), { folder: './data/docs' });
   });
 
-  test('[3.2.3] without a folder the store keeps its collections in memory', async () => {
+  test('[vector-t118] without a folder the store keeps its collections in memory', async () => {
     vi.stubEnv('VECTOR_FAISS_FOLDER', undefined);
     const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
     config.load({ sources: [envSource()] });
@@ -236,7 +236,7 @@ describe('[3.2] config', () => {
     await store.close();
   });
 
-  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t119] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorFaissConfig)[] = ['folder', 'timeoutMs'];
     testMatch.same(
@@ -245,7 +245,7 @@ describe('[3.2] config', () => {
     );
   });
 
-  test('[3.2.5] reads VECTOR_FAISS_SAVE_INTERVAL_MS, a tuning field that is not sealed', () => {
+  test('[vector-t120] reads VECTOR_FAISS_SAVE_INTERVAL_MS, a tuning field that is not sealed', () => {
     vi.stubEnv('VECTOR_FAISS_SAVE_INTERVAL_MS', '5000');
     const store = VectorFaiss.create().configure(VECTOR_FAISS_CONFIG).attach();
     config.load({ sources: [envSource()] });
@@ -254,12 +254,12 @@ describe('[3.2] config', () => {
   });
 });
 
-describe('[3.3] errors', () => {
+describe('errors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] only a network code is VectorUnavailableError; a file or a Node.js ERR_* code is not', () => {
+  test('[vector-t121] only a network code is VectorUnavailableError; a file or a Node.js ERR_* code is not', () => {
     const store = VectorFaiss.create('errors').configure({}).attach();
     const withCode = (code: string): Error => Object.assign(new Error(code), { code });
     assert.ok(store.mapError(withCode('ECONNRESET')) instanceof VectorUnavailableError);

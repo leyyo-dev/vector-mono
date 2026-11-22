@@ -40,7 +40,7 @@ const NOWHERE: SqlServerOptions = {
   connectTimeoutMs: 1000,
 };
 
-describe.skipIf(server === undefined)('[2] the shared suite on PostgreSQL', () => {
+describe.skipIf(server === undefined)('the shared suite on PostgreSQL', () => {
   // The vector stores share this attached connection (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.
   let sql: SqlPostgres | undefined;
@@ -62,7 +62,7 @@ describe.skipIf(server === undefined)('[2] the shared suite on PostgreSQL', () =
         .attach(),
   });
 
-  test('[2.7.1] a table that is not a collection is VectorQueryError', async () => {
+  test('[vector-t158] a table that is not a collection is VectorQueryError', async () => {
     const store = VectorPostgres.create('plain')
       .configure(server ?? NOWHERE)
       .attach();
@@ -77,7 +77,7 @@ describe.skipIf(server === undefined)('[2] the shared suite on PostgreSQL', () =
   });
 });
 
-describe('[3.1] PostgreSQL', () => {
+describe('PostgreSQL', () => {
   afterEach(() => {
     vectors.$testReset();
     sqls.$testReset();
@@ -85,7 +85,7 @@ describe('[3.1] PostgreSQL', () => {
     vi.unstubAllEnvs();
   });
 
-  test('[3.1.3] maps the errors of pg through the mapping of @leyyo/sql-postgres', () => {
+  test('[vector-t159] maps the errors of pg through the mapping of @leyyo/sql-postgres', () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pgError = (code: string): Error => Object.assign(new Error('pg failed'), { code });
     // Before connect the connection is not known: everything is VectorDatabaseError.
@@ -99,7 +99,7 @@ describe('[3.1] PostgreSQL', () => {
     assert.ok(store.mapError(pgError('57014')) instanceof VectorTimeoutError);
   });
 
-  test('[3.1.4] shares an attached connection with the same parameters, else opens its own', async () => {
+  test('[vector-t160] shares an attached connection with the same parameters, else opens its own', async () => {
     const root = SqlPostgres.create('app').configure(NOWHERE).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     // The stub leaves the root closed; its pool is a stand-in, so the shared one opens on it.
@@ -124,7 +124,7 @@ describe('[3.1] PostgreSQL', () => {
     assert.equal(other.isConnected, false);
   });
 
-  test('[3.1.5] several matching connections stop connect with a developer error', async () => {
+  test('[vector-t161] several matching connections stop connect with a developer error', async () => {
     SqlPostgres.create('one').configure(NOWHERE).attach();
     SqlPostgres.create('two').configure(NOWHERE).attach();
     const store = VectorPostgres.create().configure(NOWHERE).attach();
@@ -134,7 +134,7 @@ describe('[3.1] PostgreSQL', () => {
     );
   });
 
-  test('[3.1.6] the config falls back to SQL_POSTGRES_*, except the secret password', async () => {
+  test('[vector-t162] the config falls back to SQL_POSTGRES_*, except the secret password', async () => {
     vi.stubEnv('SQL_POSTGRES_HOST', 'db');
     vi.stubEnv('SQL_POSTGRES_DATABASE', 'app');
     vi.stubEnv('SQL_POSTGRES_USER', 'app');
@@ -165,7 +165,7 @@ describe('[3.1] PostgreSQL', () => {
     await assert.rejects(empty.connect(), ConfigLoadError);
   });
 
-  test('[3.1.7] a duplicate key and a failed integrity rule are VectorQueryError', () => {
+  test('[vector-t163] a duplicate key and a failed integrity rule are VectorQueryError', () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pgError = (code: string): Error => Object.assign(new Error('pg failed'), { code });
     // Once open, the connection of @leyyo/sql-postgres maps the errors.
@@ -216,14 +216,14 @@ interface Internals {
   searchRecords(n: unknown, c: string, search: unknown): Promise<unknown[]>;
 }
 
-describe('[3.2] PostgreSQL statements', () => {
+describe('PostgreSQL statements', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
   const internals = (store: VectorPostgres): Internals => store as unknown as Internals;
 
-  test('[3.2.1] a query covers its limit with ef_search, and scans on with a filter', async () => {
+  test('[vector-t164] a query covers its limit with ef_search, and scans on with a filter', async () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pool = new FakePool();
     const search = { vector: [1, 0], limit: 500, filter: [], includeVectors: false };
@@ -238,7 +238,7 @@ describe('[3.2] PostgreSQL statements', () => {
     assert.equal(pool.released, 2);
   });
 
-  test('[3.2.2] pgvector before 0.8 gets no iterative scan', async () => {
+  test('[vector-t165] pgvector before 0.8 gets no iterative scan', async () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pool = new FakePool();
     pool.version = '0.7.4';
@@ -255,7 +255,7 @@ describe('[3.2] PostgreSQL statements', () => {
     );
   });
 
-  test('[3.2.3] a collection is created in one transaction, if it does not exist yet', async () => {
+  test('[vector-t166] a collection is created in one transaction, if it does not exist yet', async () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pool = new FakePool();
     await internals(store).makeCollection(pool, 'docs', { dimension: 3, metric: 'cosine' });
@@ -272,7 +272,7 @@ describe('[3.2] PostgreSQL statements', () => {
     assert.equal(pool.released, 1);
   });
 
-  test('[3.2.4] more dimensions than an HNSW index takes is refused before anything runs', async () => {
+  test('[vector-t167] more dimensions than an HNSW index takes is refused before anything runs', async () => {
     const store = VectorPostgres.create().configure(NOWHERE).attach();
     const pool = new FakePool();
     const error = await internals(store)
@@ -285,7 +285,7 @@ describe('[3.2] PostgreSQL statements', () => {
     testMatch.same(pool.statements, []);
   });
 
-  test('[3.2.5] a timeoutMs below the pool statement_timeout is set on the server, so it cancels the statement', async () => {
+  test('[vector-t168] a timeoutMs below the pool statement_timeout is set on the server, so it cancels the statement', async () => {
     const count = (store: VectorPostgres, pool: FakePool): Promise<unknown> =>
       (store as unknown as { countRecords(n: unknown, c: string): Promise<unknown> }).countRecords(
         pool,
@@ -311,8 +311,8 @@ describe('[3.2] PostgreSQL statements', () => {
   });
 });
 
-describe('[3.3] config', () => {
-  test('[3.3.1] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+describe('config', () => {
+  test('[vector-t169] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorPostgresConfig)[] = ['schema', 'timeoutMs'];
     testMatch.same(

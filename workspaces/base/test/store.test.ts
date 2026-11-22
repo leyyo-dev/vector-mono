@@ -26,8 +26,8 @@ afterEach(() => {
   vectors.$testReset();
 });
 
-describe('[3.1] pool', () => {
-  test('[3.1.3] gets a store typed by its class, and checks the class', () => {
+describe('pool', () => {
+  test('[vector-t64] gets a store typed by its class, and checks the class', () => {
     const main = FakeStore.create('main').configure({}).attach();
     assert.equal(vectors.get(FakeStore, 'main'), main);
     assert.equal(
@@ -37,15 +37,15 @@ describe('[3.1] pool', () => {
   });
 });
 
-describe('[3.2] setup', () => {
-  test('[3.2.2] each method is called once', () => {
+describe('setup', () => {
+  test('[vector-t65] each method is called once', () => {
     assert.equal(
       testTool.codeOf(() => FakeStore.create('a').configure({}).configure({})),
       'leyyo.core.setup.repeated-option',
     );
   });
 
-  test('[3.2.3] .configure(...) is required; a store without a config refuses a token', () => {
+  test('[vector-t66] .configure(...) is required; a store without a config refuses a token', () => {
     assert.equal(
       testTool.codeOf(() => FakeStore.create('a').attach()),
       'leyyo.vector.missing-options',
@@ -59,8 +59,8 @@ describe('[3.2] setup', () => {
   });
 });
 
-describe('[3.3] host', () => {
-  test('[3.3.3] a store that cannot open stops the bootstrap with a mapped error', async () => {
+describe('host', () => {
+  test('[vector-t67] a store that cannot open stops the bootstrap with a mapped error', async () => {
     const db = FakeStore.create('broken').configure({}).attach();
     db.failOpen = fakeLibraryError('other', 'refused');
     const error = await testTool.rejectionOf(new VectorHost().connect());
@@ -71,7 +71,7 @@ describe('[3.3] host', () => {
     });
   });
 
-  test('[3.3.4] a client that opens after the timeout of connect is closed when it arrives', async () => {
+  test('[vector-t68] a client that opens after the timeout of connect is closed when it arrives', async () => {
     const db = FakeStore.create('late').configure({ timeoutMs: 10 }).attach();
     let release = (): void => undefined;
     db.openGate = new Promise((resolve) => {
@@ -85,7 +85,7 @@ describe('[3.3] host', () => {
     assert.equal(db.isConnected, false);
   });
 
-  test('[3.3.5] a connection that fails to close is logged with its name; the others still close', async () => {
+  test('[vector-t69] a connection that fails to close is logged with its name; the others still close', async () => {
     const broken = FakeStore.create('broken').configure({}).attach();
     const other = FakeStore.create('other').configure({}).attach();
     await broken.connect();
@@ -108,7 +108,7 @@ describe('[3.3] host', () => {
     assert.notEqual(failed[0]?.error, undefined);
   });
 
-  test('[3.3.6] a second connect shares the open in flight; close waits for it and closes its client', async () => {
+  test('[vector-t70] a second connect shares the open in flight; close waits for it and closes its client', async () => {
     const db = FakeStore.create('slow').configure({}).attach();
     let release = (): void => undefined;
     db.openGate = new Promise((resolve) => {
@@ -124,7 +124,7 @@ describe('[3.3] host', () => {
     assert.equal(db.isConnected, false);
   });
 
-  test('[3.3.7] a late client that fails to close is logged as a warning', async () => {
+  test('[vector-t71] a late client that fails to close is logged as a warning', async () => {
     const store = FakeStore.create('late-broken').configure({ timeoutMs: 10 }).attach();
     let release = (): void => undefined;
     store.openGate = new Promise((resolve) => {
@@ -145,22 +145,22 @@ describe('[3.3] host', () => {
   });
 });
 
-describe('[3.4] calls and errors', () => {
-  test('[3.4.1] creates a missing collection, and does nothing for a known one', async () => {
+describe('calls and errors', () => {
+  test('[vector-t72] creates a missing collection, and does nothing for a known one', async () => {
     const store = await opened();
     await store.createCollection('items', { dimension: 2 });
     await store.createCollection('others', { dimension: 2, metric: 'dot' });
     testMatch.same(store.native.calls, ['exists items', 'exists others', 'make others']);
   });
 
-  test('[3.4.2] drops a known collection, and does nothing for a missing one', async () => {
+  test('[vector-t73] drops a known collection, and does nothing for a missing one', async () => {
     const store = await opened();
     await store.dropCollection('items');
     await store.dropCollection('others');
     testMatch.same(store.native.calls, ['exists items', 'remove items', 'exists others']);
   });
 
-  test('[3.4.3] runs nothing before connect', async () => {
+  test('[vector-t74] runs nothing before connect', async () => {
     const store = FakeStore.create().configure({}).attach();
     await assert.rejects(store.count('items'), VectorUnavailableError);
     await assert.rejects(store.hasCollection('items'), VectorUnavailableError);
@@ -170,7 +170,7 @@ describe('[3.4] calls and errors', () => {
     );
   });
 
-  test('[3.4.4] maps the errors of the library, the original as the cause', async () => {
+  test('[vector-t75] maps the errors of the library, the original as the cause', async () => {
     const store = await opened();
     const original = fakeLibraryError('quota', 'too many requests');
     store.native.next = original;
@@ -180,7 +180,7 @@ describe('[3.4] calls and errors', () => {
     assert.ok(error.$causes.includes(original));
   });
 
-  test('[3.4.5] an unknown error is VectorDatabaseError; an error of the platform stays', () => {
+  test('[vector-t76] an unknown error is VectorDatabaseError; an error of the platform stays', () => {
     const store = FakeStore.create().configure({}).attach();
     assert.ok(store.mapError(fakeLibraryError('other')) instanceof VectorDatabaseError);
     const own = new VectorQueryError({ store: 'x', op: 'y' });
@@ -189,7 +189,7 @@ describe('[3.4] calls and errors', () => {
     assert.equal(store.mapError(developer), developer);
   });
 
-  test('[3.4.6] a call longer than timeoutMs is VectorTimeoutError', async () => {
+  test('[vector-t77] a call longer than timeoutMs is VectorTimeoutError', async () => {
     const store = FakeStore.create('slow').configure({ timeoutMs: 20 }).attach();
     await store.connect();
     store.native.hold = new Promise(() => undefined);
@@ -204,7 +204,7 @@ describe('[3.4] calls and errors', () => {
     assert.equal(await store.count('items'), 0);
   });
 
-  test('[3.4.7] without timeoutMs a call has a 5-minute limit (dsr.10.3); 0 turns it off', async () => {
+  test('[vector-t78] without timeoutMs a call has a 5-minute limit (dsr.10.3); 0 turns it off', async () => {
     vi.useFakeTimers();
     try {
       /** A count that never answers: its error once it ends, `done` if it answers. */
@@ -234,7 +234,7 @@ describe('[3.4] calls and errors', () => {
     }
   });
 
-  test('[3.4.8] a timeoutMs that is no whole number from 0 to 2147483647 is refused at connect', async () => {
+  test('[vector-t79] a timeoutMs that is no whole number from 0 to 2147483647 is refused at connect', async () => {
     for (const timeoutMs of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648]) {
       const store = FakeStore.create('wrong-limit').configure({ timeoutMs }).attach();
       const error = await testTool.rejectionOf(store.connect());
@@ -254,8 +254,8 @@ describe('[3.4] calls and errors', () => {
   });
 });
 
-describe('[3.5] records and queries', () => {
-  test('[3.5.1] get gives the records in the order of the ids, once each', async () => {
+describe('records and queries', () => {
+  test('[vector-t80] get gives the records in the order of the ids, once each', async () => {
     const store = await opened();
     await store.upsert('items', [
       { id: 'a', vector: [1, 0] },
@@ -269,7 +269,7 @@ describe('[3.5] records and queries', () => {
     assert.ok(store.native.calls.includes('fetch b,x,a'));
   });
 
-  test('[3.5.2] calls nothing for no records or ids', async () => {
+  test('[vector-t81] calls nothing for no records or ids', async () => {
     const store = await opened();
     await store.upsert('items', []);
     testMatch.same(await store.get('items', []), []);
@@ -279,7 +279,7 @@ describe('[3.5] records and queries', () => {
     testMatch.same(store.native.calls, ['delete a,b']);
   });
 
-  test('[3.5.3] query sorts the matches by distance and keeps the limit', async () => {
+  test('[vector-t82] query sorts the matches by distance and keeps the limit', async () => {
     const store = await opened();
     await store.upsert(
       'items',
@@ -292,7 +292,7 @@ describe('[3.5] records and queries', () => {
     );
   });
 
-  test('[3.5.4] a store without filters refuses them', async () => {
+  test('[vector-t83] a store without filters refuses them', async () => {
     const store = FakeStore.create().configure({ hasFilter: false }).attach();
     await store.connect();
     const filter = [{ name: 'lang', op: 'eq', values: ['en'] }] as const;
@@ -304,8 +304,8 @@ describe('[3.5] records and queries', () => {
   });
 });
 
-describe('[3.6] checks of the arguments', () => {
-  test('[3.6.1] a collection name is snake_case, 3 to 45 characters', async () => {
+describe('checks of the arguments', () => {
+  test('[vector-t84] a collection name is snake_case, 3 to 45 characters', async () => {
     const store = await opened();
     for (const name of ['ab', 'Items', 'my-items', '1items', 'x'.repeat(46)]) {
       assert.equal(
@@ -317,7 +317,7 @@ describe('[3.6] checks of the arguments', () => {
     assert.equal(await store.count('my_items_2'), 0);
   });
 
-  test('[3.6.2] a spec has a positive dimension, a known metric and named, typed fields', async () => {
+  test('[vector-t85] a spec has a positive dimension, a known metric and named, typed fields', async () => {
     const store = await opened();
     const create = (spec: object): Promise<string | undefined> =>
       testTool.rejectionCodeOf(store.createCollection('others', spec as never));
@@ -335,7 +335,7 @@ describe('[3.6] checks of the arguments', () => {
     testMatch.same(store.native.calls, []);
   });
 
-  test('[3.6.3] a record has an id, a vector of finite numbers and scalar metadata', async () => {
+  test('[vector-t86] a record has an id, a vector of finite numbers and scalar metadata', async () => {
     const store = await opened();
     const upsert = (record: object): Promise<string | undefined> =>
       testTool.rejectionCodeOf(store.upsert('items', [record as never]));
@@ -371,7 +371,7 @@ describe('[3.6] checks of the arguments', () => {
     testMatch.same(store.native.calls, []);
   });
 
-  test('[3.6.4] a query has a vector, a limit from 1 to 1000 and well-formed conditions', async () => {
+  test('[vector-t87] a query has a vector, a limit from 1 to 1000 and well-formed conditions', async () => {
     const store = await opened();
     const query = (q: object): Promise<string | undefined> =>
       testTool.rejectionCodeOf(store.query('items', { vector: [1], limit: 1, ...q }));
@@ -407,8 +407,8 @@ describe('[3.6] checks of the arguments', () => {
   });
 });
 
-describe('[3.7] injection', () => {
-  test('[3.7.1] injects a store by its name and by its class', () => {
+describe('injection', () => {
+  test('[vector-t88] injects a store by its name and by its class', () => {
     @Injectable()
     class SearchService {
       @InjectVector() accessor main!: VectorBase;
@@ -429,8 +429,8 @@ describe('[3.7] injection', () => {
   });
 });
 
-describe('[3.8] metrics', () => {
-  test('[3.8.1] a store refuses a metric it does not have', async () => {
+describe('metrics', () => {
+  test('[vector-t89] a store refuses a metric it does not have', async () => {
     const store = FakeStore.create()
       .configure({ metrics: ['cosine', 'euclidean'] })
       .attach();
@@ -446,8 +446,8 @@ describe('[3.8] metrics', () => {
   });
 });
 
-describe('[3.9] the signal of a call', () => {
-  test('[3.9.1] a call gets a signal of its own, aborted with its VectorTimeoutError at the deadline', async () => {
+describe('the signal of a call', () => {
+  test('[vector-t90] a call gets a signal of its own, aborted with its VectorTimeoutError at the deadline', async () => {
     const store = FakeStore.create('signal').configure({ timeoutMs: 30 }).attach();
     await store.connect();
     store.native.hold = new Promise(() => undefined);
@@ -461,7 +461,7 @@ describe('[3.9] the signal of a call', () => {
     assert.ok(left !== undefined && left > 0 && left <= 30);
   });
 
-  test('[3.9.2] every call has a new signal, so nothing piles up on one; a call that ends leaves it unaborted', async () => {
+  test('[vector-t91] every call has a new signal, so nothing piles up on one; a call that ends leaves it unaborted', async () => {
     const store = await opened();
     await store.count('items');
     const first = store.seen?.signal;
@@ -472,14 +472,14 @@ describe('[3.9] the signal of a call', () => {
     assert.equal(first.aborted, false);
   });
 
-  test('[3.9.3] without a limit (timeoutMs 0) there is no signal and no time left', async () => {
+  test('[vector-t92] without a limit (timeoutMs 0) there is no signal and no time left', async () => {
     const store = FakeStore.create('unlimited').configure({ timeoutMs: 0 }).attach();
     await store.connect();
     await store.count('items');
     testMatch.same(store.seen, { signal: undefined, timeLeftMs: undefined });
   });
 
-  test('[3.9.4] a driver call that throws at once fails that call only, leaving no timer behind', async () => {
+  test('[vector-t93] a driver call that throws at once fails that call only, leaving no timer behind', async () => {
     const store = FakeStore.create('throws').configure({ timeoutMs: 20 }).attach();
     await store.connect();
     store.throwNow = fakeLibraryError('quota', 'at once');

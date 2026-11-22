@@ -44,8 +44,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('[8.1] hooks of the vector connections', () => {
-  test('[8.1.1] a hook object gets opened and closed with the fields of the connection', async () => {
+describe('hooks of the vector connections', () => {
+  test('[vector-t58] a hook object gets opened and closed with the fields of the connection', async () => {
     const opened: SourceOpened[] = [];
     const closed: SourceClosed[] = [];
     const hook: VectorHook = {
@@ -81,7 +81,7 @@ describe('[8.1] hooks of the vector connections', () => {
     assert.ok(!Number.isNaN(Date.parse(closed[0]?.closedAt ?? '')));
   });
 
-  test('[8.1.6] a connection that shares a root connection names it in sharedWith', async () => {
+  test('[vector-t59] a connection that shares a root connection names it in sharedWith', async () => {
     const opened: SourceOpened[] = [];
     vectors.hook({ opened: (e) => void opened.push(e) });
     const root: VectorRoot = {

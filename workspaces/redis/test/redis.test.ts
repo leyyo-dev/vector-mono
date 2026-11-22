@@ -19,7 +19,7 @@ import { VECTOR_REDIS_CONFIG, VectorRedis, VectorRedisConfig } from '@leyyo/vect
 const env = testTool.envOf('VECTOR_REDIS');
 const url = env['url'];
 
-describe.skipIf(url === undefined)('[2] the shared suite on Redis', () => {
+describe.skipIf(url === undefined)('the shared suite on Redis', () => {
   vectorSuite(2, {
     attach: (name) =>
       VectorRedis.create(name)
@@ -28,7 +28,7 @@ describe.skipIf(url === undefined)('[2] the shared suite on Redis', () => {
   });
 });
 
-describe('[3.1] Redis', () => {
+describe('Redis', () => {
   afterEach(() => {
     vectors.$testReset();
     cache.$testReset();
@@ -36,7 +36,7 @@ describe('[3.1] Redis', () => {
     vi.unstubAllEnvs();
   });
 
-  test('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[vector-t185] a server that cannot be reached stops connect', async () => {
     const store = VectorRedis.create('missing')
       .configure({ url: 'redis://127.0.0.1:1' })
       .native({ socket: { reconnectStrategy: false } })
@@ -46,38 +46,41 @@ describe('[3.1] Redis', () => {
     assert.equal(store.connection, undefined);
   });
 
-  test.skipIf(url === undefined)('[3.1.2] keeps texts with commas and spaces whole', async () => {
-    const store = VectorRedis.create('tags')
-      .configure({ url: url ?? '', keyPrefix: `vt${String(process.pid)}:` })
-      .attach();
-    await store.connect();
-    await store.createCollection('docs', { dimension: 2, fields: { title: 'string' } });
-    await store.upsert('docs', [
-      { id: 'a', vector: [1, 0], metadata: { title: 'a, b c' } },
-      { id: 'b', vector: [0, 1], metadata: { title: 'a' } },
-    ]);
-    const found = await store.query('docs', {
-      vector: [1, 0],
-      limit: 5,
-      filter: [{ name: 'title', op: 'eq', values: ['a, b c'] }],
-    });
-    testMatch.same(
-      found.map((m) => m.id),
-      ['a'],
-    );
-    await assert.rejects(
-      store.query('docs', {
+  test.skipIf(url === undefined)(
+    '[vector-t186] keeps texts with commas and spaces whole',
+    async () => {
+      const store = VectorRedis.create('tags')
+        .configure({ url: url ?? '', keyPrefix: `vt${String(process.pid)}:` })
+        .attach();
+      await store.connect();
+      await store.createCollection('docs', { dimension: 2, fields: { title: 'string' } });
+      await store.upsert('docs', [
+        { id: 'a', vector: [1, 0], metadata: { title: 'a, b c' } },
+        { id: 'b', vector: [0, 1], metadata: { title: 'a' } },
+      ]);
+      const found = await store.query('docs', {
         vector: [1, 0],
         limit: 5,
-        filter: [{ name: 'other', op: 'eq', values: ['x'] }],
-      }),
-      VectorQueryError,
-    );
-    await store.dropCollection('docs');
-    await store.close();
-  });
+        filter: [{ name: 'title', op: 'eq', values: ['a, b c'] }],
+      });
+      testMatch.same(
+        found.map((m) => m.id),
+        ['a'],
+      );
+      await assert.rejects(
+        store.query('docs', {
+          vector: [1, 0],
+          limit: 5,
+          filter: [{ name: 'other', op: 'eq', values: ['x'] }],
+        }),
+        VectorQueryError,
+      );
+      await store.dropCollection('docs');
+      await store.close();
+    },
+  );
 
-  test('[3.1.3] shares an attached cache connection with the same url and prefix', async () => {
+  test('[vector-t187] shares an attached cache connection with the same url and prefix', async () => {
     const root = CacheRedis.create('app').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     const shared = VectorRedis.create('shared')
@@ -89,7 +92,7 @@ describe('[3.1] Redis', () => {
     assert.equal(root.isConnected, false);
   });
 
-  test('[3.1.4] several matching cache connections stop connect with a developer error', async () => {
+  test('[vector-t188] several matching cache connections stop connect with a developer error', async () => {
     CacheRedis.create('one').configure({ url: 'redis://127.0.0.1:1' }).attach();
     CacheRedis.create('two').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const store = VectorRedis.create().configure({ url: 'redis://127.0.0.1:1' }).attach();
@@ -99,7 +102,7 @@ describe('[3.1] Redis', () => {
     );
   });
 
-  test('[3.1.5] the config falls back to CACHE_REDIS_*, except the secret URL', () => {
+  test('[vector-t189] the config falls back to CACHE_REDIS_*, except the secret URL', () => {
     vi.stubEnv('CACHE_REDIS_URL', 'redis://not-read:6379');
     vi.stubEnv('CACHE_REDIS_PREFIX', 'svc');
     vi.stubEnv('VECTOR_REDIS_URL', 'redis://vectors:6379');
@@ -116,8 +119,8 @@ describe('[3.1] Redis', () => {
   });
 });
 
-describe('[3.2] config', () => {
-  test('[3.2.1] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+describe('config', () => {
+  test('[vector-t190] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorRedisConfig)[] = ['keyPrefix', 'timeoutMs'];
     testMatch.same(
@@ -127,7 +130,7 @@ describe('[3.2] config', () => {
   });
 });
 
-describe('[3.3] errors of node-redis', () => {
+describe('errors of node-redis', () => {
   /** An error of node-redis's class `kind`: its name stays `Error`, only its class tells it. */
   const ofClass = (kind: string): Error =>
     Object.defineProperty(new Error(kind), 'constructor', { value: { name: kind } });
@@ -137,7 +140,7 @@ describe('[3.3] errors of node-redis', () => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] only a network code is VectorUnavailableError; a Node.js ERR_* code is a mistake', () => {
+  test('[vector-t191] only a network code is VectorUnavailableError; a Node.js ERR_* code is a mistake', () => {
     const store = VectorRedis.create('codes').configure({ url: 'redis://127.0.0.1:1' }).attach();
     for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE']) {
       assert.ok(store.mapError(withCode(code)) instanceof VectorUnavailableError);
@@ -149,7 +152,7 @@ describe('[3.3] errors of node-redis', () => {
     }
   });
 
-  test('[3.3.2] a reply of an error is VectorQueryError; a failed pipeline is classified by its first failed reply', () => {
+  test('[vector-t192] a reply of an error is VectorQueryError; a failed pipeline is classified by its first failed reply', () => {
     const store = VectorRedis.create('replies').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const pipeline = (...replies: unknown[]): Error =>
       Object.assign(ofClass('MultiErrorReply'), { replies });
@@ -168,13 +171,13 @@ describe('[3.3] errors of node-redis', () => {
   });
 });
 
-describe.skipIf(url === undefined)('[3.4] a client that opens after the timeout', () => {
+describe.skipIf(url === undefined)('a client that opens after the timeout', () => {
   afterEach(() => {
     vectors.$testReset();
     cache.$testReset();
   });
 
-  test('[3.4.1] shut closes the client it is given, never the live connection', async () => {
+  test('[vector-t193] shut closes the client it is given, never the live connection', async () => {
     const store = VectorRedis.create('late')
       .configure({ url: url ?? '' })
       .attach();
@@ -195,43 +198,40 @@ describe.skipIf(url === undefined)('[3.4] a client that opens after the timeout'
   });
 });
 
-describe.skipIf(url === undefined)(
-  '[3.5] a shared cache connection that replaces its client',
-  () => {
-    afterEach(() => {
-      vectors.$testReset();
-      cache.$testReset();
-    });
+describe.skipIf(url === undefined)('a shared cache connection that replaces its client', () => {
+  afterEach(() => {
+    vectors.$testReset();
+    cache.$testReset();
+  });
 
-    test('[3.5.1] calls and the ping use the new client, never the closed one', async () => {
-      const root = CacheRedis.create('app')
-        .configure({ url: url ?? '' })
-        .attach();
-      await root.connect();
-      const store = VectorRedis.create('replaced')
-        .configure({ url: url ?? '' })
-        .attach();
-      await store.connect();
-      try {
-        assert.equal(store.connection, root);
-        const before = root.native;
-        // What a cache command that ran out of its time does: a new client, the old one closed.
-        (root as unknown as { commandTimedOut(op: string): void }).commandTimedOut('get');
-        await vi.waitFor(
-          () => {
-            assert.notEqual(root.native, before);
-            assert.equal(before.isOpen, false);
-          },
-          { timeout: 5000 },
-        );
-        assert.equal(store.native, root.native);
-        assert.equal(store.connection, root);
-        await store.ping();
-        assert.equal(await store.hasCollection('leyyo_replaced'), false);
-      } finally {
-        await store.close();
-        await root.close();
-      }
-    });
-  },
-);
+  test('[vector-t194] calls and the ping use the new client, never the closed one', async () => {
+    const root = CacheRedis.create('app')
+      .configure({ url: url ?? '' })
+      .attach();
+    await root.connect();
+    const store = VectorRedis.create('replaced')
+      .configure({ url: url ?? '' })
+      .attach();
+    await store.connect();
+    try {
+      assert.equal(store.connection, root);
+      const before = root.native;
+      // What a cache command that ran out of its time does: a new client, the old one closed.
+      (root as unknown as { commandTimedOut(op: string): void }).commandTimedOut('get');
+      await vi.waitFor(
+        () => {
+          assert.notEqual(root.native, before);
+          assert.equal(before.isOpen, false);
+        },
+        { timeout: 5000 },
+      );
+      assert.equal(store.native, root.native);
+      assert.equal(store.connection, root);
+      await store.ping();
+      assert.equal(await store.hasCollection('leyyo_replaced'), false);
+    } finally {
+      await store.close();
+      await root.close();
+    }
+  });
+});

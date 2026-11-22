@@ -7,12 +7,12 @@ import { vectorSuite } from '@leyyo/vector/testing';
 // The memory store is the reference of the suite.
 vectorSuite(6, { attach: (name) => VectorMemory.create(name).configure({}).attach() });
 
-describe('[6.7] memory store', () => {
+describe('memory store', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[6.7.1] refuses a filter on an undeclared field or with a value of another type', async () => {
+  test('[vector-t60] refuses a filter on an undeclared field or with a value of another type', async () => {
     const store = VectorMemory.create('strict').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2, fields: { year: 'number' } });
@@ -29,7 +29,7 @@ describe('[6.7] memory store', () => {
     await store.close();
   });
 
-  test('[6.7.2] a zero vector is at cosine distance 1, and records are gone after close', async () => {
+  test('[vector-t61] a zero vector is at cosine distance 1, and records are gone after close', async () => {
     const store = VectorMemory.create('zero').configure({}).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });

@@ -27,18 +27,18 @@ const server = {
   ...(env['apiKey'] === undefined ? {} : { apiKey: env['apiKey'] }),
 };
 
-describe.skipIf(httpHost === undefined)('[2] the shared suite on Weaviate', () => {
+describe.skipIf(httpHost === undefined)('the shared suite on Weaviate', () => {
   vectorSuite(2, {
     attach: (name) => VectorWeaviate.create(name).configure(server).attach(),
   });
 });
 
-describe('[3.1] Weaviate', () => {
+describe('Weaviate', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[vector-t206] a server that cannot be reached stops connect', async () => {
     const store = VectorWeaviate.create('missing')
       .configure({ httpHost: '127.0.0.1', httpPort: 1, grpcPort: 1 })
       .attach();
@@ -47,14 +47,14 @@ describe('[3.1] Weaviate', () => {
   }, 30_000);
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] reads VECTOR_WEAVIATE_*, and VECTOR_WEAVIATE_<NAME>_* for a named store', () => {
+  test('[vector-t207] reads VECTOR_WEAVIATE_*, and VECTOR_WEAVIATE_<NAME>_* for a named store', () => {
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_HOST', 'weaviate');
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_PORT', '8082');
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_SECURE', 'true');
@@ -76,14 +76,14 @@ describe('[3.2] config', () => {
     testMatch.like(docs.$leyyo.options(), { httpHost: 'docs' });
   });
 
-  test('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[vector-t208] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_WEAVIATE_HTTP_HOST', undefined);
     const store = VectorWeaviate.create().configure(VECTOR_WEAVIATE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  test('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t209] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorWeaviateConfig)[] = [
       'httpHost',
@@ -112,12 +112,12 @@ describe('[3.2] config', () => {
   });
 });
 
-describe('[3.3] errors', () => {
+describe('errors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[vector-t210] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorWeaviate.create('errors').configure({ httpHost: '127.0.0.1' }).attach();
     assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
@@ -125,7 +125,7 @@ describe('[3.3] errors', () => {
     assert.ok(!(bug instanceof VectorUnavailableError));
   });
 
-  test('[3.3.2] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError', () => {
+  test('[vector-t211] a 500 of the server is VectorDatabaseError; only 502 and 503 are VectorUnavailableError', () => {
     const store = VectorWeaviate.create('statuses').configure({ httpHost: '127.0.0.1' }).attach();
     const answer = (code: number): Error =>
       Object.assign(new Error(`status ${String(code)}`), {
@@ -142,7 +142,7 @@ describe('[3.3] errors', () => {
   });
 });
 
-describe('[3.4] deleting records', () => {
+describe('deleting records', () => {
   /** A fake client with one collection whose deleteMany answers with `answer`. */
   const clientOf = (answer: (size: number) => { failed: number; matches: number }) => {
     const sizes: number[] = [];
@@ -172,7 +172,7 @@ describe('[3.4] deleting records', () => {
     vectors.$testReset();
   });
 
-  test('[3.4.1] deletes many ids in chunks of 1,000, below the server limit of one filter', async () => {
+  test('[vector-t212] deletes many ids in chunks of 1,000, below the server limit of one filter', async () => {
     const store = VectorWeaviate.create('chunks').configure({ httpHost: '127.0.0.1' }).attach();
     const { native, sizes } = clientOf((size) => ({ failed: 0, matches: size }));
     await deleteOf(store)(native, 'items', idsOf(12_345));
@@ -182,7 +182,7 @@ describe('[3.4] deleting records', () => {
     );
   });
 
-  test('[3.4.2] objects that Weaviate failed to delete stop the call with VectorDatabaseError', async () => {
+  test('[vector-t213] objects that Weaviate failed to delete stop the call with VectorDatabaseError', async () => {
     const store = VectorWeaviate.create('failed').configure({ httpHost: '127.0.0.1' }).attach();
     const { native } = clientOf((size) => ({ failed: 2, matches: size }));
     const error = await testTool.rejectionOf(deleteOf(store)(native, 'items', idsOf(3)));

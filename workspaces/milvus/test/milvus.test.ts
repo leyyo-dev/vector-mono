@@ -28,18 +28,18 @@ const address = env['address'];
 const token = env['token'];
 const server = { address: address ?? '', ...(token === undefined ? {} : { token }) };
 
-describe.skipIf(address === undefined)('[2] the shared suite on Milvus', () => {
+describe.skipIf(address === undefined)('the shared suite on Milvus', () => {
   vectorSuite(2, {
     attach: (name) => VectorMilvus.create(name).configure(server).attach(),
   });
 });
 
-describe('[3.1] Milvus', () => {
+describe('Milvus', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[vector-t137] a server that cannot be reached stops connect', async () => {
     const store = VectorMilvus.create('missing')
       .configure({ address: '127.0.0.1:1', timeoutMs: 3000 })
       .native({ timeout: 1000 })
@@ -48,7 +48,7 @@ describe('[3.1] Milvus', () => {
     assert.equal(store.isConnected, false);
   }, 30_000);
 
-  test('[3.1.2] maps the failed answer the SDK throws', () => {
+  test('[vector-t138] maps the failed answer the SDK throws', () => {
     const store = VectorMilvus.create('answer').configure({ address: '127.0.0.1:1' }).attach();
     const answer = (error_code: string, code: number): object => ({
       status: { error_code, code, reason: 'x' },
@@ -61,7 +61,7 @@ describe('[3.1] Milvus', () => {
     assert.ok(store.mapError(grpc(14)) instanceof VectorUnavailableError);
   });
 
-  test('[3.1.3] the gRPC deadline of a request is timeoutMs, so Milvus cancels it; .native(...) may set its own', async () => {
+  test('[vector-t139] the gRPC deadline of a request is timeoutMs, so Milvus cancels it; .native(...) may set its own', async () => {
     /** The deadline of the client a failed connect opened and closed. */
     const deadlineOf = async (store: VectorMilvus): Promise<unknown> => {
       const closed: unknown[] = [];
@@ -90,14 +90,14 @@ describe('[3.1] Milvus', () => {
   }, 30_000);
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] reads VECTOR_MILVUS_*, and VECTOR_MILVUS_<NAME>_* for a named store', () => {
+  test('[vector-t140] reads VECTOR_MILVUS_*, and VECTOR_MILVUS_<NAME>_* for a named store', () => {
     vi.stubEnv('VECTOR_MILVUS_ADDRESS', 'milvus:19530');
     vi.stubEnv('VECTOR_MILVUS_USERNAME', 'yelmer');
     vi.stubEnv('VECTOR_MILVUS_PASSWORD', 'secret');
@@ -119,14 +119,14 @@ describe('[3.2] config', () => {
     testMatch.like(docs.$leyyo.options(), { address: 'docs:19530' });
   });
 
-  test('[3.2.2] a missing config stops connect with the config error', async () => {
+  test('[vector-t141] a missing config stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_MILVUS_ADDRESS', undefined);
     const store = VectorMilvus.create().configure(VECTOR_MILVUS_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  test('[3.2.3] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t142] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorMilvusConfig)[] = [
       'address',
@@ -144,12 +144,12 @@ describe('[3.2] config', () => {
   });
 });
 
-describe.skipIf(address === undefined)('[3.3] ids on a server', () => {
+describe.skipIf(address === undefined)('ids on a server', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] an id with quotes and backslashes reads and deletes only itself', async () => {
+  test('[vector-t143] an id with quotes and backslashes reads and deletes only itself', async () => {
     const store = VectorMilvus.create('hostile').configure(server).attach();
     await store.connect();
     const collection = `hostile_${String(Date.now())}`;

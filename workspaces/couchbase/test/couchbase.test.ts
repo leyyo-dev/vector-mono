@@ -41,7 +41,7 @@ const NOWHERE: DocumentCouchbaseOptions = {
   bucket: 'x',
 };
 
-describe.skipIf(server === undefined)('[2] the shared suite on Couchbase', () => {
+describe.skipIf(server === undefined)('the shared suite on Couchbase', () => {
   // The vector stores share this attached store (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.
   let store: DocumentCouchbase | undefined;
@@ -64,7 +64,7 @@ describe.skipIf(server === undefined)('[2] the shared suite on Couchbase', () =>
   });
 });
 
-describe('[3.1] Couchbase', () => {
+describe('Couchbase', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vectors.$testReset();
@@ -73,7 +73,7 @@ describe('[3.1] Couchbase', () => {
     vi.unstubAllEnvs();
   });
 
-  test('[3.1.2] shares an attached store with the same parameters, else opens its own', async () => {
+  test('[vector-t104] shares an attached store with the same parameters, else opens its own', async () => {
     const root = DocumentCouchbase.create('app').configure(NOWHERE).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     const shared = VectorCouchbase.create('shared').configure(NOWHERE).attach();
@@ -94,7 +94,7 @@ describe('[3.1] Couchbase', () => {
     assert.equal(opened.mock.calls.length, 1);
   });
 
-  test('[3.1.3] several matching stores stop connect with a developer error', async () => {
+  test('[vector-t105] several matching stores stop connect with a developer error', async () => {
     DocumentCouchbase.create('one').configure(NOWHERE).attach();
     DocumentCouchbase.create('two').configure(NOWHERE).attach();
     const store = VectorCouchbase.create().configure(NOWHERE).attach();
@@ -104,7 +104,7 @@ describe('[3.1] Couchbase', () => {
     );
   });
 
-  test('[3.1.4] the config falls back to DOCUMENT_COUCHBASE_*, except the secret password', () => {
+  test('[vector-t106] the config falls back to DOCUMENT_COUCHBASE_*, except the secret password', () => {
     vi.stubEnv('DOCUMENT_COUCHBASE_URL', 'couchbase://db');
     vi.stubEnv('DOCUMENT_COUCHBASE_USERNAME', 'app');
     vi.stubEnv('DOCUMENT_COUCHBASE_PASSWORD', 'not-read');
@@ -128,12 +128,12 @@ describe('[3.1] Couchbase', () => {
   });
 });
 
-describe('[3.2] errors', () => {
+describe('errors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.2.1] a busy server (tmpfail) is VectorQuotaError and never marks the store down; a closed cluster is', () => {
+  test('[vector-t107] a busy server (tmpfail) is VectorQuotaError and never marks the store down; a closed cluster is', () => {
     const store = VectorCouchbase.create('errors')
       .configure({ url: 'couchbase://127.0.0.1:1', username: 'x', bucket: 'x' })
       .attach();

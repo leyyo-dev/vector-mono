@@ -21,8 +21,8 @@ function countOf(
   return calls.filter((c) => Object.entries(labels).every(([k, v]) => c.labels[k] === v)).length;
 }
 
-describe('[7.1] metrics', () => {
-  test('[7.1.1] operations are counted by result and timed, labelled by connection and op', async () => {
+describe('metrics', () => {
+  test('[vector-t62] operations are counted by result and timed, labelled by connection and op', async () => {
     config.load({ sources: [testTool.source()] });
     const infra = testTool.infra();
     const store = FakeStore.create('main').configure({}).attach();
@@ -87,7 +87,7 @@ describe('[7.1] metrics', () => {
     await store.close();
   });
 
-  test('[7.1.2] nothing is measured before the metrics are attached', async () => {
+  test('[vector-t63] nothing is measured before the metrics are attached', async () => {
     const store = FakeStore.create('quiet').configure({}).attach();
     await store.connect();
     await store.ping();

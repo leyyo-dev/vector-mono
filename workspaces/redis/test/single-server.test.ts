@@ -23,8 +23,8 @@ afterEach(() => {
   cache.$testReset();
 });
 
-describe('[4.1] a cache connection set up as a cluster or a proxy', () => {
-  test('[4.1.1] one set up with .cluster() and the same url and prefix stops connect before anything connects', async () => {
+describe('a cache connection set up as a cluster or a proxy', () => {
+  test('[vector-t195] one set up with .cluster() and the same url and prefix stops connect before anything connects', async () => {
     CacheRedis.create('cluster').configure({ url: NOWHERE, prefix: 'svc' }).cluster().attach();
     const connect = vi.spyOn(CacheRedis.prototype, 'connect');
     const store = VectorRedis.create().configure({ url: NOWHERE, prefix: 'svc' }).attach();
@@ -39,7 +39,7 @@ describe('[4.1] a cache connection set up as a cluster or a proxy', () => {
     assert.equal(store.isConnected, false);
   });
 
-  test('[4.1.2] one set up with .proxy() and the same url and prefix stops connect before anything connects', async () => {
+  test('[vector-t196] one set up with .proxy() and the same url and prefix stops connect before anything connects', async () => {
     CacheRedis.create('proxy').configure({ url: NOWHERE, prefix: 'svc' }).proxy().attach();
     const connect = vi.spyOn(CacheRedis.prototype, 'connect');
     const store = VectorRedis.create().configure({ url: NOWHERE, prefix: 'svc' }).attach();
@@ -53,7 +53,7 @@ describe('[4.1] a cache connection set up as a cluster or a proxy', () => {
     assert.equal(connect.mock.calls.length, 0);
   });
 
-  test('[4.1.3] one with another prefix is not shared, so it is no error', async () => {
+  test('[vector-t197] one with another prefix is not shared, so it is no error', async () => {
     CacheRedis.create('cluster').configure({ url: NOWHERE, prefix: 'cache' }).cluster().attach();
     const connect = vi.spyOn(CacheRedis.prototype, 'connect').mockResolvedValue();
     const store = VectorRedis.create().configure({ url: NOWHERE, prefix: 'svc' }).attach();
@@ -64,9 +64,9 @@ describe('[4.1] a cache connection set up as a cluster or a proxy', () => {
   });
 });
 
-describe('[4.2] the server is not a single one', { timeout: 30_000 }, () => {
+describe('the server is not a single one', { timeout: 30_000 }, () => {
   test.skipIf(clusterUrl === undefined)(
-    '[4.2.1] a Redis Cluster node stops connect with a developer error',
+    '[vector-t198] a Redis Cluster node stops connect with a developer error',
     async () => {
       const store = VectorRedis.create('cluster')
         .configure({ url: clusterUrl ?? '' })
@@ -84,7 +84,7 @@ describe('[4.2] the server is not a single one', { timeout: 30_000 }, () => {
   );
 
   test.skipIf(proxyUrl === undefined)(
-    '[4.2.2] a proxy stops connect with a developer error',
+    '[vector-t199] a proxy stops connect with a developer error',
     async () => {
       const store = VectorRedis.create('proxy')
         .configure({ url: proxyUrl ?? '' })
@@ -102,7 +102,7 @@ describe('[4.2] the server is not a single one', { timeout: 30_000 }, () => {
   );
 
   test.skipIf(clusterUrl === undefined)(
-    '[4.2.3] a shared cache connection on a cluster node, set up without .cluster(), fails its own open and stops connect',
+    '[vector-t200] a shared cache connection on a cluster node, set up without .cluster(), fails its own open and stops connect',
     async () => {
       const root = CacheRedis.create('plain')
         .configure({ url: clusterUrl ?? '' })

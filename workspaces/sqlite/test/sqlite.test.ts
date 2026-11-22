@@ -10,13 +10,13 @@ import { VECTOR_SQLITE_CONFIG, VectorSqlite } from '@leyyo/vector-sqlite';
 import { testKit, type TestFolder } from '@leyyo/test';
 
 // SQLite runs in the process, so the shared suite always runs, in memory.
-describe('[2] the shared suite on SQLite', () => {
+describe('the shared suite on SQLite', () => {
   vectorSuite(2, {
     attach: (name) => VectorSqlite.create(name).configure({ file: ':memory:' }).attach(),
   });
 });
 
-describe('[3.1] SQLite', () => {
+describe('SQLite', () => {
   let folder: TestFolder;
   beforeAll(() => {
     folder = testKit.tempFolder();
@@ -39,7 +39,7 @@ describe('[3.1] SQLite', () => {
     vi.unstubAllEnvs();
   });
 
-  test('[3.1.2] refuses dot collections and keeps the collections of the file', async () => {
+  test('[vector-t201] refuses dot collections and keeps the collections of the file', async () => {
     const file = folder.pathOf('keep.db');
     const store = VectorSqlite.create().configure({ file }).attach();
     await store.connect();
@@ -56,7 +56,7 @@ describe('[3.1] SQLite', () => {
     await assert.rejects(store.count('missing_docs'), VectorQueryError);
   });
 
-  test('[3.1.3] the config falls back to SQL_SQLITE_*', () => {
+  test('[vector-t202] the config falls back to SQL_SQLITE_*', () => {
     vi.stubEnv('SQL_SQLITE_FILE', './app.db');
     vi.stubEnv('VECTOR_SQLITE_FILE', undefined);
     vi.stubEnv('VECTOR_SQLITE_TIMEOUT_MS', '2000');
@@ -69,7 +69,7 @@ describe('[3.1] SQLite', () => {
     });
   });
 
-  test('[3.1.4] opens a connection of its own with the options of .native(...), never an attached one', async () => {
+  test('[vector-t203] opens a connection of its own with the options of .native(...), never an attached one', async () => {
     const file = folder.pathOf('own.db');
     const root = SqlSqlite.create('app').configure({ file }).attach();
     const opened = vi.spyOn(root, 'connect');
@@ -83,7 +83,7 @@ describe('[3.1] SQLite', () => {
     assert.equal(database.isConnected, false);
   });
 
-  test('[3.1.5] a duplicate key and a failed integrity rule are VectorQueryError', async () => {
+  test('[vector-t204] a duplicate key and a failed integrity rule are VectorQueryError', async () => {
     const store = VectorSqlite.create().configure({ file: ':memory:' }).attach();
     await store.connect();
     const sql = store.database;
@@ -113,12 +113,12 @@ describe('[3.1] SQLite', () => {
   });
 });
 
-describe('[3.2] a client that opens after the timeout', () => {
+describe('a client that opens after the timeout', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.2.1] shut closes the client it is given, never the live connection', async () => {
+  test('[vector-t205] shut closes the client it is given, never the live connection', async () => {
     const store = VectorSqlite.create('late').configure({ file: ':memory:' }).attach();
     await store.connect();
     const live = store.database;

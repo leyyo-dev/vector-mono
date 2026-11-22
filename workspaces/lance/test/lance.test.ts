@@ -18,12 +18,12 @@ vectorSuite(2, {
   attach: (name) => VectorLance.create(name).configure({ uri: folder.path }).attach(),
 });
 
-describe('[3.1] LanceDB', () => {
+describe('LanceDB', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.1.1] a filter on an undeclared field is VectorQueryError', async () => {
+  test('[vector-t122] a filter on an undeclared field is VectorQueryError', async () => {
     const store = VectorLance.create('fields').configure({ uri: folder.path }).attach();
     await store.connect();
     await store.createCollection('fields', { dimension: 2, fields: { lang: 'string' } });
@@ -40,7 +40,7 @@ describe('[3.1] LanceDB', () => {
     await store.close();
   });
 
-  test('[3.1.2] keeps the records in its folder after close', async () => {
+  test('[vector-t123] keeps the records in its folder after close', async () => {
     const store = VectorLance.create('kept').configure({ uri: folder.path }).attach();
     await store.connect();
     await store.createCollection('kept', { dimension: 2 });
@@ -50,7 +50,7 @@ describe('[3.1] LanceDB', () => {
     assert.equal(await store.count('kept'), 1);
     await store.close();
   });
-  test('[3.1.3] every call closes the table it opened, and a get of many ids reads them all', async () => {
+  test('[vector-t124] every call closes the table it opened, and a get of many ids reads them all', async () => {
     const store = VectorLance.create('tables').configure({ uri: folder.path }).attach();
     await store.connect();
     await store.createCollection('tables', { dimension: 2 });
@@ -83,21 +83,21 @@ describe('[3.1] LanceDB', () => {
     }
   });
 
-  test('[3.1.4] a remote call that ran out of time is VectorTimeoutError and never marks the store down', () => {
+  test('[vector-t125] a remote call that ran out of time is VectorTimeoutError and never marks the store down', () => {
     const store = VectorLance.create('errors').configure({ uri: folder.path }).attach();
     const error = store.mapError(new Error('request timed out after 30s'));
     assert.ok(error instanceof VectorTimeoutError);
   });
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] reads VECTOR_LANCE_* and connects to the uri', async () => {
+  test('[vector-t126] reads VECTOR_LANCE_* and connects to the uri', async () => {
     vi.stubEnv('VECTOR_LANCE_URI', folder.path);
     vi.stubEnv('VECTOR_LANCE_TIMEOUT_MS', '5000');
     const store = VectorLance.create().configure(VECTOR_LANCE_CONFIG).attach();
@@ -109,14 +109,14 @@ describe('[3.2] config', () => {
     await store.close();
   });
 
-  test('[3.2.2] a missing uri stops connect with the config error', async () => {
+  test('[vector-t127] a missing uri stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_LANCE_URI', undefined);
     const store = VectorLance.create().configure(VECTOR_LANCE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  test('[3.2.3] takes the options of connect from .native(...)', async () => {
+  test('[vector-t128] takes the options of connect from .native(...)', async () => {
     const store = VectorLance.create()
       .configure({ uri: 'memory://' })
       .native({ readConsistencyInterval: 0 })
@@ -126,7 +126,7 @@ describe('[3.2] config', () => {
     await store.close();
   });
 
-  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t129] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorLanceConfig)[] = [
       'uri',

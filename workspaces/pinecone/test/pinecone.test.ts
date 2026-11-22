@@ -25,7 +25,7 @@ const env = testTool.envOf('VECTOR_PINECONE');
 const apiKey = env['apiKey'];
 const url = env['controllerHostUrl'];
 
-describe.skipIf(apiKey === undefined)('[2] the shared suite on Pinecone', () => {
+describe.skipIf(apiKey === undefined)('the shared suite on Pinecone', () => {
   vectorSuite(2, {
     attach: (name) =>
       VectorPinecone.create(name)
@@ -38,12 +38,12 @@ describe.skipIf(apiKey === undefined)('[2] the shared suite on Pinecone', () => 
   });
 });
 
-describe('[3.1] Pinecone', () => {
+describe('Pinecone', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[vector-t149] a server that cannot be reached stops connect', async () => {
     const store = VectorPinecone.create('missing')
       .configure({ apiKey: 'x', controllerHostUrl: 'http://127.0.0.1:1' })
       .native({ maxRetries: 0 })
@@ -53,14 +53,14 @@ describe('[3.1] Pinecone', () => {
   }, 30_000);
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] reads VECTOR_PINECONE_*, PINECONE_CONTROLLER_HOST as an alias', () => {
+  test('[vector-t150] reads VECTOR_PINECONE_*, PINECONE_CONTROLLER_HOST as an alias', () => {
     vi.stubEnv('VECTOR_PINECONE_CONTROLLER_HOST_URL', undefined);
     vi.stubEnv('VECTOR_PINECONE_API_KEY', 'secret');
     vi.stubEnv('PINECONE_CONTROLLER_HOST', 'http://pinecone:5080');
@@ -78,7 +78,7 @@ describe('[3.2] config', () => {
     });
   });
 
-  test('[3.2.2] PINECONE_API_KEY is no alias: a missing key stops connect with the config error', async () => {
+  test('[vector-t151] PINECONE_API_KEY is no alias: a missing key stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_PINECONE_API_KEY', undefined);
     vi.stubEnv('PINECONE_API_KEY', 'secret');
     const store = VectorPinecone.create().configure(VECTOR_PINECONE_CONFIG).attach();
@@ -86,14 +86,14 @@ describe('[3.2] config', () => {
     await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  test('[3.2.3] a named store reads VECTOR_PINECONE_<NAME>_*', () => {
+  test('[vector-t152] a named store reads VECTOR_PINECONE_<NAME>_*', () => {
     vi.stubEnv('VECTOR_PINECONE_DOCS_API_KEY', 'docs-secret');
     const store = VectorPinecone.create('docs').configure(VECTOR_PINECONE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     testMatch.like(store.$leyyo.options(), { apiKey: 'docs-secret' });
   });
 
-  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t153] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorPineconeConfig)[] = [
       'apiKey',
@@ -110,12 +110,12 @@ describe('[3.2] config', () => {
   });
 });
 
-describe('[3.3] errors', () => {
+describe('errors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
+  test('[vector-t154] only the network failure of fetch is VectorUnavailableError; another TypeError is a mistake', () => {
     const store = VectorPinecone.create('errors').configure({ apiKey: 'x' }).attach();
     assert.ok(store.mapError(fetchFailed()) instanceof VectorUnavailableError);
     const bug = store.mapError(new TypeError("Cannot read properties of undefined (reading 'id')"));
@@ -123,7 +123,7 @@ describe('[3.3] errors', () => {
     assert.ok(!(bug instanceof VectorUnavailableError));
   });
 
-  test('[3.3.2] a 500 of the server is VectorDatabaseError; only an unavailable service marks it down', () => {
+  test('[vector-t155] a 500 of the server is VectorDatabaseError; only an unavailable service marks it down', () => {
     const store = VectorPinecone.create('statuses').configure({ apiKey: 'x' }).attach();
     const named = (name: string): Error => Object.assign(new Error(name), { name });
     const error = store.mapError(named('PineconeInternalServerError'));
@@ -133,7 +133,7 @@ describe('[3.3] errors', () => {
   });
 });
 
-describe('[3.4] batches', () => {
+describe('batches', () => {
   /** A fake client with one index: it records the size of every call. */
   const clientOf = () => {
     const sizes: Record<string, number[]> = { upsert: [], fetch: [], delete: [] };
@@ -173,7 +173,7 @@ describe('[3.4] batches', () => {
     vectors.$testReset();
   });
 
-  test('[3.4.1] reads and deletes 1,000 ids per call and writes 100 records per call, never above the limits of Pinecone', async () => {
+  test('[vector-t156] reads and deletes 1,000 ids per call and writes 100 records per call, never above the limits of Pinecone', async () => {
     const store = VectorPinecone.create('batches').configure({ apiKey: 'x' }).attach();
     const calls = store as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
     const { native, sizes } = clientOf();
@@ -195,12 +195,12 @@ describe('[3.4] batches', () => {
   });
 });
 
-describe('[3.5] the signal of a call', () => {
+describe('the signal of a call', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.5.1] a request of Pinecone is aborted at timeoutMs, so the server sees it end', async () => {
+  test('[vector-t157] a request of Pinecone is aborted at timeoutMs, so the server sees it end', async () => {
     const closed: number[] = [];
     // A server that takes every request and never answers.
     const server = createServer((request) => {

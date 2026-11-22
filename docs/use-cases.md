@@ -68,6 +68,8 @@ dimensions, metrics, similarity queries and distances differ from both (decision
 `design.md`). Embeddings stay out: the vectors come from the application, or from LangChain's
 embeddings through `@leyyo/vector-langchain`.
 
+**vector-u11**
+
 ## One form of distance (2026-11-07)
 
 **Situation.** Qdrant gives a cosine similarity (higher is closer), Chroma a squared L2 distance,
@@ -85,6 +87,8 @@ the developer error `leyyo.vector.unsupported-metric`.
 
 - A relevance threshold works the same on every store.
 - The shared suite checks the distances of every metric on every driver.
+
+**vector-u12**
 
 ## Filters in the shape of the list filters (2026-11-07)
 
@@ -109,6 +113,8 @@ field with `VectorQueryError`, as the strictest stores do.
 **Why it is shaped this way.** AND only: OR and nested conditions wait until a use needs them
 (decision 4).
 
+**vector-u13**
+
 ## One set of errors for every vector library (2026-11-07)
 
 **Situation.** A wrong dimension is a 400 with a message in Qdrant, an exception of `pg` in
@@ -126,6 +132,8 @@ mistakes are `DeveloperError`s with `leyyo.vector.*` keys.
 - One `catch` and the right HTTP status on every store.
 - `timeoutMs` (5 minutes by default, `0` for none) fails a call with `VectorTimeoutError` on every
   driver, also those whose library has no timeout.
+
+**vector-u14**
 
 ## One connection for the SQL, document or cache layer and the vectors (2026-11-07)
 
@@ -145,6 +153,8 @@ bootstrap a store shares an attached connection with the same parameters, or ope
 
 - One pool per server, whatever layer uses it.
 - The vector store's `opened` hook names the shared connection in `sharedWith`.
+
+**vector-u15**
 
 ## LangChain retrievers on any store (2026-11-07)
 
@@ -174,6 +184,8 @@ const retriever = store.asRetriever(5);
 
 **Why it is shaped this way.** LangChain is an adapter over any store, not a driver (decision 6),
 so one integration serves every database.
+
+**vector-u16**
 
 ## A shared suite every driver passes, and a memory store for tests (2026-11-07)
 
@@ -206,6 +218,8 @@ MongoDB Atlas Local, Milvus and Couchbase 8. Pinecone (todo [1]) and S3 Vectors 
 built but have not run on a real account yet; Weaviate passed on 1.33 but has not run since the
 setup chain changed (todo [8]); all three are `acc`.
 
+**vector-u17**
+
 ## Health checks, metrics and hooks per store (2026-11-07, 2026-11-16)
 
 **Situation.** Operations want each vector store on the health page and its latency in Prometheus.
@@ -221,6 +235,8 @@ and `vectors.hook(...)` for `vector.opened` / `vector.closed`.
 
 - Every driver is measured the same way with no code of its own.
 - The labels never hold a collection, an id, a vector or a filter.
+
+**vector-u18**
 
 ## Migrations of a vector store, one pod at a time or one job (2026-11-20)
 
@@ -250,9 +266,13 @@ vectorMigrations.define({ connection: 'main', version: 2, name: 'products-large-
 **Why it is shaped this way.** As in the search area: a lease kept in another data source would
 tie the store to a connection the application may not have.
 
+**vector-u19**
+
 ## At parity with NestJS
 
 - **The library's own client.** `native` gives the library's client, as a hand-written provider
   would.
 - **Several named stores.** Done in Nest with one injection token each; here by
   `create(name)` and `@InjectVector(name)`.
+
+**vector-u20**

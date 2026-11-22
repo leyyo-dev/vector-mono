@@ -21,7 +21,7 @@ export interface VectorSuiteTarget {
    */
   readonly settleMs?: number;
   /**
-   * Tests the target cannot pass, by their id within the file (`'5.2'` for `[2.5.2]`), with the
+   * Tests the target cannot pass, by the key the suite gives them (`'5.2'`), with the
    * reason. They are skipped.
    */
   readonly gaps?: Readonly<Record<string, string>>;
@@ -54,8 +54,7 @@ const TIMEOUT_MS = 120_000;
  * The behaviour every vector driver must have: `vectorSuite(2, { attach })`. The suite opens the
  * store, works on collections of its own, drops them and closes the store at the end.
  */
-export function vectorSuite(file: number, target: VectorSuiteTarget): void {
-  const n = String(file);
+export function vectorSuite(_file: number, target: VectorSuiteTarget): void {
   const suffix = `${String(process.pid)}_${String(Date.now())}`;
   const collection = `leyyo_suite_${suffix}`;
   const dropped = `${collection}_x`;
@@ -123,18 +122,18 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     }
   }, TIMEOUT_MS);
 
-  describe(`[${n}.1] collections`, () => {
-    test('1.1')(`[${n}.1.1] creates a collection, and again does nothing`, async () => {
+  describe(`collections`, () => {
+    test('1.1')(`[vector-t32] creates a collection, and again does nothing`, async () => {
       assert.equal(await store.hasCollection(collection), true);
       await store.createCollection(collection, { dimension: 4, fields: FIELDS });
       assert.equal(await store.hasCollection(collection), true);
     });
 
-    test('1.2')(`[${n}.1.2] an unknown collection does not exist`, async () => {
+    test('1.2')(`[vector-t33] an unknown collection does not exist`, async () => {
       assert.equal(await store.hasCollection(`${collection}_missing`), false);
     });
 
-    test('1.3')(`[${n}.1.3] drops a collection, and a missing one quietly`, async () => {
+    test('1.3')(`[vector-t34] drops a collection, and a missing one quietly`, async () => {
       await store.createCollection(dropped, { dimension: 2 });
       assert.equal(await store.hasCollection(dropped), true);
       await store.dropCollection(dropped);
@@ -143,8 +142,8 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
   });
 
-  describe(`[${n}.2] records`, () => {
-    test('2.1')(`[${n}.2.1] writes records and counts them`, async () => {
+  describe(`records`, () => {
+    test('2.1')(`[vector-t35] writes records and counts them`, async () => {
       await store.upsert(collection, RECORDS);
       await settled(async () => {
         assert.equal(await store.count(collection), 4);
@@ -152,7 +151,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
 
     test('2.2')(
-      `[${n}.2.2] gets records in the order of the ids, skipping unknown ones`,
+      `[vector-t36] gets records in the order of the ids, skipping unknown ones`,
       async () => {
         const records = await settled(async () => {
           const found = await store.get(collection, ['b', 'missing', 'a']);
@@ -167,7 +166,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     );
 
     test('2.3')(
-      `[${n}.2.3] an upsert of a known id replaces the record with its metadata`,
+      `[vector-t37] an upsert of a known id replaces the record with its metadata`,
       async () => {
         await store.upsert(collection, [
           { id: 'e', vector: [0, 0, 1, 0], metadata: { lang: 'fr', year: 2019, isDraft: true } },
@@ -181,7 +180,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       },
     );
 
-    test('2.4')(`[${n}.2.4] deletes records, skipping unknown ids`, async () => {
+    test('2.4')(`[vector-t38] deletes records, skipping unknown ids`, async () => {
       await store.delete(collection, ['e', 'missing']);
       await settled(async () => {
         testMatch.same(await store.get(collection, ['e']), []);
@@ -189,7 +188,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       });
     });
 
-    test('2.5')(`[${n}.2.5] a record without metadata comes back with {}`, async () => {
+    test('2.5')(`[vector-t39] a record without metadata comes back with {}`, async () => {
       await store.upsert(collection, [{ id: 'f', vector: [0, 0, 1, 1] }]);
       await settled(async () => {
         expectRecords(await store.get(collection, ['f']), [['f', [0, 0, 1, 1], {}]]);
@@ -201,8 +200,8 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
   });
 
-  describe(`[${n}.3] query`, () => {
-    test('3.1')(`[${n}.3.1] finds the closest records first, with their distances`, async () => {
+  describe(`query`, () => {
+    test('3.1')(`[vector-t40] finds the closest records first, with their distances`, async () => {
       const matches = await settled(async () => {
         const found = await store.query(collection, { vector: PROBE, limit: 10 });
         testMatch.same(idsOf(found), ['a', 'c', 'b', 'd']);
@@ -218,7 +217,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       });
     });
 
-    test('3.2')(`[${n}.3.2] returns at most the limit, and vectors when asked`, async () => {
+    test('3.2')(`[vector-t41] returns at most the limit, and vectors when asked`, async () => {
       const matches = await store.query(collection, {
         vector: PROBE,
         limit: 2,
@@ -230,7 +229,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       ]);
     });
 
-    test('3.3')(`[${n}.3.3] filters on texts`, async () => {
+    test('3.3')(`[vector-t42] filters on texts`, async () => {
       const query = (op: 'eq' | 'not-eq' | 'in' | 'not-in', values: string[]): Promise<string[]> =>
         store
           .query(collection, { vector: PROBE, limit: 10, filter: [{ name: 'lang', op, values }] })
@@ -241,7 +240,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       testMatch.same(await query('not-in', ['tr', 'de']), ['a', 'c']);
     });
 
-    test('3.4')(`[${n}.3.4] filters on numbers`, async () => {
+    test('3.4')(`[vector-t43] filters on numbers`, async () => {
       const query = (
         op: 'eq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in',
         values: number[],
@@ -257,7 +256,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       testMatch.same(await query('in', [2020, 2023]), ['a', 'd']);
     });
 
-    test('3.5')(`[${n}.3.5] filters on booleans, and joins conditions with AND`, async () => {
+    test('3.5')(`[vector-t44] filters on booleans, and joins conditions with AND`, async () => {
       const drafts = await store.query(collection, {
         vector: PROBE,
         limit: 10,
@@ -276,10 +275,10 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
   });
 
-  describe(`[${n}.4] metrics`, () => {
+  describe(`metrics`, () => {
     for (const [index, metric] of (['euclidean', 'dot'] as const).entries()) {
       const id = `4.${String(index + 1)}`;
-      test(id)(`[${n}.${id}] ${metric} distances`, async (context) => {
+      test(id)(`[vector-t45] ${metric} distances`, async (context) => {
         // A store without the metric refuses it when the collection is made (`metrics`).
         context.skip(!store.metrics.includes(metric));
         const name = `${collection}_${metric[0] ?? ''}`;
@@ -298,14 +297,14 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     }
   });
 
-  describe(`[${n}.5] errors`, () => {
-    test('5.1')(`[${n}.5.1] an unknown collection is VectorQueryError`, async () => {
+  describe(`errors`, () => {
+    test('5.1')(`[vector-t46] an unknown collection is VectorQueryError`, async () => {
       const missing = `${collection}_missing`;
       await assert.rejects(store.query(missing, { vector: PROBE, limit: 1 }), VectorQueryError);
       await assert.rejects(store.upsert(missing, [{ id: 'x', vector: PROBE }]), VectorQueryError);
     });
 
-    test('5.2')(`[${n}.5.2] a vector of another dimension is VectorQueryError`, async () => {
+    test('5.2')(`[vector-t47] a vector of another dimension is VectorQueryError`, async () => {
       await assert.rejects(
         store.upsert(collection, [{ id: 'x', vector: [1, 0] }]),
         VectorQueryError,
@@ -313,7 +312,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       await assert.rejects(store.query(collection, { vector: [1, 0], limit: 1 }), VectorQueryError);
     });
 
-    test('5.3')(`[${n}.5.3] the error names the store and the operation`, async () => {
+    test('5.3')(`[vector-t48] the error names the store and the operation`, async () => {
       const error = await store.query(`${collection}_missing`, { vector: PROBE, limit: 1 }).then(
         () => undefined,
         (e: unknown) => e,
@@ -323,14 +322,14 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
   });
 
-  describe(`[${n}.6] connection`, () => {
-    test('6.1')(`[${n}.6.1] gives the native client while open, and answers ping`, async () => {
+  describe(`connection`, () => {
+    test('6.1')(`[vector-t49] gives the native client while open, and answers ping`, async () => {
       assert.equal(store.isConnected, true);
       assert.notEqual(store.native, undefined);
       await store.ping();
     });
 
-    test('6.2')(`[${n}.6.2] a closed store runs nothing and has no native client`, async () => {
+    test('6.2')(`[vector-t50] a closed store runs nothing and has no native client`, async () => {
       const other = target.attach(`suite-${suffix.replace('_', '-')}-closed`);
       await other.connect();
       await other.close();
@@ -344,7 +343,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
   });
 
-  describe(`[${n}.8] markers`, () => {
+  describe(`markers`, () => {
     // The lease of a re-embedding of Velo's product texts, under a key of this run only.
     const key = (name: string): string => `suite:${suffix}:${name}`;
     /** A test of a store with markers; skipped on one without (`hasMarkers`). */
@@ -360,7 +359,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       };
 
     withMarkers('8.1')(
-      `[${n}.8.1] a missing marker is written once; a second taker is refused`,
+      `[vector-t51] a missing marker is written once; a second taker is refused`,
       async () => {
         const lease = key('lease-1');
         assert.equal(await store.getMarker(lease), undefined);
@@ -372,7 +371,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     );
 
     withMarkers('8.2')(
-      `[${n}.8.2] a marker is written from the value read; a stale value is refused`,
+      `[vector-t52] a marker is written from the value read; a stale value is refused`,
       async () => {
         const lease = key('lease-2');
         await store.setMarkerIf(lease, undefined, 'pod-a|100');
@@ -383,20 +382,23 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
       },
     );
 
-    withMarkers('8.3')(`[${n}.8.3] a marker is removed only while it holds the value`, async () => {
-      const lease = key('lease-3');
-      await store.setMarkerIf(lease, undefined, 'pod-a');
-      assert.equal(await store.setMarkerIf(lease, 'pod-b', undefined), false);
-      assert.equal(await store.getMarker(lease), 'pod-a');
-      assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), true);
-      assert.equal(await store.getMarker(lease), undefined);
-      assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), false);
-      assert.equal(await store.setMarkerIf(lease, undefined, 'pod-c'), true);
-      assert.equal(await store.getMarker(lease), 'pod-c');
-      await store.setMarkerIf(lease, 'pod-c', undefined);
-    });
+    withMarkers('8.3')(
+      `[vector-t53] a marker is removed only while it holds the value`,
+      async () => {
+        const lease = key('lease-3');
+        await store.setMarkerIf(lease, undefined, 'pod-a');
+        assert.equal(await store.setMarkerIf(lease, 'pod-b', undefined), false);
+        assert.equal(await store.getMarker(lease), 'pod-a');
+        assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), true);
+        assert.equal(await store.getMarker(lease), undefined);
+        assert.equal(await store.setMarkerIf(lease, 'pod-a', undefined), false);
+        assert.equal(await store.setMarkerIf(lease, undefined, 'pod-c'), true);
+        assert.equal(await store.getMarker(lease), 'pod-c');
+        await store.setMarkerIf(lease, 'pod-c', undefined);
+      },
+    );
 
-    withMarkers('8.4')(`[${n}.8.4] of many takers at once, one wins`, async () => {
+    withMarkers('8.4')(`[vector-t54] of many takers at once, one wins`, async () => {
       const lease = key('lease-4');
       const won = await Promise.all(
         ['pod-a', 'pod-b', 'pod-c', 'pod-d'].map((pod) => store.setMarkerIf(lease, undefined, pod)),
@@ -408,7 +410,7 @@ export function vectorSuite(file: number, target: VectorSuiteTarget): void {
     });
 
     test('8.5')(
-      `[${n}.8.5] a key that is no plain text, or a store without markers, is a developer error`,
+      `[vector-t55] a key that is no plain text, or a store without markers, is a developer error`,
       async () => {
         await assert.rejects(
           store.getMarker('lease 1'),

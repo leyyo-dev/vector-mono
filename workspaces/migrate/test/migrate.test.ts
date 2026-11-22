@@ -75,8 +75,8 @@ afterEach(async () => {
   config.$testReset();
 });
 
-describe('[1.1] a store with markers', () => {
-  test('[1.1.1] steps run once, by version, recorded in the history marker', async () => {
+describe('a store with markers', () => {
+  test('[vector-t133] steps run once, by version, recorded in the history marker', async () => {
     const store = await embeddings();
     const ran: string[] = [];
     productsMigration(ran, 2);
@@ -93,7 +93,7 @@ describe('[1.1] a store with markers', () => {
     assert.equal(await store.getMarker(VECTOR_MIGRATE_LEASE_KEY), undefined);
   });
 
-  test('[1.1.2] the lease of a process that died is taken once its time is up; a long wait fails', async () => {
+  test('[vector-t134] the lease of a process that died is taken once its time is up; a long wait fails', async () => {
     vi.useFakeTimers();
     const store = await embeddings();
     await store.setMarkerIf(
@@ -118,7 +118,7 @@ describe('[1.1] a store with markers', () => {
     assert.ok((await waiting) instanceof MigrateLockTimeoutError);
   });
 
-  test('[1.1.3] seeds of DEPLOY_ENV on the stores named, and the tasks of the area', async () => {
+  test('[vector-t135] seeds of DEPLOY_ENV on the stores named, and the tasks of the area', async () => {
     await embeddings();
     await embeddings('reviews');
     const seeded: string[] = [];
@@ -140,8 +140,8 @@ describe('[1.1] a store with markers', () => {
   });
 });
 
-describe('[1.2] a store without markers', () => {
-  test('[1.2.1] runs only from a task; the history is a record of leyyo_migrations', async () => {
+describe('a store without markers', () => {
+  test('[vector-t136] runs only from a task; the history is a record of leyyo_migrations', async () => {
     const store = await embeddings(undefined, true);
     assert.equal(store.hasMarkers, false);
     const ran: string[] = [];

@@ -23,7 +23,7 @@ const server: DocumentMongodbOptions = {
 /** A server nobody listens on. */
 const NOWHERE: DocumentMongodbOptions = { url: 'mongodb://127.0.0.1:1', database: 'x' };
 
-describe.skipIf(url === undefined)('[2] the shared suite on MongoDB', () => {
+describe.skipIf(url === undefined)('the shared suite on MongoDB', () => {
   // The vector stores share this attached store (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.
   let store: DocumentMongodb | undefined;
@@ -42,7 +42,7 @@ describe.skipIf(url === undefined)('[2] the shared suite on MongoDB', () => {
   });
 });
 
-describe('[3.1] MongoDB', () => {
+describe('MongoDB', () => {
   afterEach(() => {
     vectors.$testReset();
     documents.$testReset();
@@ -50,7 +50,7 @@ describe('[3.1] MongoDB', () => {
     vi.unstubAllEnvs();
   });
 
-  test('[3.1.1] a server that cannot be reached stops connect', async () => {
+  test('[vector-t144] a server that cannot be reached stops connect', async () => {
     const db = VectorMongo.create()
       .configure(NOWHERE)
       .native({ serverSelectionTimeoutMS: 500 })
@@ -60,7 +60,7 @@ describe('[3.1] MongoDB', () => {
     assert.equal(db.store, undefined);
   });
 
-  test('[3.1.3] shares an attached store with the same parameters', async () => {
+  test('[vector-t145] shares an attached store with the same parameters', async () => {
     const root = DocumentMongodb.create('app').configure(NOWHERE).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();
     const shared = VectorMongo.create('shared')
@@ -71,14 +71,14 @@ describe('[3.1] MongoDB', () => {
     assert.equal(opened.mock.calls.length, 1);
   });
 
-  test('[3.1.4] several matching stores stop connect with a developer error', async () => {
+  test('[vector-t146] several matching stores stop connect with a developer error', async () => {
     DocumentMongodb.create('one').configure(NOWHERE).attach();
     DocumentMongodb.create('two').configure(NOWHERE).attach();
     const db = VectorMongo.create().configure(NOWHERE).attach();
     await assert.rejects(db.connect(), testMatch.error({ code: 'leyyo.vector.ambiguous-share' }));
   });
 
-  test('[3.1.5] the config falls back to DOCUMENT_MONGODB_*, except the secret URL', () => {
+  test('[vector-t147] the config falls back to DOCUMENT_MONGODB_*, except the secret URL', () => {
     vi.stubEnv('DOCUMENT_MONGODB_URL', 'mongodb://not-read');
     vi.stubEnv('DOCUMENT_MONGODB_DATABASE', 'app');
     vi.stubEnv('VECTOR_MONGO_URL', 'mongodb://vectors:27017');
@@ -96,7 +96,7 @@ describe('[3.1] MongoDB', () => {
   });
 });
 
-describe('[3.2] server limits', () => {
+describe('server limits', () => {
   afterEach(() => {
     vectors.$testReset();
   });
@@ -163,7 +163,7 @@ describe('[3.2] server limits', () => {
     ];
   };
 
-  test('[3.2.1] every read and write carries timeoutMs as maxTimeMS, so the server stops it; 0 sends none', async () => {
+  test('[vector-t148] every read and write carries timeoutMs as maxTimeMS, so the server stops it; 0 sends none', async () => {
     const store = VectorMongo.create('limits')
       .configure({ ...NOWHERE, timeoutMs: 1500 })
       .attach();

@@ -21,7 +21,7 @@ class LetterEmbeddings extends Embeddings {
   }
 }
 
-describe('[2.1] LangChain', () => {
+describe('LangChain', () => {
   beforeEach(async () => {
     const store = VectorMemory.create('docs').configure({}).attach();
     await store.connect();
@@ -33,7 +33,7 @@ describe('[2.1] LangChain', () => {
     vectors.$testReset();
   });
 
-  test('[2.1.1] adds texts and finds the closest documents with their distances', async () => {
+  test('[vector-t130] adds texts and finds the closest documents with their distances', async () => {
     const store = await LangChainVectorStore.fromTexts(
       ['aaa', 'bbb', 'aab'],
       [{ lang: 'en' }, { lang: 'tr' }, { lang: 'en', loc: { line: 1 } }],
@@ -49,7 +49,7 @@ describe('[2.1] LangChain', () => {
     testMatch.same(found[1]?.[0].metadata, { lang: 'en' });
   });
 
-  test('[2.1.2] takes a filter, keeps given ids and deletes by id', async () => {
+  test('[vector-t131] takes a filter, keeps given ids and deletes by id', async () => {
     const store = new LangChainVectorStore(new LetterEmbeddings(), {
       store: vectors.get('docs'),
       collection: 'articles',
@@ -79,7 +79,7 @@ describe('[2.1] LangChain', () => {
     );
   });
 
-  test('[2.1.3] uses the store named main when none is given', async () => {
+  test('[vector-t132] uses the store named main when none is given', async () => {
     const main = VectorMemory.create().configure({}).attach();
     await main.connect();
     await main.createCollection('articles', { dimension: 3 });

@@ -19,13 +19,13 @@ afterEach(async () => {
   await testResets.$testRun();
 });
 
-describe('[5.1] health checks', () => {
-  test('[5.1.2] ping fails on a closed store', async () => {
+describe('health checks', () => {
+  test('[vector-t56] ping fails on a closed store', async () => {
     const db = FakeStore.create('closed').configure({}).attach();
     await assert.rejects(db.ping(), VectorUnavailableError);
   });
 
-  test('[5.1.6] refused credentials or a timed-out call fail that call only; the store stays up', async () => {
+  test('[vector-t57] refused credentials or a timed-out call fail that call only; the store stays up', async () => {
     config.load({ sources: [testTool.source()] });
     const cache = FakeStore.create('cache').configure({}).optional().attach();
     const host = new VectorHost();

@@ -21,8 +21,8 @@ function keysOf(key: string): string[] {
   return Object.keys(texts[key] ?? {}).sort();
 }
 
-describe('[2.1] en texts', () => {
-  test('[2.1.1] every error class has a text', () => {
+describe('en texts', () => {
+  test('[vector-t94] every error class has a text', () => {
     const classes = [
       VectorAuthenticationError,
       VectorDatabaseError,
@@ -34,7 +34,7 @@ describe('[2.1] en texts', () => {
     testMatch.same(keysOf('leyyo.vector.error'), classes.map((c) => c.name).sort());
   });
 
-  test('[2.1.2] every value of every literal has a text', () => {
+  test('[vector-t95] every value of every literal has a text', () => {
     testMatch.same(keysOf('leyyo.vector.VectorMetric'), [...VectorMetricItems].sort());
     testMatch.same(keysOf('leyyo.vector.VectorFieldType'), [...VectorFieldTypeItems].sort());
     testMatch.same(keysOf('leyyo.vector.VectorFilterOp'), [...VectorFilterOpItems].sort());

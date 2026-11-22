@@ -19,7 +19,7 @@ const region = env['region'];
 const NOWHERE = { bucket: 'x', endpoint: 'http://127.0.0.1:1', region: 'us-east-1' };
 const NOWHERE_CLIENT = { credentials: { accessKeyId: 'x', secretAccessKey: 'x' }, maxAttempts: 1 };
 
-describe.skipIf(bucket === undefined)('[2] the shared suite on S3 Vectors', () => {
+describe.skipIf(bucket === undefined)('the shared suite on S3 Vectors', () => {
   vectorSuite(2, {
     attach: (name) =>
       VectorAws.create(name)
@@ -28,31 +28,31 @@ describe.skipIf(bucket === undefined)('[2] the shared suite on S3 Vectors', () =
   });
 });
 
-describe('[3.1] S3 Vectors', () => {
+describe('S3 Vectors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.1.1] an endpoint that cannot be reached stops connect', async () => {
+  test('[vector-t21] an endpoint that cannot be reached stops connect', async () => {
     const store = VectorAws.create('missing').configure(NOWHERE).native(NOWHERE_CLIENT).attach();
     await assert.rejects(store.connect(), VectorUnavailableError);
     assert.equal(store.isConnected, false);
   });
 
-  test('[3.1.2] has no dot collections', () => {
+  test('[vector-t22] has no dot collections', () => {
     const store = VectorAws.create('metrics').configure(NOWHERE).native(NOWHERE_CLIENT).attach();
     testMatch.same(store.metrics, ['cosine', 'euclidean']);
   });
 });
 
-describe('[3.2] config', () => {
+describe('config', () => {
   afterEach(() => {
     vectors.$testReset();
     config.$testReset();
     vi.unstubAllEnvs();
   });
 
-  test('[3.2.1] VECTOR_AWS_* wins over the SDK variables, which are aliases', () => {
+  test('[vector-t23] VECTOR_AWS_* wins over the SDK variables, which are aliases', () => {
     // The keys themselves would win over their aliases.
     vi.stubEnv('VECTOR_AWS_REGION', undefined);
     vi.stubEnv('VECTOR_AWS_ENDPOINT', undefined);
@@ -74,7 +74,7 @@ describe('[3.2] config', () => {
     testMatch.like(docs.$leyyo.options(), { bucket: 'docs', region: 'eu-central-1' });
   });
 
-  test('[3.2.2] AWS_ENDPOINT_URL is the last alias of the endpoint', () => {
+  test('[vector-t24] AWS_ENDPOINT_URL is the last alias of the endpoint', () => {
     for (const key of ['VECTOR_AWS_ENDPOINT', 'AWS_ENDPOINT_URL_S3VECTORS']) {
       vi.stubEnv(key, undefined);
     }
@@ -85,14 +85,14 @@ describe('[3.2] config', () => {
     testMatch.like(store.$leyyo.options(), { endpoint: 'http://aws:4566' });
   });
 
-  test('[3.2.3] a missing bucket stops connect with the config error', async () => {
+  test('[vector-t25] a missing bucket stops connect with the config error', async () => {
     vi.stubEnv('VECTOR_AWS_BUCKET', undefined);
     const store = VectorAws.create().configure(VECTOR_AWS_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await assert.rejects(store.connect(), ConfigLoadError);
   });
 
-  test('[3.2.4] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
+  test('[vector-t26] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
     const fields: (keyof VectorAwsConfig)[] = ['bucket', 'region', 'endpoint', 'timeoutMs'];
     testMatch.same(
@@ -101,7 +101,7 @@ describe('[3.2] config', () => {
     );
   });
 
-  test('[3.2.5] the credential fields of @leyyo/cloud-aws are read under VECTOR_AWS_*, sealed', () => {
+  test('[vector-t27] the credential fields of @leyyo/cloud-aws are read under VECTOR_AWS_*, sealed', () => {
     vi.stubEnv('VECTOR_AWS_BUCKET', 'vectors');
     vi.stubEnv('VECTOR_AWS_PROFILE', 'dev');
     vi.stubEnv('VECTOR_AWS_ROLE_ARN', 'arn:aws:iam::1:role/vectors');
@@ -114,7 +114,7 @@ describe('[3.2] config', () => {
     assert.equal(registry.has(VectorAwsConfig, registry.get(Sealed), 'roleArn'), true);
   });
 
-  test('[3.2.6] the keys of the options sign the requests, over the credentials of .native(...)', async () => {
+  test('[vector-t28] the keys of the options sign the requests, over the credentials of .native(...)', async () => {
     const authorizations: string[] = [];
     const server = createServer((request, response) => {
       authorizations.push(request.headers.authorization ?? '');
@@ -141,7 +141,7 @@ describe('[3.2] config', () => {
     }
   });
 
-  test('[3.2.7] credential options that do not fit together fail at connect, before S3 Vectors', async () => {
+  test('[vector-t29] credential options that do not fit together fail at connect, before S3 Vectors', async () => {
     const store = VectorAws.create('partial')
       .configure({ ...NOWHERE, accessKeyId: 'AKIDTEST' })
       .attach();
@@ -150,12 +150,12 @@ describe('[3.2] config', () => {
   });
 });
 
-describe('[3.3] errors', () => {
+describe('errors', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.3.1] a 500 of the service is VectorDatabaseError; only an unavailable service marks it down', () => {
+  test('[vector-t30] a 500 of the service is VectorDatabaseError; only an unavailable service marks it down', () => {
     const store = VectorAws.create('errors').configure(NOWHERE).attach();
     const named = (name: string): Error => Object.assign(new Error(name), { name });
     const error = store.mapError(named('InternalServerException'));
@@ -167,12 +167,12 @@ describe('[3.3] errors', () => {
   });
 });
 
-describe('[3.4] the signal of a call', () => {
+describe('the signal of a call', () => {
   afterEach(() => {
     vectors.$testReset();
   });
 
-  test('[3.4.1] a request of S3 Vectors is aborted at timeoutMs, so the server sees it end', async () => {
+  test('[vector-t31] a request of S3 Vectors is aborted at timeoutMs, so the server sees it end', async () => {
     const closed: number[] = [];
     // A server that takes every request and never answers.
     const server = createServer((request) => {
