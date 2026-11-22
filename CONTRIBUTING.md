@@ -3,7 +3,7 @@
 Leyyo monorepo of vector databases (the leyyo `mon` rules). The base package `@leyyo/vector` lives
 in `workspaces/base`; every driver is `@leyyo/vector-{role}` in `workspaces/{role}`. The root
 `workspaces` field lists them in build order. The design and its decisions are in
-`docs/design.md`, the later phases in `docs/todo.md`; `workspaces.md` lists the packages planned.
+`docs/design.md`, the later phases in `docs/todo.md` of leyyo/common-mono; `workspaces.md` lists the packages planned.
 The developer tools (version, commit, publish, banner) come from the global leyyo CLI
 (`npm i -g @leyyo/cli-runner`); nothing a CI runs needs it.
 
