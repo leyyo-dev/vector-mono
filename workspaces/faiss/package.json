@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-faiss",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "The Faiss driver of the Leyyo vector base, in process, on faiss-node",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/vector-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/vector-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/vector-mono/issues"
+    "url": "https://github.com/leyyo-dev/vector-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/vector-mono.git",
+    "url": "git+https://github.com/leyyo-dev/vector-mono.git",
     "directory": "workspaces/faiss"
   },
   "license": "ISC",

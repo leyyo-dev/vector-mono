@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-aws",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "The Amazon S3 Vectors driver of the Leyyo vector base, on @aws-sdk/client-s3vectors",
   "keywords": [
     "leyyo",
@@ -12,13 +12,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/vector-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/vector-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/vector-mono/issues"
+    "url": "https://github.com/leyyo-dev/vector-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/vector-mono.git",
+    "url": "git+https://github.com/leyyo-dev/vector-mono.git",
     "directory": "workspaces/aws"
   },
   "license": "ISC",

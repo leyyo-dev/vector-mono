@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-langchain",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "LangChain vector stores over the Leyyo vector stores, on @langchain/core",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/vector-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/vector-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/vector-mono/issues"
+    "url": "https://github.com/leyyo-dev/vector-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/vector-mono.git",
+    "url": "git+https://github.com/leyyo-dev/vector-mono.git",
     "directory": "workspaces/langchain"
   },
   "license": "ISC",

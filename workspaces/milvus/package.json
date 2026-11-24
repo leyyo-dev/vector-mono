@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-milvus",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "The Milvus driver of the Leyyo vector base, on @zilliz/milvus2-sdk-node",
   "keywords": [
     "leyyo",
@@ -12,13 +12,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/vector-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/vector-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/vector-mono/issues"
+    "url": "https://github.com/leyyo-dev/vector-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/vector-mono.git",
+    "url": "git+https://github.com/leyyo-dev/vector-mono.git",
     "directory": "workspaces/milvus"
   },
   "license": "ISC",
