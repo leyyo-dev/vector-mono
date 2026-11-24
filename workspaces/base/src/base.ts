@@ -1022,13 +1022,19 @@ export abstract class VectorBase<
 
   /** @throws {DeveloperError} `leyyo.vector.invalid-spec`. */
   private _shapeOf(collection: string, spec: VectorCollectionSpec): VectorCollectionShape {
-    const invalid = (reason: string, fix: string): DeveloperError =>
-      new DeveloperError('leyyo.vector.invalid-spec', `Invalid collection spec: ${reason}`, {
-        store: this.name,
-        collection,
-        hint: 'A collection spec is checked the same way for every store, so a collection that works on one works on all.',
-        fix,
-      });
+    // The reason and the advice of the case go into the message; `fix` stays one literal, so the
+    // error page of the key has it.
+    const invalid = (reason: string, advice: string): DeveloperError =>
+      new DeveloperError(
+        'leyyo.vector.invalid-spec',
+        `Invalid collection spec: ${reason}. ${advice}`,
+        {
+          store: this.name,
+          collection,
+          hint: 'A collection spec is checked the same way for every store, so a collection that works on one works on all.',
+          fix: "Correct the spec as the message says: a positive integer dimension, a metric of VectorMetricItems (cosine when left out), and fields named with a letter followed by letters, digits or _, each of a type of VectorFieldTypeItems: createCollection('product_docs', { dimension: 768, fields: { lang: 'string' } }).",
+        },
+      );
     if (!Number.isInteger(spec.dimension) || spec.dimension < 1) {
       throw invalid(
         'the dimension is a positive integer',
@@ -1130,11 +1136,13 @@ export abstract class VectorBase<
 
   /** @throws {DeveloperError} `leyyo.vector.invalid-query`, `leyyo.vector.no-filter`. */
   private _searchOf(query: VectorQuery): VectorSearch {
-    const invalid = (reason: string, fix: string): DeveloperError =>
-      new DeveloperError('leyyo.vector.invalid-query', `Invalid query: ${reason}`, {
+    // The reason and the advice of the case go into the message; `fix` stays one literal, so the
+    // error page of the key has it.
+    const invalid = (reason: string, advice: string): DeveloperError =>
+      new DeveloperError('leyyo.vector.invalid-query', `Invalid query: ${reason}. ${advice}`, {
         store: this.name,
         hint: 'A query is checked the same way for every store, so a query that runs on one runs on all.',
-        fix,
+        fix: "Correct the query as the message says: a non-empty number[] of the collection's dimension, a limit from 1 to 1000, and filter conditions on fields of the spec with an operator of VectorFilterOpItems and texts, finite numbers or booleans as values: query('articles', { vector, limit: 10 }).",
       });
     if (!this._isVector(query.vector)) {
       throw invalid(
