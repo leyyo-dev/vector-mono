@@ -24,6 +24,9 @@ dataSourceContractSuite(9, {
       ? new VectorUnavailableError({ store: store.name, op: 'connect' })
       : undefined;
   },
+  drop: (store, isDropped) => {
+    (store as FakeStore).isDropped = isDropped;
+  },
   inject: (name) => InjectVector(name),
   infra: true,
   reset: () => {

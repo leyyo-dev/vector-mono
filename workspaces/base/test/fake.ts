@@ -13,6 +13,7 @@ import {
   type VectorSettings,
   VectorSetup,
   VectorTimeoutError,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 
 /** A fake native client: what was called, and what the next call throws. */
@@ -59,6 +60,8 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   failOpen: Error | undefined;
   /** When set, `shut` fails with it. */
   failClose: Error | undefined;
+  /** When set, the open client's store does not answer, as after a network cut or a restart. */
+  isDropped = false;
   /** When set, `open` waits for it before it gives the client. */
   openGate: Promise<void> | undefined;
   /** Every client `open` gave. */
@@ -181,6 +184,9 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
 
   /** Records the call, waits for `hold`, then throws `next` once or gives the value. */
   private _next<T>(native: FakeClient, call: string, value: T): Promise<T> {
+    if (this.isDropped) {
+      return Promise.reject(new VectorUnavailableError({ store: this.name, op: call }));
+    }
     const now = this.throwNow;
     this.throwNow = undefined;
     if (now !== undefined) {

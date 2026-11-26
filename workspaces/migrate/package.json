@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-migrate",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "Migrations and seeds of the vector stores of @leyyo/vector: steps in code under a lease marker, or from one task where the store has no markers",
   "keywords": [
     "leyyo",
@@ -65,7 +65,7 @@
     "@leyyo/core": "^2.0.48",
     "@leyyo/vector": "*",
     "@leyyo/migrate": "^2.0.5",
-    "@leyyo/test": "^2.0.25"
+    "@leyyo/test": "^2.0.27"
   },
   "peerDependenciesMeta": {
     "vitest": {

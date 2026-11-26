@@ -89,7 +89,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - Test runs are quiet: console output shows only for failing tests.
 - The shared test helpers come from the registry: `guardSuite` of `@leyyo/test/vitest` is every
   package's `guard.test.ts`; `dataSourceContractSuite` tests the contract of the area (pool, setup,
-  host, attach guard, optional connections, health checks, hooks, metrics) through the fake store of the base
+  host, attach guard, optional connections, closed and dropped connections, health checks, hooks, metrics) through the fake store of the base
   (`contract.test.ts`); `testTool` of `@leyyo/core/testing` gives the config sources, the error
   and rejection readers, `flush`, the recording transport and the server keys (`envOf`);
   `testKit.tempFolder` / `vitestKit.tempFolder` of `@leyyo/test` the folders of the file stores.
