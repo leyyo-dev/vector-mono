@@ -1,11 +1,11 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
+import { FQN } from './namespace.ts';
 
 /**
  * The call is wrong for the store: an unknown collection, a vector of another dimension, a filter
  * the store cannot run.
  */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'Vector store {{store}} could not run the call ({{op}})',
-  fqn: 'leyyo.vector.VectorQueryError',
 })
 export class VectorQueryError extends BaseError {}

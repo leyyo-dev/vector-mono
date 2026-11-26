@@ -1,8 +1,8 @@
 import { ErrorDef, TooManyRequestsError } from '@leyyo/core';
+import { FQN } from './namespace.ts';
 
 /** A rate limit, a quota or a size limit of the store stopped the call; retrying later may help. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'Vector store {{store}} refused the call: a limit was reached ({{op}})',
-  fqn: 'leyyo.vector.VectorQuotaError',
 })
 export class VectorQuotaError extends TooManyRequestsError {}
