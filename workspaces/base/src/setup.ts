@@ -205,9 +205,9 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
     });
   }
 
-  /** The driver class this setup builds, for the examples of its errors (`VectorQdrant` without a config). */
+  /** The driver class this setup builds, for the examples of its errors (`Vector<Driver>` without a config, so a memory or third-party driver is never named after another one). */
   private get _className(): string {
-    return setupChecks.classOf(this._own, 'VectorQdrant');
+    return setupChecks.classOf(this._own, 'Vector<Driver>');
   }
 
   private _assertOpen(): void {
