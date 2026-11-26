@@ -18,7 +18,7 @@ import {
   VectorTimeoutError,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
 import { uuidV5 } from '../src/uuid-v5.ts';
 

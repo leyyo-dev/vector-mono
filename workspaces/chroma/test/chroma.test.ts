@@ -8,7 +8,7 @@ import {
   VectorTimeoutError,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
 
 /** The network failure of undici's fetch, as the client libraries let it through. */

@@ -9,7 +9,7 @@ import {
   vectors,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 import {
   VECTOR_FAISS_CONFIG,
   VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS,

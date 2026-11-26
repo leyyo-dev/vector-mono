@@ -132,7 +132,7 @@ field or with a value of another type are `VectorQueryError`. The shared suite r
 
 ## 8. Tests
 
-`vectorSuite` of `@leyyo/vector/testing`: collections, records, queries with every operator, the
+`vectorSuite` of `@leyyo/vector/testing/suite`: collections, records, queries with every operator, the
 three metrics and their distances, errors and the connection. A target may declare gaps (Faiss:
 filters), `settleMs` for stores that index in the background (Pinecone, MongoDB) and
 `isNormalizing` (Qdrant keeps cosine vectors at unit length).

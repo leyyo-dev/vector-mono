@@ -2,7 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import { VectorMemory, VectorQueryError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 
 // The memory store is the reference of the suite.
 vectorSuite(6, { attach: (name) => VectorMemory.create(name).configure({}).attach() });

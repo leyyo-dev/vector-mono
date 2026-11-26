@@ -5,7 +5,7 @@ import { config, DeveloperError, envSource } from '@leyyo/core';
 import { sqls } from '@leyyo/sql';
 import { SqlSqlite } from '@leyyo/sql-sqlite';
 import { VectorQueryError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_SQLITE_CONFIG, VectorSqlite } from '@leyyo/vector-sqlite';
 import { testKit, type TestFolder } from '@leyyo/test';
 

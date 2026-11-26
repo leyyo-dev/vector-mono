@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, VectorUnavailableError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws';
 
 // Runs against Amazon S3 Vectors when VECTOR_AWS_BUCKET names a vector bucket (with

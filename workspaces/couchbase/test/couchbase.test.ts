@@ -9,7 +9,7 @@ import {
   type DocumentCouchbaseOptions,
 } from '@leyyo/document-couchbase';
 import { VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';
 
 // Runs against Couchbase 8 when VECTOR_COUCHBASE_URL (or DOCUMENT_COUCHBASE_URL) is set, with

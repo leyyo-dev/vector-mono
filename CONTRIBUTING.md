@@ -94,7 +94,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
   and rejection readers, `flush`, the recording transport and the server keys (`envOf`);
   `testKit.tempFolder` / `vitestKit.tempFolder` of `@leyyo/test` the folders of the file stores.
 - The memory implementation of the base (`prv.6.8`) is `VectorMemory`; the shared suite of
-  `@leyyo/vector/testing` (`vectorSuite`) runs against it, and every driver runs it too. The
+  `@leyyo/vector/testing/suite` (`vectorSuite`) runs against it, and every driver runs it too. The
   in-process drivers (LanceDB, Faiss, SQLite) run it always; the others when their own keys are
   set (`dsr.7.1`). The values are in the "Env" blocks of `~/projects/manage/docker/README.md`:
   | Keys                                                          | Local container       |

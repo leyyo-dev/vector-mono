@@ -194,7 +194,7 @@ an upsert merges metadata (Chroma does), whether cosine vectors are normalized (
 
 **In NestJS.** No contract between integrations; tests mock the client or start a server.
 
-**What Leyyo offers.** `vectorSuite` of `@leyyo/vector/testing` checks collections, records,
+**What Leyyo offers.** `vectorSuite` of `@leyyo/vector/testing/suite` checks collections, records,
 every operator, the three metrics and their distances, errors and the connection on every driver.
 A driver declares its `gaps` with the reason (Faiss has no filters), `settleMs` for stores that
 index in the background and `isNormalizing`. `VectorMemory` is as strict as the strictest store and
@@ -202,7 +202,7 @@ runs the suite itself:
 
 ```ts
 import { VectorMemory } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing';
+import { vectorSuite } from '@leyyo/vector/testing/suite';
 
 vectorSuite(6, { attach: (name) => VectorMemory.create(name).configure({}).attach() });
 ```
