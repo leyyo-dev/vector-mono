@@ -74,7 +74,8 @@ describe('setup', () => {
 
 describe('host', () => {
   test('[vector-t67] a store that cannot open stops the bootstrap with a mapped error', async () => {
-    const db = FakeStore.create('broken').configure({}).attach();
+    // Eager: a store opens at bootstrap only then (broker-308); a lazy one fails its first call.
+    const db = FakeStore.create('broken').configure({ eager: true }).attach();
     db.failOpen = fakeLibraryError('other', 'refused');
     const error = await testTool.rejectionOf(new VectorHost().connect());
     assert.ok(error instanceof VectorDatabaseError);

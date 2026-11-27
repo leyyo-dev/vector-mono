@@ -1,6 +1,6 @@
 import { logger, type HookSet } from '@leyyo/core';
-import { connect, type Connection, type ConnectionOptions, type Table } from '@lancedb/lancedb';
-import { Bool, Field, FixedSizeList, Float32, Float64, Schema, Utf8 } from 'apache-arrow';
+import type { Connection, ConnectionOptions, Table } from '@lancedb/lancedb';
+import type { Bool, FixedSizeList, Float64, Schema, Utf8 } from 'apache-arrow';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -22,6 +22,7 @@ import {
   type VectorHook,
 } from '@leyyo/vector';
 import { VectorLanceConfig, type VectorLanceOptions } from './config/lance.config.ts';
+import { lanceLibrary } from './lance-library.ts';
 
 /**
  * The library's own options of `.native(...)`: the options of LanceDB's `connect` that no
@@ -115,7 +116,9 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
         });
       }
     }
-    const connection = await connect(uri, {
+    // Loaded on the first open: an application whose store never opens never loads them.
+    const { lancedb } = await lanceLibrary.load();
+    const connection = await lancedb.connect(uri, {
       ...this._library,
       ...Object.fromEntries(Object.entries(own).filter(([, v]) => v !== undefined)),
     });
@@ -142,6 +145,7 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
+    const { Field, FixedSizeList, Float32, Schema, Utf8 } = lanceLibrary.modules().arrow;
     const schema = new Schema(
       [
         new Field('id', new Utf8(), false),
@@ -307,6 +311,7 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
   }
 
   private _arrowTypeOf(type: VectorFieldType): Utf8 | Float64 | Bool {
+    const { Bool, Float64, Utf8 } = lanceLibrary.modules().arrow;
     switch (type) {
       case 'string':
         return new Utf8();

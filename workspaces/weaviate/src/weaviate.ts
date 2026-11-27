@@ -1,11 +1,8 @@
-import weaviate, {
-  ApiKey,
-  Filters,
-  generateUuid5,
-  type Collection,
-  type ConnectToCustomOptions,
-  type FilterValue,
-  type WeaviateClient,
+import type {
+  Collection,
+  ConnectToCustomOptions,
+  FilterValue,
+  WeaviateClient,
 } from 'weaviate-client';
 import { logger, type HookSet } from '@leyyo/core';
 import {
@@ -31,6 +28,7 @@ import {
   vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorWeaviateConfig, type VectorWeaviateOptions } from './config/weaviate.config.ts';
+import { weaviateLibrary } from './weaviate-library.ts';
 
 /** The keys of `connectToCustom` that the options of the store set. */
 const ADDRESS_KEYS = [
@@ -153,6 +151,8 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       Object.entries(given).filter(([k]) => !(ADDRESS_KEYS as readonly string[]).includes(k)),
     ) as VectorWeaviateNative;
     const httpSecure = options.httpSecure ?? false;
+    // Loaded on the first open: an application whose store never opens never loads it.
+    const { default: weaviate, ApiKey } = await weaviateLibrary.load();
     const client = await weaviate.connectToCustom({
       ...library,
       httpHost: options.httpHost,
@@ -190,6 +190,7 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
+    const { default: weaviate } = weaviateLibrary.module();
     await native.collections.create({
       name: this._classOf(collection),
       vectorizers: weaviate.configure.vectors.selfProvided({
@@ -292,7 +293,9 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       limit: search.limit,
       returnMetadata: ['distance'],
       includeVector: search.includeVectors,
-      ...(filters.length === 0 ? {} : { filters: Filters.and(...filters) }),
+      ...(filters.length === 0
+        ? {}
+        : { filters: weaviateLibrary.module().Filters.and(...filters) }),
     });
     return (result.objects as WeaviateObject[]).map((o) => {
       const { id, metadata } = this._recordOf(o.properties);
@@ -362,6 +365,7 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
   private _filterOf(target: Collection, condition: VectorCondition): FilterValue {
     const { name, op, values } = condition;
     const property = target.filter.byProperty(name);
+    const { Filters } = weaviateLibrary.module();
     const [first] = values as [VectorScalar];
     const equal = (v: VectorScalar): FilterValue => property.equal(v);
     const notEqual = (v: VectorScalar): FilterValue => property.notEqual(v);
@@ -410,6 +414,6 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
 
   /** The UUID of a record id: itself for a UUID, a UUID v5 of it otherwise. */
   private _uuidOf(id: string): string {
-    return UUID.test(id) ? id.toLowerCase() : generateUuid5(id);
+    return UUID.test(id) ? id.toLowerCase() : weaviateLibrary.module().generateUuid5(id);
   }
 }

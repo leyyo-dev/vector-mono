@@ -2,6 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import {
   BaseError,
+  config,
+  type Connection,
+  type ConnectionDirection,
   connections,
   DeveloperError,
   logger,
@@ -22,6 +25,7 @@ import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts'
 import { vectorMetrics, type VectorOperation } from './metrics.ts';
 import { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
 import { vectorDriverTool } from './driver-tool.ts';
+import { VectorConfig } from './config/vector.config.ts';
 
 /** One of the error classes of the package; a driver maps the errors of its library to them. */
 export type VectorErrorClass =
@@ -133,6 +137,13 @@ export interface VectorOptions {
    * number up to 2147483647, else connect fails with `leyyo.vector.invalid-option`.
    */
   readonly timeoutMs?: number | undefined;
+  /**
+   * Whether the store opens at start. Off by default (on for the memory store): a store opens on
+   * its first call (an upsert, a query, a ping), so its library is loaded and its connection made
+   * only then, and a wrong secret shows there. Its config is still read and checked at start.
+   * `VECTOR_EAGER` wins over it.
+   */
+  readonly eager?: boolean | undefined;
 }
 
 /** A connection of another repo's driver that a vector driver builds on (`dsr.5`). */
@@ -159,6 +170,11 @@ export interface VectorBaseLeyyo<O> {
   options(): O;
   /** What `.native(...)` gave the driver; `undefined` without it. */
   readonly library: unknown;
+  /**
+   * Whether the store opens at start: `VECTOR_EAGER`, else its own `eager`, else the default of
+   * its driver (`defaultEager`). Reads its options (after the config load).
+   */
+  isEager(): boolean;
 }
 
 const log = logger.named('leyyo.vector.VectorBase');
@@ -215,8 +231,9 @@ const OWN_ERRORS: readonly VectorErrorClass[] = [
 ];
 
 /**
- * A named connection to a vector database. Drivers extend it; the lifecycle opens it at bootstrap
- * and closes it at shutdown. The base checks every argument before the driver sees it.
+ * A named connection to a vector database. Drivers extend it; it opens on its first call (at
+ * bootstrap when it is eager) and the lifecycle closes it at shutdown. The base checks every
+ * argument before the driver sees it.
  */
 export abstract class VectorBase<
   N = unknown,
@@ -243,6 +260,22 @@ export abstract class VectorBase<
     const setup = this.create(name);
     return { configure: (value) => setup.configure(value) };
   }
+
+  /**
+   * What the driver does with its store: `outbound`, it only makes calls, so it opens on its first
+   * call unless it is eager, and nothing inbound may be mounted on it (a developer error at start).
+   * Read by `VectorHost` to decide when the connection opens (`connections.start` of
+   * `@leyyo/core`).
+   */
+  static direction: ConnectionDirection = 'outbound';
+
+  /**
+   * Whether a store of the driver opens at start when neither its own `eager` (option or key) nor
+   * `VECTOR_EAGER` says: off, so it opens on its first call. The memory store says `true`: it loads
+   * no library and opens nothing real, so its `native` reads right after the start; `eager: false`
+   * still makes it open on its first call.
+   */
+  static defaultEager = false;
 
   /** The name of the connection, unique among the vector stores of the process. */
   readonly name: string;
@@ -295,8 +328,20 @@ export abstract class VectorBase<
    * @internal
    */
   get $leyyo(): VectorBaseLeyyo<O> {
-    this._vectorLeyyo ??= { options: () => this.resolved(), library: this._vectorLibrary };
+    this._vectorLeyyo ??= {
+      options: () => this.resolved(),
+      library: this._vectorLibrary,
+      isEager: () =>
+        this._areaSettings()?.eager ??
+        (this.resolved().eager ?? (this.constructor as { defaultEager?: boolean }).defaultEager) ===
+          true,
+    };
     return this._vectorLeyyo;
+  }
+
+  /** What the driver does with its store: the `static direction` of its class. */
+  get direction(): ConnectionDirection {
+    return (this.constructor as { direction?: ConnectionDirection }).direction ?? 'outbound';
   }
 
   /**
@@ -429,7 +474,7 @@ export abstract class VectorBase<
 
   /**
    * The client of the driver's library, for what Leyyo does not offer.
-   * @throws {DeveloperError} `leyyo.vector.not-open` before `connect`.
+   * @throws {DeveloperError} `leyyo.vector.not-open` before the connection is open.
    */
   get native(): N {
     if (this._native === undefined) {
@@ -438,8 +483,8 @@ export abstract class VectorBase<
         'The native client exists once the connection is open',
         {
           store: this.name,
-          hint: 'The library client is created when VectorHost opens the store at bootstrap; before that there is none.',
-          fix: `Read .native of the "${this.name}" store in a method that runs after bootstrap (a request handler, an @OnBootstrap of your own), never in a constructor or at import time.\nCheck .isConnected first when it may run earlier.`,
+          hint: 'The library client is created when the store opens: on its first call (an upsert, a query, a ping), or at bootstrap when it is eager; before that there is none.',
+          fix: `Await store.connect() before reading .native of the "${this.name}" store, read it after a first call, or open the store at start with .configure({ eager: true }) (VECTOR_EAGER=true); never read it in a constructor or at import time.\nCheck .isConnected first when it may run earlier.`,
         },
       );
     }
@@ -452,9 +497,10 @@ export abstract class VectorBase<
   }
 
   /**
-   * Opens the connection; the lifecycle calls it at bootstrap, after the config is loaded. Does
-   * nothing when it is open; a call while an open is in flight waits for that one, so two clients
-   * are never opened at once. Once open, the hooks of the pool's `hook(...)` are told (`opened`).
+   * Opens the connection: its first call does (an upsert, a query, a ping), or `VectorHost` at
+   * bootstrap for an eager store, after the config is loaded; the driver loads its library here.
+   * Does nothing when it is open; a call while an open is in flight waits for that one, so two
+   * clients are never opened at once. Once open, the hooks of the pool's `hook(...)` are told (`opened`).
    * @throws {VectorUnavailableError} and the other error classes, mapped from the library's error.
    */
   async connect(): Promise<void> {
@@ -934,6 +980,7 @@ export abstract class VectorBase<
     }
     const startedAt = performance.now();
     try {
+      await this._ensureOpen(connection);
       const value = await work();
       const result = isMissing?.(value) === true ? 'not-found' : 'ok';
       vectorMetrics.measured(this.name, op, result, (performance.now() - startedAt) / 1000);
@@ -944,6 +991,22 @@ export abstract class VectorBase<
       vectorMetrics.measured(this.name, op, 'error', (performance.now() - startedAt) / 1000);
       throw e;
     }
+  }
+
+  /**
+   * Opens a store left for its first call (`connections.start` left it idle); concurrent first
+   * calls share one open. A store not known to `connections` (no host) stays as it is.
+   * @throws {BaseError} what its open throws, or `VectorUnavailableError` after shutdown.
+   */
+  private async _ensureOpen(connection: Connection | undefined): Promise<void> {
+    if (connection !== undefined && !this.isConnected) {
+      await connection.ensureOpen();
+    }
+  }
+
+  /** `VECTOR_EAGER`, once the config is loaded. */
+  private _areaSettings(): VectorConfig | undefined {
+    return config.isLoaded ? config.get(VectorConfig) : undefined;
   }
 
   /**

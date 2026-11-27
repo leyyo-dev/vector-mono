@@ -1,16 +1,7 @@
-import {
-  CreateIndexCommand,
-  DeleteIndexCommand,
-  DeleteVectorsCommand,
-  GetIndexCommand,
-  GetVectorsCommand,
-  ListIndexesCommand,
-  ListVectorsCommand,
-  PutVectorsCommand,
-  QueryVectorsCommand,
+import type {
+  QueryVectorsCommandInput,
   S3VectorsClient,
-  type QueryVectorsCommandInput,
-  type S3VectorsClientConfig,
+  S3VectorsClientConfig,
 } from '@aws-sdk/client-s3vectors';
 import { logger, type HookSet } from '@leyyo/core';
 import {
@@ -34,6 +25,7 @@ import {
   vectorDriverTool,
 } from '@leyyo/vector';
 import { awsCredentials } from '@leyyo/cloud-aws';
+import { awsLibrary } from './aws-library.ts';
 import { VectorAwsConfig, type VectorAwsOptions } from './config/aws.config.ts';
 
 /** The library's own options of `.native(...)`: credentials, retries, handlers of the client. */
@@ -156,6 +148,8 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
         });
       }
     }
+    // Loaded on the first open: an application whose store never opens never loads it.
+    const { S3VectorsClient } = await awsLibrary.load();
     const client = new S3VectorsClient({
       ...this._library,
       ...(region === undefined ? {} : { region }),
@@ -177,6 +171,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   }
 
   protected async check(native: S3VectorsClient): Promise<void> {
+    const { ListIndexesCommand } = awsLibrary.module();
     await native.send(
       new ListIndexesCommand({ vectorBucketName: this.resolved().bucket, maxResults: 1 }),
       this._sendOptions(),
@@ -184,6 +179,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   }
 
   protected async existsCollection(native: S3VectorsClient, collection: string): Promise<boolean> {
+    const { GetIndexCommand } = awsLibrary.module();
     try {
       await native.send(new GetIndexCommand(this._index(collection)), this._sendOptions());
       return true;
@@ -200,6 +196,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
+    const { CreateIndexCommand } = awsLibrary.module();
     await native.send(
       new CreateIndexCommand({
         ...this._index(collection),
@@ -212,6 +209,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   }
 
   protected async removeCollection(native: S3VectorsClient, collection: string): Promise<void> {
+    const { DeleteIndexCommand } = awsLibrary.module();
     await native.send(new DeleteIndexCommand(this._index(collection)), this._sendOptions());
   }
 
@@ -220,6 +218,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     collection: string,
     records: readonly VectorRecord[],
   ): Promise<void> {
+    const { PutVectorsCommand } = awsLibrary.module();
     for (const chunk of chunksOf(records, WRITE_BATCH)) {
       await native.send(
         new PutVectorsCommand({
@@ -240,6 +239,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
+    const { GetVectorsCommand } = awsLibrary.module();
     const found: VectorRecord[] = [];
     for (const chunk of chunksOf(ids, READ_BATCH)) {
       const result = await native.send(
@@ -267,6 +267,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<void> {
+    const { DeleteVectorsCommand } = awsLibrary.module();
     for (const chunk of chunksOf(ids, WRITE_BATCH)) {
       await native.send(
         new DeleteVectorsCommand({ ...this._index(collection), keys: chunk }),
@@ -280,6 +281,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
     collection: string,
     search: VectorSearch,
   ): Promise<VectorMatch[]> {
+    const { QueryVectorsCommand } = awsLibrary.module();
     const result = await native.send(
       new QueryVectorsCommand({
         ...this._index(collection),
@@ -309,6 +311,7 @@ export class VectorAws extends VectorBase<S3VectorsClient, VectorAwsOptions> {
   }
 
   protected async countRecords(native: S3VectorsClient, collection: string): Promise<number> {
+    const { ListVectorsCommand } = awsLibrary.module();
     let count = 0;
     let nextToken: string | undefined;
     do {

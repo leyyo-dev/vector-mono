@@ -137,7 +137,8 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
   }
 
   /**
-   * Creates the connection and adds it to the pool; it opens at bootstrap.
+   * Creates the connection and adds it to the pool; it opens on its first call, or at bootstrap
+   * when it is eager.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.vector.missing-options` without
    * `.configure(...)`, `leyyo.vector.no-config`, `leyyo.core.setup.attached`,

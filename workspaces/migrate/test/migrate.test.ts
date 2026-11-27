@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, tasks, type DeveloperError, type HookSet } from '@leyyo/core';
+import { config, connections, tasks, type DeveloperError, type HookSet } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
+  VectorHost,
   vectors,
   type VectorBase,
   type VectorHook,
@@ -16,6 +17,7 @@ import {
   VECTOR_MIGRATE_COLLECTION,
   VECTOR_MIGRATE_LEASE_KEY,
   vectorMigrate,
+  VectorMigrateHost,
   vectorMigrations,
   vectorSeeds,
 } from '@leyyo/vector-migrate';
@@ -72,6 +74,7 @@ afterEach(async () => {
   vectors.$testReset();
   vectorMigrations.$testReset();
   vectorSeeds.$testReset();
+  connections.$testReset();
   config.$testReset();
 });
 
@@ -160,5 +163,33 @@ describe('a store without markers', () => {
     const steps = history?.metadata?.['steps'];
     assert.ok(typeof steps === 'string');
     assert.ok(steps.includes('"migration:1"'));
+  });
+});
+
+describe('migrations at start', () => {
+  test('[vector-t217] VECTOR_MIGRATE_ON_START opens a store with migrations at start, also one left for its first call; a store without stays closed', async () => {
+    config.$testReset();
+    config.load({
+      sources: [testTool.source({ DEPLOY_ENV: 'test', VECTOR_MIGRATE_ON_START: 'true' }, 'env')],
+    });
+    // Not eager: without the migrations both would open on their first call.
+    const store = VectorMemory.create().configure({ eager: false }).attach();
+    const other = VectorMemory.create('other').configure({ eager: false }).attach();
+    const ran: string[] = [];
+    productsMigration(ran);
+    const host = new VectorHost();
+    await host.connect();
+    try {
+      assert.equal(store.isConnected, false);
+      await new VectorMigrateHost().migrate();
+      assert.equal(store.isConnected, true);
+      assert.equal(connections.find('vector', 'main')?.isIdle, false);
+      testMatch.same(ran, ['1']);
+      assert.equal(await store.hasCollection('products_v1'), true);
+      assert.equal(other.isConnected, false);
+      assert.equal(connections.find('vector', 'other')?.isIdle, true);
+    } finally {
+      await host.close();
+    }
   });
 });

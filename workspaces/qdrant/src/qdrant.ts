@@ -1,4 +1,4 @@
-import { QdrantClient, type QdrantClientParams, type Schemas } from '@qdrant/js-client-rest';
+import type { QdrantClient, QdrantClientParams, Schemas } from '@qdrant/js-client-rest';
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
@@ -21,6 +21,7 @@ import {
   vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorQdrantConfig, type VectorQdrantOptions } from './config/qdrant.config.ts';
+import { qdrantLibrary } from './qdrant-library.ts';
 import { uuidV5 } from './uuid-v5.ts';
 
 /**
@@ -113,6 +114,8 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
     // The request is aborted when the call gives up, so the client never waits on past the limit
     // (the client's own default is 5 minutes); `.native(...)` may set its own.
     const timeout = this.callTimeoutMs;
+    // Loaded on the first open: an application whose store never opens never loads it.
+    const { QdrantClient } = await qdrantLibrary.load();
     const client = new QdrantClient({
       checkCompatibility: false,
       ...(timeout === undefined ? {} : { timeout }),

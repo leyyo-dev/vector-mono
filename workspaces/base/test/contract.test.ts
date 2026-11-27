@@ -14,7 +14,9 @@ dataSourceContractSuite(9, {
   area: 'vector',
   tech: 'fake',
   pool: vectors,
-  setup: (name) => FakeStore.create(name).configure({}),
+  // The contract opens every connection at bootstrap: eager, as before stores opened on their first
+  // call (broker-308); the lazy open is covered by vector-t215 and the tests after it.
+  setup: (name) => FakeStore.create(name).configure({ eager: true }),
   bare: (name) => FakeStore.create(name),
   host: () => new VectorHost(),
   operate: (store) => store.ping(),

@@ -11,12 +11,8 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing/suite';
-import {
-  milvus,
-  VECTOR_MILVUS_CONFIG,
-  VectorMilvus,
-  VectorMilvusConfig,
-} from '@leyyo/vector-milvus';
+import { VECTOR_MILVUS_CONFIG, VectorMilvus, VectorMilvusConfig } from '@leyyo/vector-milvus';
+import { milvus } from '@leyyo/vector-milvus/sdk';
 
 const { MilvusClient } = milvus;
 type MilvusClient = InstanceType<typeof MilvusClient>;

@@ -1,10 +1,4 @@
-import {
-  ConsistencyLevelEnum,
-  DataType,
-  MilvusClient,
-  type ClientConfig,
-  type ResStatus,
-} from '@zilliz/milvus2-sdk-node';
+import type { ClientConfig, MilvusClient, ResStatus } from '@zilliz/milvus2-sdk-node';
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
@@ -27,6 +21,7 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorMilvusConfig, type VectorMilvusOptions } from './config/milvus.config.ts';
+import { milvusLibrary } from './milvus-library.ts';
 
 /** The keys of the client's options that the options of the store set. */
 const OWN_KEYS = ['address', 'token', 'username', 'password', 'database', 'ssl'] as const;
@@ -138,6 +133,8 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
       }
       Object.assign(own, { [key]: value });
     }
+    // Loaded on the first open: an application whose store never opens never loads it.
+    const { MilvusClient } = await milvusLibrary.load();
     const client = new MilvusClient({
       logLevel: 'error',
       // The gRPC deadline of every request is the limit of the call, so Milvus cancels the work
@@ -181,6 +178,7 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
+    const { DataType } = milvusLibrary.module();
     this._ok(
       await native.createCollection({
         collection_name: collection,
@@ -231,7 +229,7 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
       filter: IDS_FILTER,
       exprValues: { ids: [...ids] },
       output_fields: ['id', 'embedding', 'metadata'],
-      consistency_level: ConsistencyLevelEnum.Strong,
+      consistency_level: milvusLibrary.module().ConsistencyLevelEnum.Strong,
     });
     this._ok(result.status, 'get');
     return (result.data as Row[]).map((r) => ({
@@ -265,7 +263,7 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
       data: [...search.vector],
       limit: search.limit,
       output_fields: search.includeVectors ? ['id', 'metadata', 'embedding'] : ['id', 'metadata'],
-      consistency_level: ConsistencyLevelEnum.Strong,
+      consistency_level: milvusLibrary.module().ConsistencyLevelEnum.Strong,
       ...(search.filter.length === 0
         ? {}
         : { filter: search.filter.map((c) => this._conditionOf(c)).join(' and ') }),
@@ -283,7 +281,7 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
     const result = await native.query({
       collection_name: collection,
       output_fields: ['count(*)'],
-      consistency_level: ConsistencyLevelEnum.Strong,
+      consistency_level: milvusLibrary.module().ConsistencyLevelEnum.Strong,
     });
     this._ok(result.status, 'count');
     return Number((result.data[0] as Record<string, unknown> | undefined)?.['count(*)'] ?? 0);

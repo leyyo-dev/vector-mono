@@ -21,4 +21,9 @@ export interface VectorSqliteOptions extends SqlSqliteOptions, VectorOptions {}
 export class VectorSqliteConfig extends SqlSqliteConfig implements VectorSqliteOptions {
   /** `VECTOR_SQLITE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  /**
+   * `VECTOR_SQLITE_EAGER`: the store opens at start; off when missing (it opens on its first call).
+   * `VECTOR_EAGER` wins over it.
+   */
+  @Field('boolean | undefined') eager: boolean | undefined;
 }

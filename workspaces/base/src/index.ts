@@ -2,6 +2,7 @@ import './guard.ts';
 import './literals.ts';
 
 export { vectorDriverTool, type VectorDriverTool } from './driver-tool.ts';
+export { VECTOR_CONFIG, VectorConfig } from './config/vector.config.ts';
 export { VectorAuthenticationError } from './vector-authentication.error.ts';
 export { VectorDatabaseError } from './vector-database.error.ts';
 export { VectorQueryError } from './vector-query.error.ts';

@@ -28,4 +28,9 @@ export class VectorQdrantConfig implements VectorQdrantOptions {
   @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() apiKey: string | undefined;
   /** `VECTOR_QDRANT_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  /**
+   * `VECTOR_QDRANT_EAGER`: the store opens at start; off when missing (it opens on its first call).
+   * `VECTOR_EAGER` wins over it.
+   */
+  @Field('boolean | undefined') eager: boolean | undefined;
 }

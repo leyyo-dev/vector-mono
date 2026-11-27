@@ -27,7 +27,8 @@ describe('health checks', () => {
 
   test('[vector-t57] refused credentials or a timed-out call fail that call only; the store stays up', async () => {
     config.load({ sources: [testTool.source()] });
-    const cache = FakeStore.create('cache').configure({}).optional().attach();
+    // Eager: open at start, so its native client is there before the first call.
+    const cache = FakeStore.create('cache').configure({ eager: true }).optional().attach();
     const host = new VectorHost();
     await host.connect();
     cache.native.next = fakeLibraryError('auth', 'forbidden');

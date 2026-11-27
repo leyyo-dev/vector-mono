@@ -1,9 +1,9 @@
-import {
+import type {
+  Index,
+  IndexDeploymentRequest,
+  IndexModel,
   Pinecone,
-  type Index,
-  type IndexDeploymentRequest,
-  type IndexModel,
-  type PineconeConfiguration,
+  PineconeConfiguration,
 } from '@pinecone-database/pinecone';
 import { logger, type HookSet } from '@leyyo/core';
 import {
@@ -27,6 +27,7 @@ import {
   vectorDriverTool,
 } from '@leyyo/vector';
 import { VectorPineconeConfig, type VectorPineconeOptions } from './config/pinecone.config.ts';
+import { pineconeLibrary } from './pinecone-library.ts';
 
 /** The keys of the client's options that the options of the store set. */
 const OWN_KEYS = ['apiKey', 'controllerHostUrl'] as const;
@@ -160,6 +161,8 @@ export class VectorPinecone extends VectorBase<Pinecone, VectorPineconeOptions> 
         });
       }
     }
+    // Loaded on the first open: an application whose store never opens never loads it.
+    const { Pinecone } = await pineconeLibrary.load();
     const client = new Pinecone({
       ...this._library,
       fetchApi: this._fetchOf(this._library.fetchApi),

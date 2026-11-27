@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BaseError, logger, type HookSet } from '@leyyo/core';
-import faiss from 'faiss-node';
+import type faiss from 'faiss-node';
 import {
   VectorQueryError,
   VectorSetup,
@@ -16,6 +16,7 @@ import {
   type VectorHook,
   vectorDriverTool,
 } from '@leyyo/vector';
+import { faissLibrary } from './faiss-library.ts';
 import {
   VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS,
   VectorFaissConfig,
@@ -94,6 +95,8 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
 
   protected async open(): Promise<FaissData> {
     this.checkLimitOption('saveIntervalMs', this.resolved().saveIntervalMs);
+    // Loaded on the first open: an application whose store never opens never loads it.
+    await faissLibrary.load();
     const data: FaissData = new Map();
     const folder = this._folderOf();
     if (folder === undefined) {
@@ -431,8 +434,8 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
       return target.index;
     }
     const { metric, dimension } = target.shape;
-    const index =
-      metric === 'euclidean' ? new faiss.IndexFlatL2(dimension) : new faiss.IndexFlatIP(dimension);
+    const { IndexFlatIP, IndexFlatL2 } = faissLibrary.module();
+    const index = metric === 'euclidean' ? new IndexFlatL2(dimension) : new IndexFlatIP(dimension);
     const records = [...target.records.values()];
     index.add(records.flatMap((r) => (metric === 'cosine' ? this._unit(r.vector) : [...r.vector])));
     target.ids = records.map((r) => r.id);

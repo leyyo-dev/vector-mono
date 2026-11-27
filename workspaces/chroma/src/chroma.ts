@@ -1,10 +1,4 @@
-import {
-  ChromaClient,
-  type ChromaClientArgs,
-  type Collection,
-  type Metadata,
-  type Where,
-} from 'chromadb';
+import type { ChromaClient, ChromaClientArgs, Collection, Metadata, Where } from 'chromadb';
 import { logger, type HookSet } from '@leyyo/core';
 import {
   VectorAuthenticationError,
@@ -26,6 +20,7 @@ import {
   type VectorHook,
   vectorDriverTool,
 } from '@leyyo/vector';
+import { chromaLibrary } from './chroma-library.ts';
 import { VectorChromaConfig, type VectorChromaOptions } from './config/chroma.config.ts';
 
 /** The keys of the client's options that the options of the store set. */
@@ -146,6 +141,8 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
       }
       headers = { ...headers, [TOKEN_HEADER]: options.apiKey };
     }
+    // Loaded on the first open: an application whose store never opens never loads it.
+    const { ChromaClient } = await chromaLibrary.load();
     const client = new ChromaClient({
       ...given,
       ...own,

@@ -9,7 +9,6 @@ import {
   SqlUnavailableError,
 } from '@leyyo/sql';
 import { SqlSqlite, type SqlSqliteOptions, type SqlSqliteSetup } from '@leyyo/sql-sqlite';
-import * as sqliteVec from 'sqlite-vec';
 import {
   VectorAuthenticationError,
   VectorBase,
@@ -32,6 +31,7 @@ import {
   VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorSqliteConfig, type VectorSqliteOptions } from './config/sqlite.config.ts';
+import { sqliteLibrary } from './sqlite-library.ts';
 
 /**
  * The library's own options of `.native(...)`: those of `node:sqlite`'s `DatabaseSync`
@@ -146,6 +146,8 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     }
     const native = database.native;
     try {
+      // Loaded on the first open: an application whose store never opens never loads it.
+      const sqliteVec = await sqliteLibrary.load();
       native.loadExtension(sqliteVec.getLoadablePath());
     } catch (e) {
       await database.close();
