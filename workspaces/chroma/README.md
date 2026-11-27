@@ -65,8 +65,15 @@ cancelled: the Chroma client takes neither an abort signal nor a fetch of its ow
 (`fetchOptions` is fixed when the client is made), so the request runs on until Chroma answers.
 
 A collection is a Chroma collection without an embedding function. An upsert replaces a known
-record in one call of Chroma's upsert, so a failed write never loses the stored record; since
-Chroma merges metadata, the keys the new record lacks are sent as `null`, which removes them.
+record with its vector and metadata. Chroma merges the metadata of a known record, and the Chroma
+client (chromadb 3.5) drops a `null` value before it sends it, so no call can remove a single key.
+The driver therefore reads the stored metadata first:
+
+- A known record that loses metadata keys is deleted, then written again by the upsert with its
+  own metadata. Between the two calls a failure loses these records (the call fails; an upsert
+  again writes them).
+- Every other record (a new one, or one that keeps every stored key) is written by the one upsert,
+  all of them or none, so a failed write never loses the stored record.
 
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_CHROMA_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at

@@ -212,13 +212,16 @@ vectorSuite(6, { attach: (name) => VectorMemory.create(name).configure({}).attac
 - A service's tests run on `VectorMemory` with no container, and still fail on a dimension or a
   filter that a real store would refuse.
 - Driver differences that cannot be closed are written down as gaps, not found by surprise.
+- An upsert replaces the metadata on every driver, Chroma's merging upsert too; a test of the
+  Chroma client fails once the client sends a `null` value again, so the driver can go back to one
+  call.
 
 **Status.** The suite passes on memory, LanceDB, Faiss, SQLite, Qdrant, Chroma, pgvector, Redis,
 MongoDB Atlas Local, Milvus and Couchbase 8. Pinecone (todo [1]) and S3 Vectors (todo [3]) are
 built but have not run on a real account yet; Weaviate passed on 1.33 but has not run since the
 setup chain changed (todo [8]); all three are `acc`.
 
-**vector-u17**
+**vector-u17** vector-t226, vector-t227
 
 ## Health checks, metrics and hooks per store (2026-11-07, 2026-11-16)
 
