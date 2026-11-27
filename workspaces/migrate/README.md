@@ -88,8 +88,9 @@ vectorMigrations.define({
 A store with migrations opens at start when `VECTOR_MIGRATE_ON_START` is on (its lease or its
 history is its first call), also one that is not eager; a store without migrations stays closed
 until its own first call. The migrations run after `VectorHost` registered the stores, before the
-ready stage. With `VECTOR_SEED_ON_START`, a store with seeds opens the same way at its first
-seed call.
+ready stage. `VECTOR_SEED_ON_START` opens nothing at start, unlike `VECTOR_MIGRATE_ON_START`: the
+seeds run at the end of bootstrap, a store that has seeds opens on the run's first call on it (its
+history marker, before the first step), as on any first use, and a store without seeds stays idle.
 
 ## Testing
 

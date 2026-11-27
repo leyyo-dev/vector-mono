@@ -267,7 +267,7 @@ vectorMigrations.define({ connection: 'main', version: 2, name: 'products-large-
 **Why it is shaped this way.** As in the search area: a lease kept in another data source would
 tie the store to a connection the application may not have.
 
-**vector-u19** vector-t217
+**vector-u19** vector-t217, vector-t220
 
 ## Vector stores that open on their first call (2026-11-27)
 
@@ -303,7 +303,7 @@ VectorQdrant.create('docs').configure(VECTOR_QDRANT_CONFIG).attach(); // opens o
   first call.
 - A wrong config is still a failed start, opened or not.
 
-**vector-u219** vector-t215, vector-t216, vector-t218
+**vector-u219** vector-t215, vector-t216, vector-t218, vector-t221
 
 ## At parity with NestJS
 
