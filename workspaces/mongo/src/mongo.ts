@@ -4,8 +4,8 @@ import {
   DocumentMongodb,
   type DocumentMongodbOptions,
   type DocumentMongodbSetup,
-  type mongodb,
 } from '@leyyo/document-mongodb';
+import type { mongodb } from '@leyyo/document-mongodb/sdk';
 import {
   VectorAuthenticationError,
   VectorBase,

@@ -3,11 +3,8 @@ import { strict as assert } from 'node:assert';
 import { config, envSource } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
-import {
-  couchbase,
-  DocumentCouchbase,
-  type DocumentCouchbaseOptions,
-} from '@leyyo/document-couchbase';
+import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
+import { couchbase } from '@leyyo/document-couchbase/sdk';
 import { VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';

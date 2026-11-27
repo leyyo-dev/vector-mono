@@ -1,11 +1,11 @@
 import { DeveloperError, type HookSet } from '@leyyo/core';
 import { DocumentUnavailableError, documents } from '@leyyo/document';
 import {
-  couchbase,
   DocumentCouchbase,
   type DocumentCouchbaseNative,
   type DocumentCouchbaseOptions,
 } from '@leyyo/document-couchbase';
+import { couchbase } from '@leyyo/document-couchbase/sdk';
 import {
   VectorAuthenticationError,
   VectorBase,
