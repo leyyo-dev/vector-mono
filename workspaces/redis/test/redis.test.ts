@@ -118,6 +118,26 @@ describe('Redis', () => {
       timeoutMs: 2000,
     });
   });
+
+  test('[vector-t221] reads CACHE_REDIS_EAGER through the fallback when VECTOR_REDIS_EAGER is unset; its own key wins', () => {
+    vi.stubEnv('VECTOR_REDIS_URL', 'redis://vectors:6379');
+    vi.stubEnv('CACHE_REDIS_EAGER', 'true');
+    vi.stubEnv('VECTOR_REDIS_EAGER', undefined);
+    vi.stubEnv('VECTOR_EAGER', undefined);
+    const fallen = VectorRedis.create().configure(VECTOR_REDIS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    assert.equal(fallen.$leyyo.options().eager, true);
+    assert.equal(fallen.$leyyo.isEager(), true);
+    vectors.$testReset();
+    cache.$testReset();
+    config.$testReset();
+    vi.stubEnv('VECTOR_REDIS_URL', 'redis://vectors:6379');
+    vi.stubEnv('VECTOR_REDIS_EAGER', 'false');
+    const own = VectorRedis.create().configure(VECTOR_REDIS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    assert.equal(own.$leyyo.options().eager, false);
+    assert.equal(own.$leyyo.isEager(), false);
+  });
 });
 
 describe('config', () => {

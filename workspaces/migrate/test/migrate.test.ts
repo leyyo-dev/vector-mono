@@ -18,6 +18,7 @@ import {
   VECTOR_MIGRATE_LEASE_KEY,
   vectorMigrate,
   VectorMigrateHost,
+  VectorSeedHost,
   vectorMigrations,
   vectorSeeds,
 } from '@leyyo/vector-migrate';
@@ -188,6 +189,43 @@ describe('migrations at start', () => {
       assert.equal(await store.hasCollection('products_v1'), true);
       assert.equal(other.isConnected, false);
       assert.equal(connections.find('vector', 'other')?.isIdle, true);
+    } finally {
+      await host.close();
+    }
+  });
+
+  test('[vector-t220] VECTOR_SEED_ON_START opens a store on its first use by the seeds, not at start', async () => {
+    config.$testReset();
+    config.load({
+      sources: [testTool.source({ DEPLOY_ENV: 'test', VECTOR_SEED_ON_START: 'true' }, 'env')],
+    });
+    const seeded: string[] = [];
+    vectorSeeds.define({
+      connection: 'reviews',
+      environments: ['test'],
+      version: 1,
+      name: 'demo-reviews',
+      run: async (store) => {
+        // Opened by the run's first call on it (its history marker), before the step.
+        seeded.push(`${store.name}:${String(store.isConnected)}`);
+        await store.createCollection('reviews', { dimension: 3 });
+      },
+    });
+    const main = VectorMemory.create().configure({ eager: false }).attach();
+    const reviews = VectorMemory.create('reviews').configure({ eager: false }).attach();
+    const host = new VectorHost();
+    await host.connect();
+    try {
+      // Idle after the start: the seeds run at the end of bootstrap.
+      testMatch.same([main.isConnected, reviews.isConnected], [false, false]);
+      assert.equal(connections.find('vector', 'reviews')?.isIdle, true);
+      await new VectorSeedHost().seed();
+      testMatch.same(seeded, ['reviews:true']);
+      assert.equal(reviews.isConnected, true);
+      assert.equal(connections.find('vector', 'reviews')?.isIdle, false);
+      assert.equal(await reviews.hasCollection('reviews'), true);
+      // A store without seeds is not opened by the run.
+      assert.equal(main.isConnected, false);
     } finally {
       await host.close();
     }
