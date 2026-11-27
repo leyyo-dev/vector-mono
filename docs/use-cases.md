@@ -20,8 +20,8 @@ score form (a similarity in one store, a distance in another) to each integratio
 
 **What Leyyo offers.** Thirteen drivers and a memory store behind one base: collections
 (`createCollection`, `hasCollection`, `dropCollection`), records (`upsert`, `get`, `delete`,
-`count`) and similarity queries with filters (`query`), with the same setup chain, opened at
-bootstrap and closed at shutdown, and injected by name:
+`count`) and similarity queries with filters (`query`), with the same setup chain, opened on
+their first call (at bootstrap when eager) and closed at shutdown, and injected by name:
 
 ```ts
 import { Injectable } from '@leyyo/core';
@@ -146,8 +146,8 @@ connection means reaching into it by hand.
 
 **What Leyyo offers.** The drivers on those systems build on the Leyyo package of the system:
 `VectorPostgres` on `@leyyo/sql-postgres`, `VectorMongo` on `@leyyo/document-mongodb`,
-`VectorRedis` on `@leyyo/cache-redis`, `VectorCouchbase` on `@leyyo/document-couchbase`. At
-bootstrap a store shares an attached connection with the same parameters, or opens its own.
+`VectorRedis` on `@leyyo/cache-redis`, `VectorCouchbase` on `@leyyo/document-couchbase`. When it
+opens, a store shares an attached connection with the same parameters, or opens its own.
 
 **What it brings.**
 
@@ -226,7 +226,8 @@ setup chain changed (todo [8]); all three are `acc`.
 
 **In NestJS.** A custom terminus indicator and counters per store.
 
-**What Leyyo offers.** A non-critical health check `vector-<name>` per store (running `ping()`),
+**What Leyyo offers.** A non-critical health check `vector-<name>` per store (running `ping()`
+once the store is open, `UP` and idle before, so readiness never waits for a store not yet used),
 `vector_operations_total{connection, op, result}` and
 `vector_operation_duration_seconds{connection, op}` measured in the base around every operation,
 and `vectors.hook(...)` for `vector.opened` / `vector.closed`.
@@ -266,7 +267,43 @@ vectorMigrations.define({ connection: 'main', version: 2, name: 'products-large-
 **Why it is shaped this way.** As in the search area: a lease kept in another data source would
 tie the store to a connection the application may not have.
 
-**vector-u19**
+**vector-u19** vector-t217
+
+## Vector stores that open on their first call (2026-11-27)
+
+**Situation.** One image runs web pods and worker pods. Only the workers query Qdrant; the web pods
+import the same modules but never touch the store. A store opened at start would make every web
+pod load the Qdrant client and connect, and a wrong or rotated API key would stop pods that never
+need it.
+
+**In NestJS.** There is no official vector module; a custom provider usually makes its client in
+`onModuleInit`, so every pod that imports the module loads the library and holds a client;
+deferring it means a hand-written lazy getter with its own locking, and the library is loaded by
+the import anyway.
+
+**What Leyyo offers.** A store opens on its first call: the driver loads its library with
+`await import(...)` then, and concurrent first calls share one open. The config is still read and
+checked at start. `eager` (`.configure({ eager: true })`, `VECTOR_{DRIVER}_EAGER`) opens a store at
+bootstrap, and `VECTOR_EAGER` decides for every store of the process, either way:
+
+```ts
+import { VECTOR_QDRANT_CONFIG, VectorQdrant } from '@leyyo/vector-qdrant'; // loads no library
+import { qdrant } from '@leyyo/vector-qdrant/sdk'; // the client's library, only where needed
+
+VectorQdrant.create('docs').configure(VECTOR_QDRANT_CONFIG).attach(); // opens on its first query
+// VECTOR_EAGER=true   in a deployment that wants a wrong secret to stop the start
+```
+
+**What it brings.**
+
+- Pods that never use a store never load its SDK nor connect; their start is shorter.
+- Readiness does not wait for a store not yet used: its health check is `UP` and idle.
+- `VECTOR_EAGER=true` fails fast on a wrong secret or an unreachable server, where that matters
+  more than a fast start; `VECTOR_EAGER=false` leaves every store, the memory one too, for its
+  first call.
+- A wrong config is still a failed start, opened or not.
+
+**vector-u219** vector-t215, vector-t216, vector-t218
 
 ## At parity with NestJS
 

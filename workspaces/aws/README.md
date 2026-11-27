@@ -32,7 +32,8 @@
 # @leyyo/vector-aws
 
 The Amazon S3 Vectors driver of `@leyyo/vector`, on `@aws-sdk/client-s3vectors`. Applications import
-the client from here (`s3vectors`).
+the client from its `/sdk` entry (`import { s3vectors } from '@leyyo/vector-aws/sdk'`) and never
+install it themselves; the main entry exports no library, so importing the driver loads none.
 
 ```ts
 import { VECTOR_AWS_CONFIG, VectorAws } from '@leyyo/vector-aws';
@@ -50,6 +51,7 @@ VectorAws.create('docs')
 | `VECTOR_AWS_REGION`     | `region`    | alias `AWS_REGION`; the SDK's own when missing           |
 | `VECTOR_AWS_ENDPOINT`   | `endpoint`  | aliases `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
 | `VECTOR_AWS_TIMEOUT_MS` | `timeoutMs` | how long a call may take                                 |
+| `VECTOR_AWS_EAGER`      | `eager`     | opens at bootstrap; on its first call when missing       |
 
 A store named other than `main` reads `VECTOR_AWS_<NAME>_*`. The credentials are those of
 `@leyyo/cloud-aws`: `VECTOR_AWS_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` and `_SESSION_TOKEN`, a
@@ -61,6 +63,14 @@ abort signal of its call, so a call that runs out of `timeoutMs` cancels its req
 
 A collection is a vector index of the bucket (`my_docs` is `my-docs`); every metadata field is
 filterable. S3 Vectors has no dot product: collections are `cosine` or `euclidean`.
+
+A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
+then; `eager` (`VECTOR_AWS_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
+bootstrap. Its config is read and checked at bootstrap either way, and `.native` exists once it
+is open (after its first call or `await store.connect()`).
+
+The main entry exports no library: a project that has `import { s3vectors } from
+'@leyyo/vector-aws'` changes it to `import { s3vectors } from '@leyyo/vector-aws/sdk'`.
 
 <!-- lists:start -->
 
@@ -80,6 +90,7 @@ filterable. S3 Vectors has no dot product: collections are `cosine` or `euclidea
 | `VECTOR_AWS_WEB_IDENTITY_TOKEN_FILE` | text \| undefined    | (optional) |        |                                                  |
 | `VECTOR_AWS_ENDPOINT`                | text \| undefined    | (optional) |        | `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
 | `VECTOR_AWS_TIMEOUT_MS`              | integer \| undefined | (optional) |        |                                                  |
+| `VECTOR_AWS_EAGER`                   | boolean \| undefined | (optional) |        |                                                  |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

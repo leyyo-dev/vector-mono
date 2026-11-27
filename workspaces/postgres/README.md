@@ -51,16 +51,22 @@ VectorPostgres.create('docs')
 ```
 
 A collection is a table (`id`, `embedding vector(n)`, `metadata jsonb`) of `schema` (`public` when
-missing) with an HNSW index of its metric. Creating a collection creates the `vector` extension
-when it is missing, the table, its index and its comment in one transaction; more than 2000
-dimensions (the most pgvector's HNSW index takes) is the developer error
-`leyyo.vector.postgres.dimension`. A query runs in a transaction that sets `hnsw.ef_search` to its
-limit (40 at least), and with a filter on pgvector 0.8 or later `hnsw.iterative_scan` to
-`strict_order`, so it finds up to its limit also when the filter drops rows of the index scan. `VECTOR_POSTGRES_*` (`VectorPostgresConfig`) is the config of
-`@leyyo/sql-postgres` under its own prefix: a key that is not set falls back to `SQL_POSTGRES_*`,
-except the password. At bootstrap the store shares an attached `SqlPostgres` with the same
-connection parameters (and no `.native(...)`; `schema` and `timeoutMs` don't count), or opens one
-of its own, which it closes with itself; a shared one stays its own host's.
+missing) with an HNSW index of its metric. Creating a collection creates the `vector` extension when
+it is missing, the table, its index and its comment in one transaction; more than 2000 dimensions
+(the most pgvector's HNSW index takes) is the developer error `leyyo.vector.postgres.dimension`. A
+query runs in a transaction that sets `hnsw.ef_search` to its limit (40 at least), and with a filter
+on pgvector 0.8 or later `hnsw.iterative_scan` to `strict_order`, so it finds up to its limit also
+when the filter drops rows of the index scan. `VECTOR_POSTGRES_*` (`VectorPostgresConfig`) is the
+config of `@leyyo/sql-postgres` under its own prefix: a key that is not set falls back to
+`SQL_POSTGRES_*`, except the password. When it opens, the store shares an attached `SqlPostgres`
+with the same connection parameters (and no `.native(...)`; `schema` and `timeoutMs` don't count),
+or opens one of its own, which it closes with itself; a shared one stays its own host's.
+
+A store opens on its first call (an upsert, a query, a ping); `eager` (`VECTOR_POSTGRES_EAGER`,
+which falls back to `SQL_POSTGRES_EAGER` like the other keys, or `VECTOR_EAGER` for every store,
+which wins) opens it at bootstrap. So `SQL_POSTGRES_EAGER=true` makes this store eager too, unless
+`VECTOR_POSTGRES_EAGER` says otherwise. Its config is read and checked at bootstrap either way, and
+`.native` exists once it is open (after its first call or `await store.connect()`).
 
 <!-- lists:start -->
 
@@ -90,6 +96,7 @@ only one writes.
 | `VECTOR_POSTGRES_SSL`                  | boolean \| undefined | (optional), else `SQL_POSTGRES_SSL`                  |        |              |
 | `VECTOR_POSTGRES_SCHEMA`               | text \| undefined    | (optional)                                           |        |              |
 | `VECTOR_POSTGRES_TIMEOUT_MS`           | integer \| undefined | (optional)                                           |        |              |
+| `VECTOR_POSTGRES_EAGER`                | boolean \| undefined | (optional), else `SQL_POSTGRES_EAGER`                |        |              |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

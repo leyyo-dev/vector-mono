@@ -54,9 +54,14 @@ A record is the document `{ _id, embedding, metadata }`; the collection has the 
 (`indexWaitMs`, 60 s by default). Search indexes catch up in the background. `VECTOR_MONGO_*`
 (`VectorMongoConfig`) is the config of `@leyyo/document-mongodb` under its own prefix: a key that is
 not set falls back to `DOCUMENT_MONGODB_*`, except its secrets (`VECTOR_MONGO_URL` is set on its
-own). At bootstrap the store shares an attached `DocumentMongodb` with the same parameters (and no
+own). When it opens, the store shares an attached `DocumentMongodb` with the same parameters (and no
 `.native(...)`; `indexWaitMs` and `timeoutMs` don't count), or opens one of its own with the options
 of `.native(...)`, which it closes with itself; a shared one stays its own host's.
+
+A store opens on its first call (an upsert, a query, a ping); `eager` (`VECTOR_MONGO_EAGER`, or
+`VECTOR_EAGER` for every store, which wins) opens it at bootstrap; `@leyyo/document-mongodb` has no
+`eager` key yet, so this key has no fallback. Its config is read and checked at bootstrap either
+way, and `.native` exists once it is open (after its first call or `await store.connect()`).
 
 <!-- lists:start -->
 
@@ -79,6 +84,7 @@ each is atomic on its document.
 | `VECTOR_MONGO_SCAN_LIMIT`    | integer \| undefined | (optional), else `DOCUMENT_MONGODB_SCAN_LIMIT` |        |         |
 | `VECTOR_MONGO_INDEX_WAIT_MS` | integer \| undefined | (optional)                                     |        |         |
 | `VECTOR_MONGO_TIMEOUT_MS`    | integer \| undefined | (optional)                                     |        |         |
+| `VECTOR_MONGO_EAGER`         | boolean \| undefined | (optional)                                     |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

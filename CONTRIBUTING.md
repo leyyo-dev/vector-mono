@@ -12,9 +12,12 @@ The developer tools (version, commit, publish, banner) come from the global leyy
 - `@leyyo/core` comes from the registry (leyyo/common-mono publishes it). It is a peer dependency
   of every package, and a dev dependency for its own tests.
 - `@leyyo/vector` is a peer dependency of every driver, linked with `"*"` as a dev dependency.
-- The library of a driver is installed by that driver only and re-exported from it (`qdrant`,
-  `chroma`, `weaviate`, `pinecone`, `milvus`, `lancedb` with `arrow`, `faiss`, `sqliteVec`,
-  `s3vectors`).
+- The library of a driver is installed by that driver only. A driver loads it with `await import(...)`
+  when the store opens (types with `import type`, a small cached loader in `src/{driver}-library.ts`),
+  so importing the driver loads no library; it is re-exported only from the driver's `/sdk` entry
+  (`qdrant`, `chroma`, `weaviate`, `pinecone`, `milvus`, `lancedb` with `arrow`, `faiss`,
+  `sqliteVec`, `s3vectors`: `import { qdrant } from '@leyyo/vector-qdrant/sdk'`), never from its
+  main entry.
 - A driver on a system another Leyyo package already connects to builds on that package instead,
   as a peer dependency: `vector-postgres` runs on a database of `@leyyo/sql-postgres`,
   `vector-mongo` on a store of `@leyyo/document-mongodb`, `vector-couchbase` on a store of
@@ -38,7 +41,12 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `Vector{Driver}` extends `VectorBase`, its setup `VectorSetup` (`.configure(...)`,
   `.native(...)`, `.attach()`); its config `Vector{Driver}Config` (`VECTOR_{DRIVER}_*`) is on
   demand. `.attach()` adds the store to the pool (`vectors.get(name)`, `main` by default,
-  `@InjectVector`), and `VectorHost` opens and closes them with the lifecycle.
+  `@InjectVector`), and `VectorHost` registers them with `connections` of `@leyyo/core` and closes
+  them at shutdown. Vector stores are `outbound` (`static direction` of `VectorBase`): a store
+  opens on its first call (`connection.ensureOpen()` in the base), or at bootstrap when it is
+  eager (`eager` of its options, `VECTOR_{DRIVER}_EAGER`, `VECTOR_EAGER` of `VectorConfig`, which
+  wins); `VectorMemory` is eager by default (`static defaultEager`). Its config is read at start
+  either way.
 - The fields of a config that name, reach or authenticate the store, or say where it keeps its
   data (host, port, url, address, bucket, region, endpoint, tenant, database, user, password, keys,
   token, TLS, schema, folder, key prefix) are `@Sealed()` (`dsr.9.1`); the tuning ones (timeouts,

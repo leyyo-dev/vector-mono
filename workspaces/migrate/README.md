@@ -85,6 +85,12 @@ vectorMigrations.define({
 | `VECTOR_SEED_ON_START`     | seeds at start (`leyyo start --seed`), stores with markers         |
 | `vectorMigrate.migrate()`  | the same from code; `.seed(...)`                                   |
 
+A store with migrations opens at start when `VECTOR_MIGRATE_ON_START` is on (its lease or its
+history is its first call), also one that is not eager; a store without migrations stays closed
+until its own first call. The migrations run after `VectorHost` registered the stores, before the
+ready stage. With `VECTOR_SEED_ON_START`, a store with seeds opens the same way at its first
+seed call.
+
 ## Testing
 
 `VectorMemory` of `@leyyo/vector/testing` keeps its markers in the process, so the migrations of a

@@ -34,8 +34,9 @@
 
 # @leyyo/vector-qdrant
 
-The Qdrant driver of `@leyyo/vector`, on `@qdrant/js-client-rest`. Applications import the
-client from here (`qdrant`) and never install it themselves.
+The Qdrant driver of `@leyyo/vector`, on `@qdrant/js-client-rest`. Applications import the client
+from its `/sdk` entry (`import { qdrant } from '@leyyo/vector-qdrant/sdk'`) and never install it
+themselves; the main entry exports no library, so importing the driver loads none.
 
 ```ts
 import { VECTOR_QDRANT_CONFIG, VectorQdrant } from '@leyyo/vector-qdrant';
@@ -47,11 +48,12 @@ VectorQdrant.create('docs')
   .attach();
 ```
 
-| Key                        | Field       | Notes                                     |
-| -------------------------- | ----------- | ----------------------------------------- |
-| `VECTOR_QDRANT_URL`        | `url`       | required; a path is the prefix of the API |
-| `VECTOR_QDRANT_API_KEY`    | `apiKey`    | secret; missing without authentication    |
-| `VECTOR_QDRANT_TIMEOUT_MS` | `timeoutMs` | how long a call may take                  |
+| Key                        | Field       | Notes                                              |
+| -------------------------- | ----------- | -------------------------------------------------- |
+| `VECTOR_QDRANT_URL`        | `url`       | required; a path is the prefix of the API          |
+| `VECTOR_QDRANT_API_KEY`    | `apiKey`    | secret; missing without authentication             |
+| `VECTOR_QDRANT_TIMEOUT_MS` | `timeoutMs` | how long a call may take                           |
+| `VECTOR_QDRANT_EAGER`      | `eager`     | opens at bootstrap; on its first call when missing |
 
 A store named other than `main` reads `VECTOR_QDRANT_<NAME>_*`. The client reads no environment
 variable, so there are no aliases. `.native(...)` takes the rest of the client's options (its
@@ -62,6 +64,14 @@ UUID becomes a UUID v5 of it (RFC 9562, SHA-1 in a fixed namespace of the driver
 the RFC's test vector), kept in the payload. A `cosine` collection keeps its vectors at unit
 length, so they come back normalized.
 
+A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
+then; `eager` (`VECTOR_QDRANT_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
+bootstrap. Its config is read and checked at bootstrap either way, and `.native` exists once it
+is open (after its first call or `await store.connect()`).
+
+The main entry exports no library: a project that has `import { qdrant } from
+'@leyyo/vector-qdrant'` changes it to `import { qdrant } from '@leyyo/vector-qdrant/sdk'`.
+
 <!-- lists:start -->
 
 ## Environment variables
@@ -71,6 +81,7 @@ length, so they come back normalized.
 | `VECTOR_QDRANT_URL`        | text                 | (required) |        |         |
 | `VECTOR_QDRANT_API_KEY`    | text \| undefined    | (optional) | secret |         |
 | `VECTOR_QDRANT_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+| `VECTOR_QDRANT_EAGER`      | boolean \| undefined | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

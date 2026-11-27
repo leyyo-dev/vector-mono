@@ -10,7 +10,7 @@ application through DI. It follows the shape of leyyo/sql-mono and leyyo/columna
 thin layer:
 
 - one setup chain per database, with the same Leyyo options for all of them,
-- named stores, opened at bootstrap and closed at shutdown,
+- named stores, opened on their first call (at bootstrap when eager) and closed at shutdown,
 - collections (`createCollection`, `dropCollection`, `hasCollection`), records (`upsert`, `get`,
   `delete`, `count`) and similarity queries with filters (`query`), the driver's own client
   (`native`) for everything else,
@@ -28,13 +28,13 @@ Out of scope, for good or for now:
 
 Vector databases are remote systems (`prv.6.1`): several of a kind, each owning connections.
 
-| sql-mono      | vector-mono     | Role                                                        |
-| ------------- | --------------- | ----------------------------------------------------------- |
-| `SqlDatabase` | `VectorBase`    | abstract base of a store; drivers extend it                 |
-| `SqlSetup`    | `VectorSetup`   | the setup chain, ending with `.attach()`                    |
-| `sqls`        | `vectors`       | the pool of attached stores, by name (`prv.6.4`)            |
-| `SqlHost`     | `VectorHost`    | joins the lifecycle: opens at bootstrap, closes at shutdown |
-| `@InjectSql`  | `@InjectVector` | lazy accessor over the pool                                 |
+| sql-mono      | vector-mono     | Role                                                                                               |
+| ------------- | --------------- | -------------------------------------------------------------------------------------------------- |
+| `SqlDatabase` | `VectorBase`    | abstract base of a store; drivers extend it                                                        |
+| `SqlSetup`    | `VectorSetup`   | the setup chain, ending with `.attach()`                                                           |
+| `sqls`        | `vectors`       | the pool of attached stores, by name (`prv.6.4`)                                                   |
+| `SqlHost`     | `VectorHost`    | joins the lifecycle: checks the config and opens the eager stores at bootstrap, closes at shutdown |
+| `@InjectSql`  | `@InjectVector` | lazy accessor over the pool                                                                        |
 
 ## 3. Packages
 
@@ -117,9 +117,14 @@ Mistakes in the code are `DeveloperError`s with a key: `leyyo.vector.invalid-nam
 
 ## 6. Lifecycle and health
 
-`VectorHost` opens every attached store at bootstrap (a setup left without `.attach()` is attached first) and
-closes them at shutdown. Every store gets a non-critical health check `vector-<name>` running
-`ping()` (`healthChecks` of `@leyyo/core`), and `vectorMetrics` measures the operations through
+`VectorHost` attaches a setup left without `.attach()`, reads and checks the config of every store
+at bootstrap and registers each with `connections` of `@leyyo/core`; it opens the eager stores
+there (`eager`, `VECTOR_{DRIVER}_EAGER`, `VECTOR_EAGER` of `VectorConfig`, which wins; the memory
+store by default) and leaves the others for their first call, when the driver loads its library
+(`await import(...)`; the library is exported only from the driver's `/sdk` entry). It closes them
+at shutdown. Vector stores are `outbound` (`static direction` of `VectorBase`). Every store gets a
+non-critical health check `vector-<name>` running `ping()` once it is open, `UP` and idle before
+(`healthChecks` of `@leyyo/core`), and `vectorMetrics` measures the operations through
 `metricFactory` of `@leyyo/core`; `@leyyo/app-infra` plugs into both when the application imports it
 (`vector_operations_total{connection, op, result}`,
 `vector_operation_duration_seconds{connection, op}`).

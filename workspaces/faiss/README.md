@@ -32,8 +32,9 @@
 
 # @leyyo/vector-faiss
 
-The Faiss driver of `@leyyo/vector`, in the process, on `faiss-node`. Applications import it from
-here (`faiss`).
+The Faiss driver of `@leyyo/vector`, in the process, on `faiss-node`. Applications import Faiss from
+its `/sdk` entry (`import { faiss } from '@leyyo/vector-faiss/sdk'`) and never install it
+themselves; the main entry exports no library, so importing the driver loads none.
 
 ```ts
 import { VECTOR_FAISS_CONFIG, VectorFaiss } from '@leyyo/vector-faiss';
@@ -46,6 +47,7 @@ VectorFaiss.named('docs').configure({ folder: './data/faiss' }); // {} for memor
 | ------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
 | `VECTOR_FAISS_FOLDER`           | `folder`         | the folder of the collections; in memory only when missing                    |
 | `VECTOR_FAISS_TIMEOUT_MS`       | `timeoutMs`      | how long a call may take                                                      |
+| `VECTOR_FAISS_EAGER`            | `eager`          | opens at bootstrap; on its first call when missing                            |
 | `VECTOR_FAISS_SAVE_INTERVAL_MS` | `saveIntervalMs` | how long after a change the collections are written; 60000, `0` only at close |
 
 The config is read only when a store uses it. A store named other than `main` reads
@@ -60,6 +62,14 @@ is logged as an error, never stops the other files, and is tried again after the
 file that cannot be read at connect is logged as an error and its collection left out; the store
 opens with the others.
 
+A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
+then; `eager` (`VECTOR_FAISS_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
+bootstrap. Its config is read and checked at bootstrap either way, and `.native` exists once it
+is open (after its first call or `await store.connect()`).
+
+The main entry exports no library: a project that has `import { faiss } from '@leyyo/vector-faiss'`
+changes it to `import { faiss } from '@leyyo/vector-faiss/sdk'`.
+
 <!-- lists:start -->
 
 ## Environment variables
@@ -68,6 +78,7 @@ opens with the others.
 | ------------------------------- | -------------------- | ---------- | ------ | ------- |
 | `VECTOR_FAISS_FOLDER`           | text \| undefined    | (optional) |        |         |
 | `VECTOR_FAISS_TIMEOUT_MS`       | integer \| undefined | (optional) |        |         |
+| `VECTOR_FAISS_EAGER`            | boolean \| undefined | (optional) |        |         |
 | `VECTOR_FAISS_SAVE_INTERVAL_MS` | integer \| undefined | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.

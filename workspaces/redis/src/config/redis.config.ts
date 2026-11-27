@@ -34,5 +34,5 @@ export class VectorRedisConfig extends CacheRedisConfig implements VectorRedisOp
    * `VECTOR_REDIS_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined') override eager: boolean | undefined = undefined;
 }

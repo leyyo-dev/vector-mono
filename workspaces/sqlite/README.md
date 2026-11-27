@@ -36,7 +36,9 @@
 # @leyyo/vector-sqlite
 
 The SQLite driver of `@leyyo/vector`, in the process, with sqlite-vec on the `node:sqlite` of
-`@leyyo/sql-sqlite`. Applications import sqlite-vec from here (`sqliteVec`).
+`@leyyo/sql-sqlite`. Applications import sqlite-vec from its `/sdk` entry (`import { sqliteVec }
+from '@leyyo/vector-sqlite/sdk'`) and never install it themselves; the main entry exports no
+library, so importing the driver loads none.
 
 ```ts
 import { VECTOR_SQLITE_CONFIG, VectorSqlite } from '@leyyo/vector-sqlite';
@@ -59,6 +61,14 @@ config of `@leyyo/sql-sqlite` under its own prefix: a key that is not set falls 
 sqlite-vec into it and closes it with itself; it never shares an attached `SqlSqlite`, which
 does not allow extensions. A `:memory:` database lives as long as the store's connection.
 
+A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
+then; `eager` (`VECTOR_SQLITE_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
+bootstrap. Its config is read and checked at bootstrap either way, and `.native` exists once it
+is open (after its first call or `await store.connect()`).
+
+The main entry exports no library: a project that has `import { sqliteVec } from
+'@leyyo/vector-sqlite'` changes it to `import { sqliteVec } from '@leyyo/vector-sqlite/sdk'`.
+
 <!-- lists:start -->
 
 ## Markers
@@ -78,6 +88,7 @@ markers with no other process.
 | `VECTOR_SQLITE_FILE`       | text                 | (required), else `SQL_SQLITE_FILE`  |        |         |
 | `VECTOR_SQLITE_FALSE`      | boolean              | (required), else `SQL_SQLITE_FALSE` |        |         |
 | `VECTOR_SQLITE_TIMEOUT_MS` | integer \| undefined | (optional)                          |        |         |
+| `VECTOR_SQLITE_EAGER`      | boolean \| undefined | (optional), else `SQL_SQLITE_EAGER` |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

@@ -50,19 +50,60 @@ class SearchService {
 ```
 
 Every driver is `Vector{Driver}` and extends `VectorBase`; its setup takes one `.configure(...)`
-(the options, or the config's token, class or an arrow returning it, read at bootstrap), an
-optional `.native(...)` with the library's own options, and `.attach()`. The name is `main` without
-one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an option of every driver
-(`VECTOR_{DRIVER}_TIMEOUT_MS`; 5 minutes by default, `0` for no limit). Each call gets an abort
+(the options, or the config's token, class or an arrow returning it, read and checked at bootstrap),
+an optional `.native(...)` with the library's own options, and `.attach()`. The name is `main`
+without one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an option of every driver
+(`VECTOR_{DRIVER}_TIMEOUT_MS`; 5 minutes by default, `0` for no limit), and so is `eager`
+(`VECTOR_{DRIVER}_EAGER`, see [When a store opens](#when-a-store-opens)). Each call gets an abort
 signal of its own (`callSignal` of a driver, with `callTimeLeftMs`), aborted when the call runs out
-of its time; a driver hands it to its library where that takes one, so the request ends too. The drivers on another Leyyo package (PostgreSQL, SQLite,
-MongoDB, Couchbase, Redis) fall back to that package's keys (secrets excepted) and share an
-attached connection with the same parameters (`dsr.5`).
+of its time; a driver hands it to its library where that takes one, so the request ends too. The
+drivers on another Leyyo package (PostgreSQL, SQLite, MongoDB, Couchbase, Redis) fall back to that
+package's keys (secrets excepted) and share an attached connection with the same parameters
+(`dsr.5`).
 
 The memory implementation is `VectorMemory`, exported from `@leyyo/vector` and, like the memory
 implementations of the other leyyo data sources, from `@leyyo/vector/testing`: it searches every record and is as strict as
 the strictest store. Distances are lower-is-closer for every driver: `cosine` is
 `1 - cosine similarity`, `euclidean` the L2 distance, `dot` the negative dot product.
+
+## When a store opens
+
+`VectorHost` reads and checks the config of every attached store at bootstrap, then opens only the
+eager ones; the others stay closed until they are used.
+
+| Store                                                                         | Opens                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| eager: `.configure({ eager: true })`, `VECTOR_{DRIVER}_EAGER`, `VECTOR_EAGER` | at bootstrap                                                           |
+| `VectorMemory`, unless `eager: false`                                         | at bootstrap                                                           |
+| any other                                                                     | on its first call (an upsert, a query, a ping, a collection call, ...) |
+
+```ts
+VectorQdrant.configure({ url, eager: true }); // opens at bootstrap
+VectorMemory.named('scratch').configure({ eager: false }); // opens on its first call
+```
+
+- A store that opens on its first call loads its driver's library then (the driver imports it with
+  `await import(...)`), so a service whose store is never used never loads it. That first call
+  pays the connect and the load, and a wrong secret or an unreachable server shows on it, not at
+  start; a wrong config still stops the start. Concurrent first calls share one open.
+- A required store whose first open fails gives that call the error of its open (the error class
+  mapped from the library's error); it is not marked down, so its next call tries to open it again.
+  An optional one (`.optional()`) is marked down, as when it fails at bootstrap: its calls fail at
+  once with `VectorUnavailableError` and it is opened again in the background. After shutdown a
+  call fails with `VectorUnavailableError` and opens nothing.
+- `VECTOR_EAGER` (`VectorConfig`, `VECTOR_CONFIG`) wins over `VECTOR_{DRIVER}_EAGER` and `eager`
+  of every store, the memory store's default included: `true` opens every store at bootstrap,
+  `false` leaves every store for its first call. Turn it on where the cost of the first call or a
+  late credential error matters more than a faster start.
+- A store not yet open is healthy: its check `vector-<name>` answers `UP` with
+  `{ connection: 'idle' }` and does not open it, so readiness never waits for it.
+- `.native` of a store that has not opened yet throws `leyyo.vector.not-open`: await
+  `store.connect()` first, read it after a first call, or make the store eager. The memory store is
+  eager by default, so its `native` reads right after the start.
+- A driver says what it does with its store in `static direction`: `outbound` for every vector
+  store, so nothing inbound may be mounted on one.
+- `VECTOR_MIGRATE_ON_START` of `@leyyo/vector-migrate` opens the stores that have migrations at
+  start (the lease and the history are their first calls); the others stay for their first call.
 
 ## Markers
 
@@ -129,25 +170,27 @@ A hook is attached at three levels (`docs/hooks.md` of leyyo/common-mono, sectio
 
 ## Optional stores
 
-Every store is required: one that cannot open at bootstrap stops the start. A store the
+Every store is required: an eager one that cannot open at bootstrap stops the start, any other
+fails its first call with the error of its open and is tried again on the next. A store the
 application can run without says so where it is defined:
 
 ```ts
 VectorQdrant.named('docs').configure(VECTOR_QDRANT_CONFIG).optional();
 ```
 
-When it cannot open, it is logged once as down (`connections` of `@leyyo/core`) and tried again in
-the background; its operations fail at once with `VectorUnavailableError` until it is back, logged
-once too. An operation that fails with `VectorUnavailableError` marks it down the same way; refused
-credentials or grants (`VectorAuthenticationError`, 500) and a call that ran out of time
-(`VectorTimeoutError`, 504) fail that call only. Its health check shows `required: false`, and `usedBy` lists the
-classes that inject it (`@InjectVector`).
+When it cannot open (at bootstrap or on its first call), it is logged once as down (`connections` of
+`@leyyo/core`) and tried again in the background; its operations fail at once with
+`VectorUnavailableError` until it is back, logged once too. An operation that fails with
+`VectorUnavailableError` marks it down the same way; refused credentials or grants
+(`VectorAuthenticationError`, 500) and a call that ran out of time (`VectorTimeoutError`, 504) fail
+that call only. Its health check shows `required: false`, and `usedBy` lists the classes that inject
+it (`@InjectVector`).
 
 ## Health and metrics
 
-`VectorHost` gives every store a non-critical health check, `vector-<name>` (`ping()`), through
-`healthChecks` of `@leyyo/core`, and `vectorMetrics` measures the operations through
-`metricFactory` of `@leyyo/core`:
+`VectorHost` gives every store a non-critical health check, `vector-<name>` (`ping()` once the store
+is open; `UP` with `{ connection: 'idle' }` before), through `healthChecks` of `@leyyo/core`, and
+`vectorMetrics` measures the operations through `metricFactory` of `@leyyo/core`:
 
 | Metric                              | Labels                       |
 | ----------------------------------- | ---------------------------- |
@@ -165,7 +208,12 @@ into these contracts; without it nothing is checked or measured. `vectorMetrics`
 
 ## Environment variables
 
-None: the package reads no environment variable.
+| Key            | Type                 | Default    | Secret | Aliases |
+| -------------- | -------------------- | ---------- | ------ | ------- |
+| `VECTOR_EAGER` | boolean \| undefined | (optional) |        |         |
+
+`VectorConfig` (`VECTOR_CONFIG`), for every vector store of the process; it wins over the same key
+of a driver's config (`VECTOR_{DRIVER}_EAGER`) and over `.configure(...)`.
 
 ## Errors
 
