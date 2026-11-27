@@ -71,6 +71,19 @@ describe('MongoDB', () => {
     assert.equal(opened.mock.calls.length, 1);
   });
 
+  test('[vector-t225] an eager root store is still shared: when it opens is no connection parameter', async () => {
+    const root = DocumentMongodb.create('app')
+      .configure({ ...NOWHERE, eager: true })
+      .attach();
+    const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    const own = vi.spyOn(DocumentMongodb.prototype, 'connect');
+    const shared = VectorMongo.create('shared').configure(NOWHERE).attach();
+    // Shared: the root is opened (the stub leaves it closed, so its client is not there yet).
+    await assert.rejects(shared.connect(), testMatch.error({ code: 'leyyo.document.not-open' }));
+    assert.equal(opened.mock.calls.length, 1);
+    assert.equal(own.mock.calls.length, 0);
+  });
+
   test('[vector-t146] several matching stores stop connect with a developer error', async () => {
     DocumentMongodb.create('one').configure(NOWHERE).attach();
     DocumentMongodb.create('two').configure(NOWHERE).attach();

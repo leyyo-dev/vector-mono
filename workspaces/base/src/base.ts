@@ -434,13 +434,13 @@ export abstract class VectorBase<
     attached: readonly R[],
     area: string,
   ): R | undefined {
-    const wanted = plain(own.$leyyo.options());
+    const wanted = this._parametersOf(own);
     const matches = attached.filter(
       (r) =>
         r.constructor === own.constructor &&
         r.$leyyo.library === undefined &&
         own.$leyyo.library === undefined &&
-        isDeepStrictEqual(plain(r.$leyyo.options()), wanted),
+        isDeepStrictEqual(this._parametersOf(r), wanted),
     );
     if (matches.length > 1) {
       throw new DeveloperError(
@@ -464,6 +464,16 @@ export abstract class VectorBase<
       });
     }
     return shared;
+  }
+
+  /**
+   * The connection parameters of a root connection, as plain data (`dsr.5.5`): its options without
+   * `eager`, which says when it opens, not where.
+   */
+  private _parametersOf(root: VectorRoot): unknown {
+    const parameters: Record<string, unknown> = { ...root.$leyyo.options() };
+    delete parameters['eager'];
+    return plain(parameters);
   }
 
   /** Whether queries take a filter; a driver whose store cannot filter sets `false`. */

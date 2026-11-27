@@ -124,6 +124,18 @@ describe('PostgreSQL', () => {
     assert.equal(other.isConnected, false);
   });
 
+  test('[vector-t223] an eager root connection is still shared: when it opens is no connection parameter', async () => {
+    // A variable, not a literal: the installed @leyyo/sql does not declare `eager` yet.
+    const eagerRoot = { ...NOWHERE, eager: true };
+    const root = SqlPostgres.create('app').configure(eagerRoot).attach();
+    const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    vi.spyOn(root, 'native', 'get').mockReturnValue({} as never);
+    const shared = VectorPostgres.create('shared').configure(NOWHERE).attach();
+    await shared.connect();
+    assert.equal(opened.mock.calls.length, 1);
+    assert.equal(shared.database, root);
+  });
+
   test('[vector-t161] several matching connections stop connect with a developer error', async () => {
     SqlPostgres.create('one').configure(NOWHERE).attach();
     SqlPostgres.create('two').configure(NOWHERE).attach();

@@ -93,6 +93,19 @@ describe('Redis', () => {
     assert.equal(root.isConnected, false);
   });
 
+  test('[vector-t224] an eager root cache connection is still shared: when it opens is no connection parameter', async () => {
+    // A variable, not a literal: the installed @leyyo/cache does not declare `eager` yet.
+    const eagerRoot = { url: 'redis://127.0.0.1:1', eager: true };
+    const root = CacheRedis.create('app').configure(eagerRoot).attach();
+    const opened = vi.spyOn(root, 'connect').mockResolvedValue();
+    const own = vi.spyOn(CacheRedis.prototype, 'connect');
+    const shared = VectorRedis.create('shared').configure({ url: 'redis://127.0.0.1:1' }).attach();
+    // Shared: the root is opened (the stub leaves it closed, so its client is not there yet).
+    await assert.rejects(shared.connect(), testMatch.error({ code: 'leyyo.cache.not-open' }));
+    assert.equal(opened.mock.calls.length, 1);
+    assert.equal(own.mock.calls.length, 0);
+  });
+
   test('[vector-t188] several matching cache connections stop connect with a developer error', async () => {
     CacheRedis.create('one').configure({ url: 'redis://127.0.0.1:1' }).attach();
     CacheRedis.create('two').configure({ url: 'redis://127.0.0.1:1' }).attach();
