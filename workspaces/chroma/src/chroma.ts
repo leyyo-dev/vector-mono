@@ -196,32 +196,36 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
   ): Promise<void> {
     const target = await native.getCollection({ name: collection });
     const ids = records.map((r) => r.id);
-    // One upsert writes every record or none, so a failure never loses the stored one. Chroma merges
-    // the metadata of a known id: a key the new record lacks is sent as `null`, which removes it.
+    // Chroma merges the metadata of a known id, and the server removes a key sent as `null`, but the
+    // client (chromadb 3.5) drops every `null` value before it sends the metadata, so no call of the
+    // library can remove one key. A known record that loses keys is deleted first; the one upsert
+    // then writes it again with its own metadata. Only these records have a window in which a
+    // failure loses them (the call fails, and an upsert again writes them); the others are written
+    // by the one upsert, every record or none.
     const known = await target.get({ ids, include: ['metadatas'] });
     const before = new Map(known.ids.map((id, index) => [id, known.metadatas[index] ?? {}]));
+    const losing = records
+      .filter((r) => this._losesKeys(before.get(r.id), r.metadata))
+      .map((r) => r.id);
+    if (losing.length > 0) {
+      await target.delete({ ids: losing });
+    }
     await target.upsert({
       ids,
       embeddings: records.map((r) => [...r.vector]),
-      metadatas: records.map((r) => this._replacing(before.get(r.id), r.metadata)) as Metadata[],
+      // `null` for a record without metadata: Chroma refuses an empty one.
+      metadatas: records.map((r) =>
+        r.metadata === undefined || Object.keys(r.metadata).length === 0 ? null : { ...r.metadata },
+      ) as Metadata[],
     });
   }
 
-  /**
-   * The metadata that replaces `before` with `after` through Chroma's merging upsert: the keys of
-   * `before` that `after` lacks as `null`. `null` for a new record without metadata, which Chroma
-   * refuses empty.
-   */
-  private _replacing(
+  /** Whether the stored metadata `before` has a key that `after` lacks. */
+  private _losesKeys(
     before: Readonly<Record<string, unknown>> | undefined,
     after: VectorMetadata | undefined,
-  ): Metadata | null {
-    const metadata: Metadata = {};
-    for (const key of Object.keys(before ?? {})) {
-      metadata[key] = null;
-    }
-    Object.assign(metadata, after);
-    return Object.keys(metadata).length === 0 ? null : metadata;
+  ): boolean {
+    return Object.keys(before ?? {}).some((key) => after?.[key] === undefined);
   }
 
   protected async fetchRecords(

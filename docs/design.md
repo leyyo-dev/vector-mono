@@ -94,7 +94,8 @@ const matches = await docs.query('articles', {
   Drivers convert what their database gives (similarities, squared L2, `1 - dot`, MongoDB's scaled
   scores).
 - **Upsert** replaces a known record with its vector and metadata; Chroma merges metadata on its
-  own upsert, so its driver deletes and adds.
+  own upsert and its client (chromadb 3.5) drops a `null` value, so no call removes one key: the
+  driver deletes a known record that loses keys, then writes every record in one upsert.
 - **Timeout.** The `timeoutMs` option fails a call with `VectorTimeoutError` after that (opening
   the connection with `VectorUnavailableError`), while the store may still finish it; 5 minutes by
   default (`dsr.10.3`), `0` for no limit. The Redis driver reads the current node-redis client of

@@ -10,6 +10,7 @@ import {
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector/testing/suite';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
+import { chroma } from '@leyyo/vector-chroma/sdk';
 
 /** The network failure of undici's fetch, as the client libraries let it through. */
 const fetchFailed = (): TypeError =>
@@ -41,47 +42,134 @@ describe('Chroma', () => {
     assert.equal(store.isConnected, false);
   });
 
-  test('[vector-t97] an upsert is one call of Chroma upsert, removing the keys a record lost', async () => {
-    const store = VectorChroma.create('upsert').configure({ host: '127.0.0.1' }).attach();
-    const calls: string[] = [];
-    let sent: unknown;
+  /** A Chroma collection that records its calls; `stored` is the metadata the server holds. */
+  const fakeCollection = (stored: Readonly<Record<string, Record<string, unknown>>>) => {
+    const calls: [string, unknown][] = [];
     const target = {
-      get: () => {
-        calls.push('get');
-        return Promise.resolve({ ids: ['a'], metadatas: [{ kind: 'old', stale: 1 }] });
+      get: (args: { ids: string[] }) => {
+        calls.push(['get', args.ids]);
+        const ids = args.ids.filter((id) => stored[id] !== undefined);
+        return Promise.resolve({ ids, metadatas: ids.map((id) => stored[id]) });
       },
       upsert: (args: unknown) => {
-        calls.push('upsert');
-        sent = args;
+        calls.push(['upsert', args]);
         return Promise.resolve();
       },
-      delete: () => {
-        calls.push('delete');
-        return Promise.resolve();
-      },
-      add: () => {
-        calls.push('add');
+      delete: (args: { ids: string[] }) => {
+        calls.push(['delete', args.ids]);
         return Promise.resolve();
       },
     };
-    const native = { getCollection: () => Promise.resolve(target) };
-    await (
+    return { calls, native: { getCollection: () => Promise.resolve(target) } };
+  };
+
+  /** Runs the driver's upsert on a fake client. */
+  const upsertOn = (native: unknown, records: readonly unknown[]): Promise<void> => {
+    const store = VectorChroma.create('upsert').configure({ host: '127.0.0.1' }).attach();
+    return (
       store as unknown as {
         upsertRecords(n: unknown, c: string, r: readonly unknown[]): Promise<void>;
       }
-    ).upsertRecords(native, 'items', [
-      { id: 'a', vector: [1, 2], metadata: { kind: 'new' } },
+    ).upsertRecords(native, 'items', records);
+  };
+
+  test('[vector-t97] an upsert that keeps every stored key is one call of Chroma upsert', async () => {
+    const { calls, native } = fakeCollection({ a: { kind: 'old' } });
+    await upsertOn(native, [
+      { id: 'a', vector: [1, 2], metadata: { kind: 'new', extra: 1 } },
       { id: 'b', vector: [3, 4] },
     ]);
-    testMatch.same(calls, ['get', 'upsert']);
-    testMatch.same(sent, {
-      ids: ['a', 'b'],
-      embeddings: [
-        [1, 2],
-        [3, 4],
+    testMatch.same(calls, [
+      ['get', ['a', 'b']],
+      [
+        'upsert',
+        {
+          ids: ['a', 'b'],
+          embeddings: [
+            [1, 2],
+            [3, 4],
+          ],
+          metadatas: [{ kind: 'new', extra: 1 }, null],
+        },
       ],
-      metadatas: [{ kind: 'new', stale: null }, null],
+    ]);
+  });
+
+  test('[vector-t226] a known record that loses metadata keys is deleted, then written by the one upsert', async () => {
+    const { calls, native } = fakeCollection({
+      a: { kind: 'old', stale: 1 },
+      b: { kind: 'old' },
+      c: { kind: 'old' },
     });
+    await upsertOn(native, [
+      { id: 'a', vector: [1, 2], metadata: { kind: 'new' } },
+      { id: 'b', vector: [3, 4], metadata: { kind: 'new' } },
+      { id: 'c', vector: [5, 6] },
+    ]);
+    testMatch.same(calls, [
+      ['get', ['a', 'b', 'c']],
+      ['delete', ['a', 'c']],
+      [
+        'upsert',
+        {
+          ids: ['a', 'b', 'c'],
+          embeddings: [
+            [1, 2],
+            [3, 4],
+            [5, 6],
+          ],
+          metadatas: [{ kind: 'new' }, { kind: 'new' }, null],
+        },
+      ],
+    ]);
+  });
+});
+
+describe('the Chroma client', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('[vector-t227] drops a null metadata value before it sends an upsert, so the driver cannot remove a key with it', async () => {
+    const bodies: string[] = [];
+    const json = (value: unknown): Response =>
+      new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', async (input: Request | string | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (request.url.endsWith('/upsert')) {
+        bodies.push(await request.text());
+        return json({});
+      }
+      if (request.url.endsWith('/pre-flight-checks')) {
+        return json({ max_batch_size: 100 });
+      }
+      return json({
+        id: '00000000-0000-0000-0000-000000000001',
+        name: 'items',
+        configuration_json: {},
+        metadata: null,
+        tenant: 't',
+        database: 'd',
+      });
+    });
+    const client = new chroma.ChromaClient({
+      host: '127.0.0.1',
+      port: 1,
+      tenant: 't',
+      database: 'd',
+    });
+    const items = await client.getCollection({ name: 'items' });
+    await items.upsert({
+      ids: ['a'],
+      embeddings: [[1, 2]],
+      metadatas: [{ kind: 'new', stale: null }],
+    });
+    // When this fails, the client sends `null` (the server removes the key with it), and the driver
+    // can go back to one upsert that sends the lost keys as `null` (vector-t226).
+    testMatch.same(
+      bodies.map((b) => JSON.parse(b) as unknown),
+      [{ ids: ['a'], embeddings: [[1, 2]], metadatas: [{ kind: 'new' }] }],
+    );
   });
 });
 
