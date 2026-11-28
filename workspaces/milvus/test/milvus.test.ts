@@ -95,7 +95,7 @@ describe('config', () => {
 
   test('[vector-t140] reads VECTOR_MILVUS_*, and VECTOR_MILVUS_<NAME>_* for a named store', () => {
     vi.stubEnv('VECTOR_MILVUS_ADDRESS', 'milvus:19530');
-    vi.stubEnv('VECTOR_MILVUS_USERNAME', 'yelmer');
+    vi.stubEnv('VECTOR_MILVUS_USERNAME', 'leyyo');
     vi.stubEnv('VECTOR_MILVUS_PASSWORD', 'secret');
     vi.stubEnv('VECTOR_MILVUS_DATABASE', 'docs');
     vi.stubEnv('VECTOR_MILVUS_SSL', 'true');
@@ -106,7 +106,7 @@ describe('config', () => {
     config.load({ sources: [envSource()] });
     testMatch.like(main.$leyyo.options(), {
       address: 'milvus:19530',
-      username: 'yelmer',
+      username: 'leyyo',
       password: 'secret',
       database: 'docs',
       ssl: true,
