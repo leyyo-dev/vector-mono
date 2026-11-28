@@ -20,6 +20,7 @@ import { VectorQuotaError } from './vector-quota.error.ts';
 import { VectorTimeoutError } from './vector-timeout.error.ts';
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectorHooks, type VectorHook } from './hooks.ts';
+import type { VectorConnectionScope } from './vector-connection-scope.ts';
 import { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 import { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 import { vectorMetrics, type VectorOperation } from './metrics.ts';
@@ -144,6 +145,13 @@ export interface VectorOptions {
    * `VECTOR_EAGER` wins over it.
    */
   readonly eager?: boolean | undefined;
+  /**
+   * How long the client of the store lives: `process` (default), one client for the process;
+   * `request`, one client per request, only on a driver that runs per request
+   * (`connectionScopes`), else a developer error (`leyyo.vector.unsupported-scope`). Given in code
+   * only: no driver config reads it, as it follows the runtime, not the deployment.
+   */
+  readonly connectionScope?: VectorConnectionScope | undefined;
 }
 
 /** A connection of another repo's driver that a vector driver builds on (`dsr.5`). */
@@ -217,6 +225,8 @@ const callScope = new AsyncLocalStorage<CallScope>();
 const DEFAULT_TIMEOUT_MS = 300_000;
 /** The longest time `setTimeout` waits (about 24.8 days); a longer one fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
+/** The scopes of a driver that opens one client for the process. */
+const PROCESS_SCOPE: readonly VectorConnectionScope[] = Object.freeze(['process']);
 const ONE_VALUE: readonly VectorFilterOp[] = ['eq', 'not-eq', 'gt', 'gte', 'lt', 'lte'];
 const NUMBER_ONLY: readonly VectorFilterOp[] = ['gt', 'gte', 'lt', 'lte'];
 
@@ -298,8 +308,9 @@ export abstract class VectorBase<
 
   /**
    * Takes the driver, the name, where the settings come from, what `.native(...)` gave and the
-   * connection's own hooks (`.hook(...)` of its setup).
-   * @throws {DeveloperError} `leyyo.vector.invalid-name`.
+   * connection's own hooks (`.hook(...)` of its setup). Options given in code are checked here; a
+   * config when it is read.
+   * @throws {DeveloperError} `leyyo.vector.invalid-name`, `leyyo.vector.unsupported-scope`.
    */
   protected constructor(
     tech: string,
@@ -321,6 +332,9 @@ export abstract class VectorBase<
     this._vectorSettings = settings;
     this._vectorLibrary = library;
     this._vectorHooks = hooks;
+    if ('options' in settings) {
+      this._checkScope(settings.options);
+    }
   }
 
   /**
@@ -347,16 +361,50 @@ export abstract class VectorBase<
   /**
    * The options, resolved once: those given in code, or the values of the config, read after the
    * config is loaded. Drivers read them when they open.
-   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.vector.wrong-config`.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.vector.wrong-config`,
+   * `leyyo.vector.unsupported-scope`.
    */
   protected resolved(): O {
     if (this._vectorResolved === undefined) {
       const read = sourceSettings.read(this._vectorSettings, { area: 'vector', name: this.name });
       const options = 'options' in read ? read.options : this.toOptions(read.config);
       this.checkLimitOption('timeoutMs', options.timeoutMs);
+      if (!('options' in read)) {
+        // Options in code were checked at attach; a driver may turn the config's values.
+        this._checkScope(options);
+      }
       this._vectorResolved = options;
     }
     return this._vectorResolved;
+  }
+
+  /**
+   * Refuses a `connectionScope` the driver does not run.
+   * @throws {DeveloperError} `leyyo.vector.unsupported-scope`.
+   */
+  private _checkScope(options: O): void {
+    const scope = this._scopeOf(options);
+    if (this.connectionScopes.includes(scope)) {
+      return;
+    }
+    const driver = this.constructor.name;
+    throw new DeveloperError(
+      'leyyo.vector.unsupported-scope',
+      `${driver} (${this.name}) does not run with the connection scope ${scope}`,
+      {
+        store: this.name,
+        driver,
+        scope,
+        scopes: [...this.connectionScopes],
+        hint: 'A client per request is for runtimes that forbid reusing a socket across requests (Cloudflare Workers); the drivers of Node.js open one client for the process.',
+        fix: `Leave connectionScope out of the options of ${driver} (process), or use a driver that runs per request.`,
+      },
+    );
+  }
+
+  /** The `connectionScope` of the options; `process` without it. */
+  private _scopeOf(options: O): VectorConnectionScope {
+    return options.connectionScope ?? 'process';
   }
 
   /**
@@ -483,7 +531,10 @@ export abstract class VectorBase<
   readonly metrics: readonly VectorMetric[] = VectorMetricItems;
 
   /**
-   * The client of the driver's library, for what Leyyo does not offer.
+   * The client of the driver's library, for what Leyyo does not offer. With `connectionScope`
+   * `process` it is one object for the process; with `request` it may be the client of the
+   * current request only: read it where it is used, never keep it in a field or across requests
+   * (Workers refuse a socket of another request).
    * @throws {DeveloperError} `leyyo.vector.not-open` before the connection is open.
    */
   get native(): N {
@@ -499,6 +550,24 @@ export abstract class VectorBase<
       );
     }
     return this.clientOf(this._native);
+  }
+
+  /**
+   * How long the client of the store lives: `process` (default), one client opened once and shared
+   * by every call until shutdown, so `native` is the same object for every call; `request`, one
+   * client per request (an edge driver), so `native` belongs to the request that reads it and is
+   * never kept beyond it. Read from the options, so after the config is loaded for a config source.
+   */
+  get connectionScope(): VectorConnectionScope {
+    return this._scopeOf(this.resolved());
+  }
+
+  /**
+   * The connection scopes the driver runs: `process` only; a driver that opens a client per
+   * request adds `request`. Asked while the store is built, so a getter, never a field.
+   */
+  protected get connectionScopes(): readonly VectorConnectionScope[] {
+    return PROCESS_SCOPE;
   }
 
   /** Whether the connection is open. */

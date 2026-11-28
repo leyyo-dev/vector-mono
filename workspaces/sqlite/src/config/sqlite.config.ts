@@ -25,5 +25,5 @@ export class VectorSqliteConfig extends SqlSqliteConfig implements VectorSqliteO
    * `VECTOR_SQLITE_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined') override eager: boolean | undefined = undefined;
 }

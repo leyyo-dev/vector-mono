@@ -49,5 +49,9 @@ export {
 export { VectorFieldTypeItems, type VectorFieldType } from './vector-field-type.ts';
 export { VectorFilterOpItems, type VectorFilterOp } from './vector-filter-op.ts';
 export { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
+export {
+  VectorConnectionScopeItems,
+  type VectorConnectionScope,
+} from './vector-connection-scope.ts';
 export type { VectorHook } from './hooks.ts';
 export type { SecretDigest, SourceClosed, SourceOpened } from '@leyyo/core';
