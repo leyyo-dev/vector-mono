@@ -54,7 +54,8 @@ Every driver is `Vector{Driver}` and extends `VectorBase`; its setup takes one `
 an optional `.native(...)` with the library's own options, and `.attach()`. The name is `main`
 without one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an option of every driver
 (`VECTOR_{DRIVER}_TIMEOUT_MS`; 5 minutes by default, `0` for no limit), and so is `eager`
-(`VECTOR_{DRIVER}_EAGER`, see [When a store opens](#when-a-store-opens)). Each call gets an abort
+(`VECTOR_{DRIVER}_EAGER`, see [When a store opens](#when-a-store-opens)), and `connectionScope`
+(in code only, see [Connection scope](#connection-scope)). Each call gets an abort
 signal of its own (`callSignal` of a driver, with `callTimeLeftMs`), aborted when the call runs out
 of its time; a driver hands it to its library where that takes one, so the request ends too. The
 drivers on another Leyyo package (PostgreSQL, SQLite, MongoDB, Couchbase, Redis) fall back to that
@@ -104,6 +105,25 @@ VectorMemory.named('scratch').configure({ eager: false }); // opens on its first
   store, so nothing inbound may be mounted on one.
 - `VECTOR_MIGRATE_ON_START` of `@leyyo/vector-migrate` opens the stores that have migrations at
   start (the lease and the history are their first calls); the others stay for their first call.
+
+### Connection scope
+
+`connectionScope` of the options (`VectorOptions`, a `VectorConnectionScope`) says how long the
+client lives: `process` (the default) opens it once (at bootstrap when a store is eager, else on its
+first call) and shares it with every call until shutdown, so `native` is one object for the process.
+`request` is for runtimes that forbid reusing a socket across requests (Cloudflare Workers): one
+client per request, so `native` belongs to the request that reads it and is never kept in a field or
+across requests. `store.connectionScope` tells the scope, once the config is loaded for a store that
+reads its config.
+
+- It is given in code only (`.configure({ connectionScope })`): no driver config reads it, since it
+  follows the runtime, not the deployment.
+- Every driver runs `process` only today, `VectorMemory` included. `request` on one is the developer
+  error `leyyo.vector.unsupported-scope`, never ignored: at `.attach()` for options in code, or at
+  start when a driver turns the values of its config into options that ask for it. A driver that
+  runs per request adds `request` to its `connectionScopes`.
+- The scope does not change when a store opens: a `process` store is still left for its first call
+  unless it is eager.
 
 ## Markers
 
@@ -232,33 +252,35 @@ The error classes the package defines.
 
 The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
 
-| Code                               | Message                                                      |
-| ---------------------------------- | ------------------------------------------------------------ |
-| `leyyo.vector.ambiguous-share`     | Several connections have the parameters of this vector store |
-| `leyyo.core.setup.attached`        | This vector setup is already attached; create a new one      |
-| `leyyo.vector.duplicate-name`      | A vector store of this name is already attached              |
-| `leyyo.vector.invalid-collection`  | A collection name is snake_case, 3 to 45 characters          |
-| `leyyo.vector.invalid-id`          | An id is a text of 1 to ${String(MAX_ID)} characters         |
-| `leyyo.vector.invalid-marker-key`  | Invalid marker key: ${key}                                   |
-| `leyyo.vector.invalid-name`        | A vector store name is kebab-case                            |
-| `leyyo.vector.invalid-query`       | Invalid query: ${reason}                                     |
-| `leyyo.vector.invalid-record`      | A record id is given twice                                   |
-| `leyyo.vector.invalid-spec`        | Invalid collection spec: ${reason}                           |
-| `leyyo.vector.missing-options`     | A vector setup needs .configure(...) before .attach()        |
-| `leyyo.vector.no-compare-and-set`  | ${tech} (${name}) cannot write a marker atomically           |
-| `leyyo.vector.no-filter`           | This vector store cannot filter                              |
-| `leyyo.vector.not-found`           | No vector store of this name                                 |
-| `leyyo.vector.not-open`            | The native client exists once the connection is open         |
-| `leyyo.core.setup.repeated-option` | .${method}() can be called once on a vector setup            |
-| `leyyo.vector.unsupported-metric`  | This vector store has no collections of this metric          |
-| `leyyo.vector.wrong-class`         | The vector store of this name is of another class            |
+| Code                               | Message                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| `leyyo.vector.ambiguous-share`     | Several connections have the parameters of this vector store             |
+| `leyyo.core.setup.attached`        | This vector setup is already attached; create a new one                  |
+| `leyyo.vector.duplicate-name`      | A vector store of this name is already attached                          |
+| `leyyo.vector.invalid-collection`  | A collection name is snake_case, 3 to 45 characters                      |
+| `leyyo.vector.invalid-id`          | An id is a text of 1 to ${String(MAX_ID)} characters                     |
+| `leyyo.vector.invalid-marker-key`  | Invalid marker key: ${key}                                               |
+| `leyyo.vector.invalid-name`        | A vector store name is kebab-case                                        |
+| `leyyo.vector.invalid-query`       | Invalid query: ${reason}                                                 |
+| `leyyo.vector.invalid-record`      | A record id is given twice                                               |
+| `leyyo.vector.invalid-spec`        | Invalid collection spec: ${reason}                                       |
+| `leyyo.vector.missing-options`     | A vector setup needs .configure(...) before .attach()                    |
+| `leyyo.vector.no-compare-and-set`  | ${tech} (${name}) cannot write a marker atomically                       |
+| `leyyo.vector.no-filter`           | This vector store cannot filter                                          |
+| `leyyo.vector.not-found`           | No vector store of this name                                             |
+| `leyyo.vector.not-open`            | The native client exists once the connection is open                     |
+| `leyyo.core.setup.repeated-option` | .${method}() can be called once on a vector setup                        |
+| `leyyo.vector.unsupported-metric`  | This vector store has no collections of this metric                      |
+| `leyyo.vector.unsupported-scope`   | ${driver} (${this.name}) does not run with the connection scope ${scope} |
+| `leyyo.vector.wrong-class`         | The vector store of this name is of another class                        |
 
 ## Literals
 
-| Type              | List                   | Values                                                   |
-| ----------------- | ---------------------- | -------------------------------------------------------- |
-| `VectorFieldType` | `VectorFieldTypeItems` | `string`, `number`, `boolean`                            |
-| `VectorFilterOp`  | `VectorFilterOpItems`  | `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte`, `in`, `not-in` |
-| `VectorMetric`    | `VectorMetricItems`    | `cosine`, `euclidean`, `dot`                             |
+| Type                    | List                         | Values                                                   |
+| ----------------------- | ---------------------------- | -------------------------------------------------------- |
+| `VectorConnectionScope` | `VectorConnectionScopeItems` | `process`, `request`                                     |
+| `VectorFieldType`       | `VectorFieldTypeItems`       | `string`, `number`, `boolean`                            |
+| `VectorFilterOp`        | `VectorFilterOpItems`        | `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte`, `in`, `not-in` |
+| `VectorMetric`          | `VectorMetricItems`          | `cosine`, `euclidean`, `dot`                             |
 
 <!-- lists:end -->

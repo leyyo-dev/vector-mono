@@ -516,11 +516,15 @@ export abstract class VectorBase<
 
   /**
    * The connection parameters of a root connection, as plain data (`dsr.5.5`): its options without
-   * `eager`, which says when it opens, not where.
+   * `eager`, which says when it opens, not where, and with `connectionScope` `process` taken as the
+   * default it is, so a root that names it still matches one that leaves it out (sql-22).
    */
   private _parametersOf(root: VectorRoot): unknown {
     const parameters: Record<string, unknown> = { ...root.$leyyo.options() };
     delete parameters['eager'];
+    if (parameters['connectionScope'] === 'process') {
+      delete parameters['connectionScope'];
+    }
     return plain(parameters);
   }
 

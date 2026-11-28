@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-postgres",
-  "version": "2.0.13",
+  "version": "2.0.14",
   "description": "The PostgreSQL (pgvector) driver of the Leyyo vector base, on pg through @leyyo/sql-postgres",
   "keywords": [
     "leyyo",
