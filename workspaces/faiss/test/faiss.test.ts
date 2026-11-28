@@ -1,8 +1,16 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { afterAll, afterEach, describe, test, vi } from 'vitest';
+import { afterAll, afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
-import { config, DeveloperError, envSource, logger, registry, Sealed } from '@leyyo/core';
+import {
+  backgroundWork,
+  config,
+  DeveloperError,
+  envSource,
+  logger,
+  registry,
+  Sealed,
+} from '@leyyo/core';
 import {
   VectorDatabaseError,
   VectorQueryError,
@@ -122,6 +130,26 @@ describe('Faiss', () => {
     await reopened.connect();
     assert.equal(await reopened.count('docs'), 0);
     await reopened.close();
+    await store.close();
+  });
+
+  test('[vector-t233] the planned write is deferred work, so the stop of the application waits for it', async () => {
+    const own = vitestKit.tempFolder({});
+    const defer = vi.spyOn(backgroundWork, 'defer');
+    onTestFinished(() => {
+      defer.mockRestore();
+    });
+    const store = VectorFaiss.create('deferred')
+      .configure({ folder: own.path, saveIntervalMs: 20 })
+      .attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+    await vi.waitFor(() => {
+      assert.equal(defer.mock.calls.length > 0, true);
+    });
+    await backgroundWork.settle();
+    assert.equal(existsSync(own.pathOf('docs.json')), true);
     await store.close();
   });
 

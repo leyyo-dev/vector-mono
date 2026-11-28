@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BaseError, logger, type HookSet } from '@leyyo/core';
+import { backgroundWork, BaseError, logger, type HookSet, type StopWork } from '@leyyo/core';
 import type faiss from 'faiss-node';
 import {
   VectorQueryError,
@@ -72,7 +72,8 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   /** The collections changed since they were last written. */
   private readonly _dirty = new Set<string>();
   /** The write after a change, while it waits. */
-  private _timer: NodeJS.Timeout | undefined;
+  /** Cancels the planned write; `undefined` when none waits. */
+  private _cancelFlush: StopWork | undefined;
   /** The writes running, one after the other. */
   private _saving: Promise<void> = Promise.resolve();
 
@@ -138,8 +139,8 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   }
 
   protected async shut(native: FaissData): Promise<void> {
-    clearTimeout(this._timer);
-    this._timer = undefined;
+    this._cancelFlush?.();
+    this._cancelFlush = undefined;
     this._dirty.clear();
     if (this._data === native) {
       this._data = undefined;
@@ -168,15 +169,16 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   /** Starts the wait for the next write, unless one waits already or writes run only at close. */
   private _schedule(): void {
     const interval = this.resolved().saveIntervalMs ?? VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS;
-    if (this._timer !== undefined || !(interval > 0) || this._dirty.size === 0) {
+    if (this._cancelFlush !== undefined || !(interval > 0) || this._dirty.size === 0) {
       return;
     }
-    this._timer = setTimeout(() => {
-      this._timer = undefined;
-      void this._flush();
-    }, interval);
-    // A store that waits to write never keeps the process alive; close writes the rest.
-    this._timer.unref();
+    // On `backgroundWork` of `@leyyo/core`: a store that waits to write never keeps the process
+    // alive (close writes the rest), and the write is deferred work the application's stop waits
+    // for.
+    this._cancelFlush = backgroundWork.retryLater('leyyo.vector.faiss.flush', interval, () => {
+      this._cancelFlush = undefined;
+      backgroundWork.defer(this._flush());
+    });
   }
 
   /** Writes the changed collections, after the writes that run; never rejects. */

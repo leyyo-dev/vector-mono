@@ -60,7 +60,9 @@ Every collection is an exact flat index, built again on the first query after a 
 no filters, so queries take none. With a folder, the collections are read at connect, the changed
 ones written `saveIntervalMs` after a change (a minute by default, so a crash or a kill loses at
 most the writes of that time; `0` writes only at close), and all of them written at close, each to
-a temporary file renamed over the old one, so a crash never leaves half a file. A write that fails
+a temporary file renamed over the old one, so a crash never leaves half a file. The planned write
+waits on `backgroundWork` of `@leyyo/core` (it never keeps the process alive) and runs as deferred
+work, so the stop of the application waits for a write still going. A write that fails
 is logged as an error, never stops the other files, and is tried again after the next interval. A
 file that cannot be read at connect is logged as an error and its collection left out; the store
 opens with the others.
