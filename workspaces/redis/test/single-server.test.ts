@@ -9,8 +9,8 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 /** A server nobody listens on. */
 const NOWHERE = 'redis://127.0.0.1:1';
 
-// The servers that are not single ones: a Redis Cluster node (my-redis-cluster) and Twemproxy
-// (my-twemproxy); each test runs when its URL is set.
+// The servers that are not single ones: a Redis Cluster node (ly-redis-cluster) and Twemproxy
+// (ly-twemproxy); each test runs when its URL is set.
 const env = testTool.envOf('CACHE_REDIS');
 const clusterUrl = env['clusterUrl'];
 const proxyUrl = env['proxyUrl'];

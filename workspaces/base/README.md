@@ -59,8 +59,10 @@ without one; another name reads `VECTOR_{DRIVER}_{NAME}_*`. `timeoutMs` is an op
 signal of its own (`callSignal` of a driver, with `callTimeLeftMs`), aborted when the call runs out
 of its time; a driver hands it to its library where that takes one, so the request ends too. The
 drivers on another Leyyo package (PostgreSQL, SQLite, MongoDB, Couchbase, Redis) fall back to that
-package's keys (secrets excepted) and share an attached connection with the same parameters
-(`dsr.5`).
+package's keys (secrets excepted); PostgreSQL, MongoDB, Couchbase and Redis also share an attached
+connection with the same parameters (`dsr.5`), while SQLite always opens a connection of its own
+(with extensions allowed, to load sqlite-vec); naming `connectionScope: 'process'` (the default) on one side only is no other
+parameter, so that connection is still shared.
 
 The memory implementation is `VectorMemory`, exported from `@leyyo/vector` and, like the memory
 implementations of the other leyyo data sources, from `@leyyo/vector/testing`: it searches every record and is as strict as

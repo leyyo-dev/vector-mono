@@ -153,8 +153,9 @@ opens, a store shares an attached connection with the same parameters, or opens 
 
 - One pool per server, whatever layer uses it.
 - The vector store's `opened` hook names the shared connection in `sharedWith`.
+- Naming the default `connectionScope: 'process'` on one side still shares the connection.
 
-**vector-u15**
+**vector-u15** vector-t223
 
 ## LangChain retrievers on any store (2026-11-07)
 

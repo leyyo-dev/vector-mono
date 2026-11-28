@@ -104,17 +104,18 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - The memory implementation of the base (`prv.6.8`) is `VectorMemory`; the shared suite of
   `@leyyo/vector/testing/suite` (`vectorSuite`) runs against it, and every driver runs it too. The
   in-process drivers (LanceDB, Faiss, SQLite) run it always; the others when their own keys are
-  set (`dsr.7.1`). The values are in the "Env" blocks of `~/projects/manage/docker/README.md`:
+  set (`dsr.7.1`). The values are in the "Env" blocks of the leyyo catalog (`test-containers/README.md` of
+  leyyo/docker-compose; Couchbase over `couchbase://127.0.0.1:41210?network=external`):
   | Keys                                                          | Local container       |
   | ------------------------------------------------------------- | --------------------- |
-  | `VECTOR_QDRANT_URL`                                           | `my-qdrant`           |
-  | `VECTOR_CHROMA_HOST`, `_PORT`                                 | `my-chroma`           |
-  | `VECTOR_POSTGRES_*` (or `SQL_POSTGRES_*`), with pgvector      | `my-pgvector`         |
-  | `VECTOR_WEAVIATE_HTTP_HOST`, `_HTTP_PORT`, `_GRPC_PORT`       | `my-weaviate`         |
-  | `VECTOR_REDIS_URL` (Redis 8)                                  | `my-redis`            |
-  | `VECTOR_MONGO_URL`, `_DATABASE` (Atlas Vector Search)         | `my-mongo-atlas`      |
-  | `VECTOR_MILVUS_ADDRESS`                                       | `my-milvus`           |
-  | `VECTOR_COUCHBASE_*` (or `DOCUMENT_COUCHBASE_*`), Couchbase 8 | `my-couchbase`        |
+  | `VECTOR_QDRANT_URL`                                           | `ly-qdrant`           |
+  | `VECTOR_CHROMA_HOST`, `_PORT`                                 | `ly-chroma`           |
+  | `VECTOR_POSTGRES_*` (or `SQL_POSTGRES_*`), with pgvector      | `ly-pgvector`         |
+  | `VECTOR_WEAVIATE_HTTP_HOST`, `_HTTP_PORT`, `_GRPC_PORT`       | `ly-weaviate`         |
+  | `VECTOR_REDIS_URL` (Redis 8)                                  | `ly-redis`            |
+  | `VECTOR_MONGO_URL`, `_DATABASE` (Atlas Vector Search)         | `ly-mongo-atlas`      |
+  | `VECTOR_MILVUS_ADDRESS`                                       | `ly-milvus`           |
+  | `VECTOR_COUCHBASE_*` (or `DOCUMENT_COUCHBASE_*`), Couchbase 8 | `ly-couchbase`        |
   | `VECTOR_PINECONE_API_KEY`                                     | none: Pinecone itself |
   | `VECTOR_AWS_BUCKET`, with AWS credentials and region          | none: S3 Vectors      |
 
