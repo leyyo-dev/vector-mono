@@ -45,6 +45,8 @@ npm install --save-dev vitest @leyyo/vector-testing
 
 ```ts
 import { vectorSuite } from '@leyyo/vector-testing';
+
+vectorSuite(2, { attach });
 ```
 
 It is a test package: a dev dependency of tests only, never a dependency of production code, so
@@ -53,4 +55,8 @@ need no Vitest (memory drivers and helpers) stay in `@leyyo/vector/testing`.
 
 ## Exports
 
-- `vectorSuite`
+- `vectorSuite`: the behaviour every vector driver must have; it works on collections of its own, drops them and closes the store at the end.
+
+Types:
+
+- `VectorSuiteTarget`: what the suite runs on.
