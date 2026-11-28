@@ -318,6 +318,10 @@ refused at attach, or at start when the options come from a config, never ignore
 **vector-e231** vector-t229 — A driver that lists `request` in its `connectionScopes` runs per
 request, and a store of that scope still opens on its first call.
 
+**vector-d232** vector-t229 — `eager` with `connectionScope: 'request'`: refused
+(`leyyo.vector.eager-request`), the option at attach, or `VECTOR_EAGER=true` at start; never
+ignored.
+
 ## At parity with NestJS
 
 - **The library's own client.** `native` gives the library's client, as a hand-written provider
