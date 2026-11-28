@@ -52,7 +52,7 @@ describe('setup', () => {
     );
     assert.equal(
       testTool.codeOf(() => FakeStore.create('b').configure('leyyo.x.Config').attach()),
-      'leyyo.vector.no-config',
+      'leyyo.core.config.no-config',
     );
     const db = FakeStore.create('c').configure({ timeoutMs: 5 }).attach();
     testMatch.same(db.options, { timeoutMs: 5 });
@@ -61,13 +61,13 @@ describe('setup', () => {
   test('[vector-t214] a setup whose attach failed reports its own error at the start, not as attached', () => {
     assert.equal(
       testTool.codeOf(() => FakeStore.create('d').configure('leyyo.x.Config').attach()),
-      'leyyo.vector.no-config',
+      'leyyo.core.config.no-config',
     );
     assert.equal(
       testTool.codeOf(() => {
         vectors.$leyyo.verify();
       }),
-      'leyyo.vector.no-config',
+      'leyyo.core.config.no-config',
     );
   });
 });

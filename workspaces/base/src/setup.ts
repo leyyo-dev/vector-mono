@@ -35,7 +35,7 @@ export interface VectorSetupLeyyo<D extends VectorBase> {
   /**
    * Creates the connection without adding it to the pool, for a package that owns it: no
    * `attachGuard`, no name in `vectors`; the package opens and closes it.
-   * @throws {DeveloperError} `leyyo.vector.missing-options`, `leyyo.vector.no-config`,
+   * @throws {DeveloperError} `leyyo.vector.missing-options`, `leyyo.core.config.no-config`,
    * `leyyo.core.setup.attached`.
    */
   build(): D;
@@ -141,7 +141,7 @@ export class VectorSetup<D extends VectorBase, O extends object, C extends objec
    * when it is eager.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.vector.missing-options` without
-   * `.configure(...)`, `leyyo.vector.no-config`, `leyyo.core.setup.attached`,
+   * `.configure(...)`, `leyyo.core.config.no-config`, `leyyo.core.setup.attached`,
    * `leyyo.vector.duplicate-name` and the checks of the connection.
    */
   attach(): D {

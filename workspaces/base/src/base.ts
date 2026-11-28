@@ -150,6 +150,8 @@ export interface VectorOptions {
    * `request`, one client per request, only on a driver that runs per request
    * (`connectionScopes`), else a developer error (`leyyo.vector.unsupported-scope`). Given in code
    * only: no driver config reads it, as it follows the runtime, not the deployment.
+   * It never opens at start: with `eager: true` or `VECTOR_EAGER=true` the request scope is a
+   * developer error (`leyyo.vector.eager-request`).
    */
   readonly connectionScope?: VectorConnectionScope | undefined;
 }
@@ -310,7 +312,8 @@ export abstract class VectorBase<
    * Takes the driver, the name, where the settings come from, what `.native(...)` gave and the
    * connection's own hooks (`.hook(...)` of its setup). Options given in code are checked here; a
    * config when it is read.
-   * @throws {DeveloperError} `leyyo.vector.invalid-name`, `leyyo.vector.unsupported-scope`.
+   * @throws {DeveloperError} `leyyo.vector.invalid-name`, `leyyo.vector.unsupported-scope`,
+   * `leyyo.vector.eager-request`.
    */
   protected constructor(
     tech: string,
@@ -346,9 +349,10 @@ export abstract class VectorBase<
       options: () => this.resolved(),
       library: this._vectorLibrary,
       isEager: () =>
-        this._areaSettings()?.eager ??
-        (this.resolved().eager ?? (this.constructor as { defaultEager?: boolean }).defaultEager) ===
-          true,
+        !this._isPerRequest(this._areaSettings()?.eager) &&
+        (this._areaSettings()?.eager ??
+          (this.resolved().eager ??
+            (this.constructor as { defaultEager?: boolean }).defaultEager) === true),
     };
     return this._vectorLeyyo;
   }
@@ -361,8 +365,9 @@ export abstract class VectorBase<
   /**
    * The options, resolved once: those given in code, or the values of the config, read after the
    * config is loaded. Drivers read them when they open.
-   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.vector.wrong-config`,
-   * `leyyo.vector.unsupported-scope`.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.core.config.wrong-config`,
+   * `leyyo.vector.unsupported-scope`,
+   * `leyyo.vector.eager-request`.
    */
   protected resolved(): O {
     if (this._vectorResolved === undefined) {
@@ -379,12 +384,15 @@ export abstract class VectorBase<
   }
 
   /**
-   * Refuses a `connectionScope` the driver does not run.
-   * @throws {DeveloperError} `leyyo.vector.unsupported-scope`.
+   * Refuses a `connectionScope` the driver does not run, and `eager: true` with the request scope.
+   * @throws {DeveloperError} `leyyo.vector.unsupported-scope`, `leyyo.vector.eager-request`.
    */
   private _checkScope(options: O): void {
     const scope = this._scopeOf(options);
     if (this.connectionScopes.includes(scope)) {
+      if (scope === 'request' && (options as { readonly eager?: boolean }).eager === true) {
+        this._refuseEagerRequest('eager: true');
+      }
       return;
     }
     const driver = this.constructor.name;
@@ -405,6 +413,40 @@ export abstract class VectorBase<
   /** The `connectionScope` of the options; `process` without it. */
   private _scopeOf(options: O): VectorConnectionScope {
     return options.connectionScope ?? 'process';
+  }
+
+  /**
+   * Whether the store has the request scope, so nothing opens it at start: its client opens per
+   * request.
+   * @throws {DeveloperError} `leyyo.vector.eager-request` when `VECTOR_EAGER` (`area`) turns it on.
+   */
+  private _isPerRequest(area: boolean | undefined): boolean {
+    if (this._scopeOf(this.resolved()) !== 'request') {
+      return false;
+    }
+    if (area === true) {
+      this._refuseEagerRequest('VECTOR_EAGER=true');
+    }
+    return true;
+  }
+
+  /**
+   * Refuses to open a store with the request scope at start.
+   * @throws {DeveloperError} `leyyo.vector.eager-request`.
+   */
+  private _refuseEagerRequest(given: string): never {
+    const driver = this.constructor.name;
+    throw new DeveloperError(
+      'leyyo.vector.eager-request',
+      `${driver} (${this.name}) opens a client per request and cannot open at start (${given})`,
+      {
+        store: this.name,
+        driver,
+        given,
+        hint: 'With connectionScope request the client opens for each request and closes after it; at start there is no request, so the store cannot be eager.',
+        fix: `Leave eager out of the options of the "${this.name}" store (or set it false) and unset VECTOR_EAGER and VECTOR_<DRIVER>_EAGER, or use connectionScope process.`,
+      },
+    );
   }
 
   /**
