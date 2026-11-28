@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/vector-chroma",
-  "version": "2.0.13",
+  "version": "2.0.14",
   "description": "The Chroma driver of the Leyyo vector base, on chromadb",
   "keywords": [
     "leyyo",
     "vector",
     "database",
     "chroma",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

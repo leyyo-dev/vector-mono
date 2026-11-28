@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/vector-langchain",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "LangChain vector stores over the Leyyo vector stores, on @langchain/core",
   "keywords": [
     "leyyo",
     "vector",
     "database",
     "langchain",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

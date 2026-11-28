@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/vector-qdrant",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "The Qdrant driver of the Leyyo vector base, on @qdrant/js-client-rest",
   "keywords": [
     "leyyo",
     "vector",
     "database",
     "qdrant",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

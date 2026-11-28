@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/vector-lance",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "The LanceDB driver of the Leyyo vector base, in process, on @lancedb/lancedb",
   "keywords": [
     "leyyo",
     "vector",
     "database",
     "lancedb",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

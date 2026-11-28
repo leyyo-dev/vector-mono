@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/vector-weaviate",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "The Weaviate driver of the Leyyo vector base, on weaviate-client",
   "keywords": [
     "leyyo",
     "vector",
     "database",
     "weaviate",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-migrate",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "Migrations and seeds of the vector stores of @leyyo/vector: steps in code under a lease marker, or from one task where the store has no markers",
   "keywords": [
     "leyyo",
@@ -9,6 +9,7 @@
     "migration",
     "seed",
     "embedding",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"
