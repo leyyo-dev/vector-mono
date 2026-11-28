@@ -5,7 +5,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentMongodb, type DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_MONGO_CONFIG, VectorMongo } from '@leyyo/vector-mongo';
 
 // Runs against a MongoDB with vector search (Atlas, `mongodb/mongodb-atlas-local`) when

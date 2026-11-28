@@ -6,7 +6,7 @@ import { documents } from '@leyyo/document';
 import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
 import { couchbase } from '@leyyo/document-couchbase/sdk';
 import { VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';
 
 // Runs against Couchbase 8 when VECTOR_COUCHBASE_URL (or DOCUMENT_COUCHBASE_URL) is set, with

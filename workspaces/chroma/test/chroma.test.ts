@@ -8,7 +8,7 @@ import {
   VectorTimeoutError,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
 import { chroma } from '@leyyo/vector-chroma/sdk';
 

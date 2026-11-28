@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { VectorQueryError, VectorTimeoutError, vectors } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_LANCE_CONFIG, VectorLance, VectorLanceConfig } from '@leyyo/vector-lance';
 import { testKit } from '@leyyo/test';
 

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-sqlite",
-  "version": "2.0.12",
+  "version": "2.0.13",
   "description": "The SQLite (sqlite-vec) driver of the Leyyo vector base, in process, on node:sqlite through @leyyo/sql-sqlite",
   "keywords": [
     "leyyo",
@@ -69,9 +69,10 @@
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.112",
-    "@leyyo/vector": "*",
     "@leyyo/sql": "^2.0.0",
-    "@leyyo/sql-sqlite": "^2.0.0"
+    "@leyyo/sql-sqlite": "^2.0.0",
+    "@leyyo/vector": "*",
+    "@leyyo/vector-testing": "*"
   },
   "dependencies": {
     "sqlite-vec": "^0.1.9"

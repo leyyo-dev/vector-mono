@@ -13,7 +13,7 @@ import {
   vectors,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_REDIS_CONFIG, VectorRedis, VectorRedisConfig } from '@leyyo/vector-redis';
 
 // Runs when VECTOR_REDIS_URL names a Redis 8 (or Redis Stack); skipped otherwise.

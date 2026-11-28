@@ -17,7 +17,7 @@ import {
   vectors,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import {
   VECTOR_FAISS_CONFIG,
   VECTOR_FAISS_DEFAULT_SAVE_INTERVAL_MS,

@@ -10,7 +10,7 @@ import {
   VectorTimeoutError,
   VectorUnavailableError,
 } from '@leyyo/vector';
-import { vectorSuite } from '@leyyo/vector/testing/suite';
+import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_MILVUS_CONFIG, VectorMilvus, VectorMilvusConfig } from '@leyyo/vector-milvus';
 import { milvus } from '@leyyo/vector-milvus/sdk';
 
