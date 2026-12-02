@@ -132,10 +132,11 @@ describe('config', () => {
       'database',
       'ssl',
       'timeoutMs',
+      'insecure',
     ];
     testMatch.same(
       fields.filter((f) => registry.has(VectorMilvusConfig, sealed, f)),
-      ['address', 'token', 'username', 'password', 'database', 'ssl'],
+      ['address', 'token', 'username', 'password', 'database', 'ssl', 'insecure'],
     );
   });
 });

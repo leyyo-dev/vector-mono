@@ -50,14 +50,32 @@ VectorLance.create('docs')
   .attach();
 ```
 
-| Key                          | Option         | Meaning                                            |
-| ---------------------------- | -------------- | -------------------------------------------------- |
-| `VECTOR_LANCE_URI`           | `uri`          | where the database is; required                    |
-| `VECTOR_LANCE_API_KEY`       | `apiKey`       | the API key of LanceDB Cloud (a secret)            |
-| `VECTOR_LANCE_REGION`        | `region`       | the region of LanceDB Cloud                        |
-| `VECTOR_LANCE_HOST_OVERRIDE` | `hostOverride` | another address of LanceDB Cloud                   |
-| `VECTOR_LANCE_TIMEOUT_MS`    | `timeoutMs`    | how long a call may take                           |
-| `VECTOR_LANCE_EAGER`         | `eager`        | opens at bootstrap; on its first call when missing |
+| Key                            | Option            | Meaning                                                  |
+| ------------------------------ | ----------------- | -------------------------------------------------------- |
+| `VECTOR_LANCE_URI`             | `uri`             | where the database is; required                          |
+| `VECTOR_LANCE_API_KEY`         | `apiKey`          | the API key of LanceDB Cloud (a secret)                  |
+| `VECTOR_LANCE_REGION`          | `region`          | the region of LanceDB Cloud                              |
+| `VECTOR_LANCE_HOST_OVERRIDE`   | `hostOverride`    | another address of LanceDB Cloud                         |
+| `VECTOR_LANCE_TIMEOUT_MS`      | `timeoutMs`       | how long a call may take                                 |
+| `VECTOR_LANCE_EAGER`           | `eager`           | opens at bootstrap; on its first call when missing       |
+| `VECTOR_LANCE_INSECURE_REASON` | `insecure.reason` | the exception from the transport policy, with its reason |
+
+**Behaviour change (2026-12-02, common-1660):** the connection goes through the transport policy of
+`@leyyo/core` (`transportPolicy`) in every environment. Before, a `hostOverride` of `http://` was
+taken as it was, with the API key in plain text. Local folders and object stores (`s3://`, `gs://`,
+`az://`) are not affected.
+
+- For a LanceDB Cloud database (`db://`), an `http://` `hostOverride` off loopback, or
+  `.native({ clientConfig: { tlsConfig: { assertHostname: false } } })`, is refused at attach (or
+  when the config is read, at start) with `leyyo.core.transport.refused` (vector-t243). On loopback
+  (`localhost`, `127.0.0.1`, `::1`) nothing changes.
+- Fix: use an `https://` `hostOverride`; a private CA goes to `tlsConfig.sslCaCert`. Only when
+  something else protects the path (a service mesh doing mTLS, a legacy server on a closed network),
+  give the store an exception with its reason,
+  `.configure({ ..., insecure: { reason: 'mTLS by the mesh' } })` or `VECTOR_LANCE_INSECURE_REASON`
+  (vector-t244), or trust the whole network once with `TRANSPORT_TRUSTED_HOSTS`. The reason is
+  required in `staging` and `production`; every exception is warned about once and listed in the
+  health output (`transport-exceptions`).
 
 The config is read only when a store uses it. A store named other than `main` reads
 `VECTOR_LANCE_<NAME>_*`. `.native(...)` takes the other options of `connect` (storage options, the
@@ -78,14 +96,15 @@ The main entry exports no library: a project that has `import { lancedb, arrow }
 
 ## Environment variables
 
-| Key                          | Type                 | Default    | Secret | Aliases |
-| ---------------------------- | -------------------- | ---------- | ------ | ------- |
-| `VECTOR_LANCE_URI`           | text                 | (required) |        |         |
-| `VECTOR_LANCE_API_KEY`       | text \| undefined    | (optional) | secret |         |
-| `VECTOR_LANCE_REGION`        | text \| undefined    | (optional) |        |         |
-| `VECTOR_LANCE_HOST_OVERRIDE` | text \| undefined    | (optional) |        |         |
-| `VECTOR_LANCE_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
-| `VECTOR_LANCE_EAGER`         | boolean \| undefined | (optional) |        |         |
+| Key                            | Type                 | Default    | Secret | Aliases |
+| ------------------------------ | -------------------- | ---------- | ------ | ------- |
+| `VECTOR_LANCE_URI`             | text                 | (required) |        |         |
+| `VECTOR_LANCE_API_KEY`         | text \| undefined    | (optional) | secret |         |
+| `VECTOR_LANCE_REGION`          | text \| undefined    | (optional) |        |         |
+| `VECTOR_LANCE_HOST_OVERRIDE`   | text \| undefined    | (optional) |        |         |
+| `VECTOR_LANCE_TIMEOUT_MS`      | integer \| undefined | (optional) |        |         |
+| `VECTOR_LANCE_EAGER`           | boolean \| undefined | (optional) |        |         |
+| `VECTOR_LANCE_INSECURE_REASON` | text \| undefined    | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

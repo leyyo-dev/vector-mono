@@ -1,5 +1,5 @@
 import type { QdrantClient, QdrantClientParams, Schemas } from '@qdrant/js-client-rest';
-import { logger, type HookSet } from '@leyyo/core';
+import { type HookSet, logger, transportPolicy } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorBase,
@@ -94,6 +94,36 @@ export class VectorQdrant extends VectorBase<QdrantClient, VectorQdrantOptions> 
   ) {
     super('qdrant', name, settings, library, hooks);
     this._library = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read (at start).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: VectorQdrantOptions): VectorQdrantOptions {
+    this._checkTransport(values);
+    return values;
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback the
+   * `url` is `https://`, unless the store has an exception (`insecure`).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(options: VectorQdrantOptions): void {
+    transportPolicy.check({
+      kind: 'qdrant',
+      name: this.name,
+      address: options.url,
+      tls: /^https:/i.test(options.url) ? 'verified' : 'none',
+      hasCredentials: options.apiKey !== undefined,
+      insecure: options.insecure,
+      setting: 'VECTOR_QDRANT_URL (https://), or VECTOR_QDRANT_INSECURE_REASON',
+    });
   }
 
   /** Creates the client; the url and the API key of the options win over `.native(...)`. */

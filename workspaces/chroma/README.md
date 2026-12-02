@@ -49,16 +49,32 @@ VectorChroma.create('docs')
   .attach();
 ```
 
-| Key                        | Field       | Notes                                              |
-| -------------------------- | ----------- | -------------------------------------------------- |
-| `VECTOR_CHROMA_HOST`       | `host`      | required                                           |
-| `VECTOR_CHROMA_PORT`       | `port`      | 8000 when missing                                  |
-| `VECTOR_CHROMA_SSL`        | `ssl`       | HTTPS; `false` when missing                        |
-| `VECTOR_CHROMA_TENANT`     | `tenant`    | alias `CHROMA_TENANT`                              |
-| `VECTOR_CHROMA_DATABASE`   | `database`  | alias `CHROMA_DATABASE`                            |
-| `VECTOR_CHROMA_API_KEY`    | `apiKey`    | secret, sent as `x-chroma-token`; no alias         |
-| `VECTOR_CHROMA_TIMEOUT_MS` | `timeoutMs` | how long a call may take                           |
-| `VECTOR_CHROMA_EAGER`      | `eager`     | opens at bootstrap; on its first call when missing |
+| Key                             | Field             | Notes                                                    |
+| ------------------------------- | ----------------- | -------------------------------------------------------- |
+| `VECTOR_CHROMA_HOST`            | `host`            | required                                                 |
+| `VECTOR_CHROMA_PORT`            | `port`            | 8000 when missing                                        |
+| `VECTOR_CHROMA_SSL`             | `ssl`             | HTTPS; on off loopback when missing, else off            |
+| `VECTOR_CHROMA_TENANT`          | `tenant`          | alias `CHROMA_TENANT`                                    |
+| `VECTOR_CHROMA_DATABASE`        | `database`        | alias `CHROMA_DATABASE`                                  |
+| `VECTOR_CHROMA_API_KEY`         | `apiKey`          | secret, sent as `x-chroma-token`; no alias               |
+| `VECTOR_CHROMA_TIMEOUT_MS`      | `timeoutMs`       | how long a call may take                                 |
+| `VECTOR_CHROMA_EAGER`           | `eager`           | opens at bootstrap; on its first call when missing       |
+| `VECTOR_CHROMA_INSECURE_REASON` | `insecure.reason` | the exception from the transport policy, with its reason |
+
+**Behaviour change (2026-12-02, common-1660):** the connection goes through the transport policy of
+`@leyyo/core` (`transportPolicy`) in every environment. Before, `ssl` was off unless set, so a
+server off loopback got the token in plain text.
+
+- Without `ssl` (`VECTOR_CHROMA_SSL`) a host off loopback now gets `ssl: true`, and a server without
+  TLS fails the connect. `ssl: false` off loopback is refused at attach (or when the config is read,
+  at start) with `leyyo.core.transport.refused` (vector-t237). On loopback (`localhost`,
+  `127.0.0.1`, `::1`) nothing changes.
+- Fix: turn TLS on at the server. Only when something else protects the path (a service mesh doing
+  mTLS, a legacy server on a closed network), give the store an exception with its reason,
+  `.configure({ ..., insecure: { reason: 'mTLS by the mesh' } })` or `VECTOR_CHROMA_INSECURE_REASON`
+  (vector-t238), or trust the whole network once with `TRANSPORT_TRUSTED_HOSTS`. The reason is
+  required in `staging` and `production`; every exception is warned about once and listed in the
+  health output (`transport-exceptions`).
 
 A store named other than `main` reads `VECTOR_CHROMA_<NAME>_*`. `.native(...)` takes the rest of
 the client's options (headers, fetch options); the options win.
@@ -90,16 +106,17 @@ The main entry exports no library: a project that has `import { chroma } from
 
 ## Environment variables
 
-| Key                        | Type                 | Default    | Secret | Aliases           |
-| -------------------------- | -------------------- | ---------- | ------ | ----------------- |
-| `VECTOR_CHROMA_HOST`       | text                 | (required) |        |                   |
-| `VECTOR_CHROMA_PORT`       | integer \| undefined | (optional) |        |                   |
-| `VECTOR_CHROMA_SSL`        | boolean \| undefined | (optional) |        |                   |
-| `VECTOR_CHROMA_TENANT`     | text \| undefined    | (optional) |        | `CHROMA_TENANT`   |
-| `VECTOR_CHROMA_DATABASE`   | text \| undefined    | (optional) |        | `CHROMA_DATABASE` |
-| `VECTOR_CHROMA_API_KEY`    | text \| undefined    | (optional) | secret |                   |
-| `VECTOR_CHROMA_TIMEOUT_MS` | integer \| undefined | (optional) |        |                   |
-| `VECTOR_CHROMA_EAGER`      | boolean \| undefined | (optional) |        |                   |
+| Key                             | Type                 | Default    | Secret | Aliases           |
+| ------------------------------- | -------------------- | ---------- | ------ | ----------------- |
+| `VECTOR_CHROMA_HOST`            | text                 | (required) |        |                   |
+| `VECTOR_CHROMA_PORT`            | integer \| undefined | (optional) |        |                   |
+| `VECTOR_CHROMA_SSL`             | boolean \| undefined | (optional) |        |                   |
+| `VECTOR_CHROMA_TENANT`          | text \| undefined    | (optional) |        | `CHROMA_TENANT`   |
+| `VECTOR_CHROMA_DATABASE`        | text \| undefined    | (optional) |        | `CHROMA_DATABASE` |
+| `VECTOR_CHROMA_API_KEY`         | text \| undefined    | (optional) | secret |                   |
+| `VECTOR_CHROMA_TIMEOUT_MS`      | integer \| undefined | (optional) |        |                   |
+| `VECTOR_CHROMA_EAGER`           | boolean \| undefined | (optional) |        |                   |
+| `VECTOR_CHROMA_INSECURE_REASON` | text \| undefined    | (optional) |        |                   |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

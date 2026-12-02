@@ -4,7 +4,7 @@ import type {
   FilterValue,
   WeaviateClient,
 } from 'weaviate-client';
-import { logger, type HookSet } from '@leyyo/core';
+import { type HookSet, logger, transportPolicy } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorBase,
@@ -126,6 +126,59 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
   ) {
     super('weaviate', name, settings, library, hooks);
     this._library = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read (at start).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: VectorWeaviateOptions): VectorWeaviateOptions {
+    this._checkTransport(values);
+    return values;
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback the
+   * REST and the gRPC APIs go with TLS, unless the store has an exception (`insecure`).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(options: VectorWeaviateOptions): void {
+    const secure = this._secureOf(options);
+    const hasCredentials =
+      options.apiKey !== undefined ||
+      (this._library as ConnectToCustomOptions).authCredentials !== undefined;
+    const grpcHost = options.grpcHost ?? options.httpHost;
+    for (const [kind, address, isSecure] of [
+      ['weaviate', `${options.httpHost}:${String(options.httpPort ?? 8080)}`, secure.http],
+      ['weaviate-grpc', `${grpcHost}:${String(options.grpcPort ?? 50051)}`, secure.grpc],
+    ] as const) {
+      transportPolicy.check({
+        kind,
+        name: this.name,
+        address,
+        tls: isSecure ? 'verified' : 'none',
+        hasCredentials,
+        insecure: options.insecure,
+        setting:
+          'VECTOR_WEAVIATE_HTTP_SECURE and VECTOR_WEAVIATE_GRPC_SECURE, or VECTOR_WEAVIATE_INSECURE_REASON',
+      });
+    }
+  }
+
+  /**
+   * Whether the REST and the gRPC APIs go over TLS: as the options say; when missing, on off
+   * loopback and off on loopback (`grpcSecure` follows a given `httpSecure`).
+   */
+  private _secureOf(options: VectorWeaviateOptions): { http: boolean; grpc: boolean } {
+    const grpcHost = options.grpcHost ?? options.httpHost;
+    return {
+      http: options.httpSecure ?? !transportPolicy.isLoopback(options.httpHost),
+      grpc: options.grpcSecure ?? options.httpSecure ?? !transportPolicy.isLoopback(grpcHost),
+    };
   }
 
   /**
@@ -150,15 +203,16 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     const library = Object.fromEntries(
       Object.entries(given).filter(([k]) => !(ADDRESS_KEYS as readonly string[]).includes(k)),
     ) as VectorWeaviateNative;
-    const httpSecure = options.httpSecure ?? false;
+    // Off loopback TLS is on unless the options say otherwise (common-1660).
+    const secure = this._secureOf(options);
     // Loaded on the first open: an application whose store never opens never loads it.
     const { default: weaviate, ApiKey } = await weaviateLibrary.load();
     const client = await weaviate.connectToCustom({
       ...library,
       httpHost: options.httpHost,
-      httpSecure,
+      httpSecure: secure.http,
       grpcHost: options.grpcHost ?? options.httpHost,
-      grpcSecure: options.grpcSecure ?? httpSecure,
+      grpcSecure: secure.grpc,
       ...(options.httpPort === undefined ? {} : { httpPort: options.httpPort }),
       ...(options.httpPath === undefined ? {} : { httpPath: options.httpPath }),
       ...(options.grpcPort === undefined ? {} : { grpcPort: options.grpcPort }),

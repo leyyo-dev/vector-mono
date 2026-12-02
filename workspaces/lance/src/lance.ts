@@ -1,4 +1,4 @@
-import { logger, type HookSet } from '@leyyo/core';
+import { type HookSet, logger, transportPolicy } from '@leyyo/core';
 import type { Connection, ConnectionOptions, Table } from '@lancedb/lancedb';
 import type { Bool, FixedSizeList, Float64, Schema, Utf8 } from 'apache-arrow';
 import {
@@ -100,6 +100,47 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
   ) {
     super('lance', name, settings, library, hooks);
     this._library = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read (at start).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: VectorLanceOptions): VectorLanceOptions {
+    this._checkTransport(values);
+    return values;
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback a
+   * LanceDB Cloud database (`db://`) is reached over `https://` with the certificate verified,
+   * unless the store has an exception (`insecure`).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(options: VectorLanceOptions): void {
+    if (!/^db:\/\//i.test(options.uri)) {
+      // A local folder, or an object store reached through its cloud SDK: no server of LanceDB.
+      return;
+    }
+    // LanceDB Cloud is reached over https:// unless `hostOverride` names another server.
+    const address = options.hostOverride ?? options.uri;
+    const isTls = options.hostOverride === undefined || /^https:/i.test(options.hostOverride);
+    const isUnverified =
+      (this._library as Partial<ConnectionOptions>).clientConfig?.tlsConfig?.assertHostname ===
+      false;
+    transportPolicy.check({
+      kind: 'lance',
+      name: this.name,
+      address,
+      tls: !isTls ? 'none' : isUnverified ? 'unverified' : 'verified',
+      hasCredentials: options.apiKey !== undefined,
+      insecure: options.insecure,
+      setting: 'VECTOR_LANCE_HOST_OVERRIDE (https://), or VECTOR_LANCE_INSECURE_REASON',
+    });
   }
 
   protected async open(): Promise<Connection> {

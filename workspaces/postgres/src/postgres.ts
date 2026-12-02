@@ -567,6 +567,8 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
       connectTimeoutMs: o.connectTimeoutMs,
       statementTimeoutMs: o.statementTimeoutMs,
       ssl: o.ssl,
+      // The exception from the transport policy (common-1660), checked by SqlPostgres.
+      insecure: o.insecure,
     };
   }
 }

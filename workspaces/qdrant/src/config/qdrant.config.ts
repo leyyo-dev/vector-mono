@@ -1,4 +1,11 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import {
+  Config,
+  Field,
+  Sealed,
+  Secret,
+  TransportInsecureConfig,
+  type TransportInsecure,
+} from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorQdrantConfig`, its token in `.configure(...)`. */
@@ -13,6 +20,12 @@ export interface VectorQdrantOptions extends VectorOptions {
   readonly url: string;
   /** The API key; missing for a server without authentication. */
   readonly apiKey?: string | undefined;
+  /**
+   * The exception from the transport policy of `@leyyo/core` (common-1660): off loopback the `url`
+   * is `https://` unless the store has `insecure: { reason }`. The reason is required in `staging`
+   * and `production`.
+   */
+  readonly insecure?: TransportInsecure | undefined;
 }
 
 /**
@@ -33,4 +46,6 @@ export class VectorQdrantConfig implements VectorQdrantOptions {
    * `VECTOR_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `VECTOR_QDRANT_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
 }

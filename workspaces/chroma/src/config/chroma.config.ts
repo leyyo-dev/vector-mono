@@ -1,4 +1,12 @@
-import { Alias, Config, Field, Sealed, Secret } from '@leyyo/core';
+import {
+  Alias,
+  Config,
+  Field,
+  Sealed,
+  Secret,
+  TransportInsecureConfig,
+  type TransportInsecure,
+} from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorChromaConfig`, its token in `.configure(...)`. */
@@ -13,7 +21,7 @@ export interface VectorChromaOptions extends VectorOptions {
   readonly host: string;
   /** The port of the server; 8000 when missing. */
   readonly port?: number | undefined;
-  /** Whether the server is reached over HTTPS; `false` when missing. */
+  /** Whether the server is reached over HTTPS; when missing, on off loopback and off on loopback. */
   readonly ssl?: boolean | undefined;
   /** The tenant; the server's default when missing. */
   readonly tenant?: string | undefined;
@@ -21,6 +29,12 @@ export interface VectorChromaOptions extends VectorOptions {
   readonly database?: string | undefined;
   /** The token sent as `x-chroma-token` (the API key of Chroma Cloud); missing without auth. */
   readonly apiKey?: string | undefined;
+  /**
+   * The exception from the transport policy of `@leyyo/core` (common-1660): off loopback the
+   * connection goes over HTTPS (`ssl` defaults to on there); `ssl: false` is refused unless the
+   * store has `insecure: { reason }`. The reason is required in `staging` and `production`.
+   */
+  readonly insecure?: TransportInsecure | undefined;
 }
 
 /**
@@ -34,7 +48,7 @@ export class VectorChromaConfig implements VectorChromaOptions {
   @Field('leyyo.core.PlainText') @Sealed() host!: string;
   /** `VECTOR_CHROMA_PORT`: the port of the server; 8000 when missing. */
   @Field('leyyo.core.Integer | undefined') @Sealed() port: number | undefined;
-  /** `VECTOR_CHROMA_SSL`: whether the server is reached over HTTPS. */
+  /** `VECTOR_CHROMA_SSL`: whether the server is reached over HTTPS; on off loopback when missing. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
   /** `VECTOR_CHROMA_TENANT`, or `CHROMA_TENANT`. */
   @Field('leyyo.core.PlainText | undefined') @Alias('CHROMA_TENANT') @Sealed() tenant:
@@ -51,4 +65,6 @@ export class VectorChromaConfig implements VectorChromaOptions {
    * `VECTOR_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `VECTOR_CHROMA_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
 }

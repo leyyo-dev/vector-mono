@@ -95,6 +95,7 @@ describe('config', () => {
       'grpcSecure',
       'apiKey',
       'timeoutMs',
+      'insecure',
     ];
     testMatch.same(
       fields.filter((f) => registry.has(VectorWeaviateConfig, sealed, f)),
@@ -107,6 +108,7 @@ describe('config', () => {
         'grpcPort',
         'grpcSecure',
         'apiKey',
+        'insecure',
       ],
     );
   });

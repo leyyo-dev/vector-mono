@@ -91,19 +91,19 @@ describe('config', () => {
   });
 
   test('[vector-t172] reads VECTOR_QDRANT_*, and VECTOR_QDRANT_<NAME>_* for a named store', () => {
-    vi.stubEnv('VECTOR_QDRANT_URL', 'http://qdrant:6333');
+    vi.stubEnv('VECTOR_QDRANT_URL', 'https://qdrant:6333');
     vi.stubEnv('VECTOR_QDRANT_API_KEY', 'secret');
     vi.stubEnv('VECTOR_QDRANT_TIMEOUT_MS', '5000');
-    vi.stubEnv('VECTOR_QDRANT_DOCS_URL', 'http://docs:6333');
+    vi.stubEnv('VECTOR_QDRANT_DOCS_URL', 'https://docs:6333');
     const main = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();
     const docs = VectorQdrant.create('docs').configure(VECTOR_QDRANT_CONFIG).attach();
     config.load({ sources: [envSource()] });
     testMatch.like(main.$leyyo.options(), {
-      url: 'http://qdrant:6333',
+      url: 'https://qdrant:6333',
       apiKey: 'secret',
       timeoutMs: 5000,
     });
-    testMatch.like(docs.$leyyo.options(), { url: 'http://docs:6333' });
+    testMatch.like(docs.$leyyo.options(), { url: 'https://docs:6333' });
   });
 
   test('[vector-t173] a missing config stops connect with the config error', async () => {
@@ -115,10 +115,10 @@ describe('config', () => {
 
   test('[vector-t174] the connection fields are sealed (dsr.9.1), the tuning ones are not', () => {
     const sealed = registry.get(Sealed);
-    const fields: (keyof VectorQdrantConfig)[] = ['url', 'apiKey', 'timeoutMs'];
+    const fields: (keyof VectorQdrantConfig)[] = ['url', 'apiKey', 'timeoutMs', 'insecure'];
     testMatch.same(
       fields.filter((f) => registry.has(VectorQdrantConfig, sealed, f)),
-      ['url', 'apiKey'],
+      ['url', 'apiKey', 'insecure'],
     );
   });
 });
@@ -147,7 +147,7 @@ describe('hooks', () => {
     const events: SourceOpened[] = [];
     vectors.hook({ opened: (e) => void events.push(e) }, { digestKey: key });
     const db = VectorQdrant.create()
-      .configure({ url: 'http://qdrant:6333', apiKey: 'the-key' })
+      .configure({ url: 'https://qdrant:6333', apiKey: 'the-key' })
       .attach();
     await db.connect();
     await testTool.flush();
@@ -156,7 +156,7 @@ describe('hooks', () => {
       tech: 'qdrant',
       name: 'main',
       given: 'options',
-      fields: { url: 'http://qdrant:6333' },
+      fields: { url: 'https://qdrant:6333' },
     });
     testMatch.same(events[0]?.fields['apiKey'], sourceHookTool.digest('the-key', key));
     assert.ok(!JSON.stringify(events).includes('the-key'));
@@ -174,7 +174,7 @@ describe('hooks', () => {
       consume: () => Promise.resolve(() => Promise.resolve()),
     });
     const db = VectorQdrant.create()
-      .configure({ url: 'http://qdrant:6333', apiKey: 'the-key' })
+      .configure({ url: 'https://qdrant:6333', apiKey: 'the-key' })
       .attach();
     await db.connect();
     await testTool.flush();
@@ -185,7 +185,7 @@ describe('hooks', () => {
 
   test('[vector-t177] a config gives its FQN, prefix and key sources, the secret as a digest', async () => {
     vi.stubEnv('VECTOR_QDRANT_API_KEY', 'the-key');
-    vi.stubEnv('VECTOR_QDRANT_URL', 'http://qdrant:6333');
+    vi.stubEnv('VECTOR_QDRANT_URL', 'https://qdrant:6333');
     const events: SourceOpened[] = [];
     vectors.hook({ opened: (e) => void events.push(e) }, { digestKey: key });
     const db = VectorQdrant.create().configure(VECTOR_QDRANT_CONFIG).attach();

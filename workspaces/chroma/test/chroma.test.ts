@@ -228,10 +228,11 @@ describe('config', () => {
       'database',
       'apiKey',
       'timeoutMs',
+      'insecure',
     ];
     testMatch.same(
       fields.filter((f) => registry.has(VectorChromaConfig, sealed, f)),
-      ['host', 'port', 'ssl', 'tenant', 'database', 'apiKey'],
+      ['host', 'port', 'ssl', 'tenant', 'database', 'apiKey', 'insecure'],
     );
   });
 });

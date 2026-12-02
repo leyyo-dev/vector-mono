@@ -1,5 +1,5 @@
 import type { ChromaClient, ChromaClientArgs, Collection, Metadata, Where } from 'chromadb';
-import { logger, type HookSet } from '@leyyo/core';
+import { type HookSet, logger, transportPolicy } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorQueryError,
@@ -112,6 +112,44 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
   ) {
     super('chroma', name, settings, library, hooks);
     this._library = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read (at start).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: VectorChromaOptions): VectorChromaOptions {
+    this._checkTransport(values);
+    return values;
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback the
+   * connection goes over HTTPS, unless the store has an exception (`insecure`).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(options: VectorChromaOptions): void {
+    transportPolicy.check({
+      kind: 'chroma',
+      name: this.name,
+      address:
+        options.port === undefined ? options.host : `${options.host}:${String(options.port)}`,
+      tls: this._sslOf(options) === true ? 'verified' : 'none',
+      hasCredentials:
+        options.apiKey !== undefined ||
+        (this._library as ChromaClientArgs).headers?.[TOKEN_HEADER] !== undefined,
+      insecure: options.insecure,
+      setting: 'VECTOR_CHROMA_SSL, or VECTOR_CHROMA_INSECURE_REASON',
+    });
+  }
+
+  /** `ssl` of the options; when missing, on off loopback and the client's own (off) on loopback. */
+  private _sslOf(options: VectorChromaOptions): boolean | undefined {
+    return options.ssl ?? (transportPolicy.isLoopback(options.host) ? undefined : true);
   }
 
   /** Creates the client; the options win over `.native(...)`. */
@@ -131,6 +169,11 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
         });
       }
       Object.assign(own, { [key]: value });
+    }
+    // Off loopback TLS is on unless the options say otherwise (common-1660).
+    const ssl = this._sslOf(options);
+    if (ssl !== undefined) {
+      Object.assign(own, { ssl });
     }
     let headers = given.headers;
     if (options.apiKey !== undefined) {

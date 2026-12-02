@@ -71,6 +71,17 @@ which wins) opens it at bootstrap. So `SQL_POSTGRES_EAGER=true` makes this store
 `VECTOR_POSTGRES_EAGER` says otherwise. Its config is read and checked at bootstrap either way, and
 `.native` exists once it is open (after its first call or `await store.connect()`).
 
+## Transport security
+
+The connection is the one of `@leyyo/sql-postgres` (2.0.25 or later), so its transport policy
+applies when it opens (common-1660): TLS on and the certificate verified by default off loopback;
+`ssl: false` off loopback is refused unless the connection has an exception,
+`insecure: { reason }` or `VECTOR_POSTGRES_INSECURE_REASON` (else `SQL_POSTGRES_INSECURE_REASON`),
+passed on to `SqlPostgres` (vector-t245).
+
+**Behaviour change (2026-12-02, common-1660):** before, a host off loopback without `ssl` went
+without TLS. See "Behaviour change" in the README of `@leyyo/sql-postgres`.
+
 <!-- lists:start -->
 
 ## Markers

@@ -1,5 +1,5 @@
 import type { ClientConfig, MilvusClient, ResStatus } from '@zilliz/milvus2-sdk-node';
-import { logger, type HookSet } from '@leyyo/core';
+import { type HookSet, logger, transportPolicy } from '@leyyo/core';
 import {
   VectorAuthenticationError,
   VectorBase,
@@ -113,6 +113,54 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
   ) {
     super('milvus', name, settings, library, hooks);
     this._library = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read (at start).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: VectorMilvusOptions): VectorMilvusOptions {
+    this._checkTransport(values);
+    return values;
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback the
+   * connection goes with TLS and the certificate verified, unless the store has an exception
+   * (`insecure`).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(options: VectorMilvusOptions): void {
+    const { tls } = this._library;
+    // The SDK turns TLS on for `ssl`, an `https://` address or a CA or client key of `tls`.
+    const isTls =
+      this._sslOf(options) === true ||
+      /^https:/i.test(options.address) ||
+      tls?.rootCert !== undefined ||
+      tls?.rootCertPath !== undefined ||
+      tls?.privateKey !== undefined ||
+      tls?.privateKeyPath !== undefined;
+    const isUnverified =
+      tls?.skipCertCheck === true || tls?.verifyOptions?.['rejectUnauthorized'] === false;
+    transportPolicy.check({
+      kind: 'milvus',
+      name: this.name,
+      address: options.address,
+      tls: !isTls ? 'none' : isUnverified ? 'unverified' : 'verified',
+      hasCredentials: options.token !== undefined || options.username !== undefined,
+      insecure: options.insecure,
+      setting:
+        'VECTOR_MILVUS_SSL, the tls of .native(...) (a private CA: tls: { rootCertPath }), or VECTOR_MILVUS_INSECURE_REASON',
+    });
+  }
+
+  /** `ssl` of the options; when missing, on off loopback and the SDK's own (from the address) on loopback. */
+  private _sslOf(options: VectorMilvusOptions): boolean | undefined {
+    return options.ssl ?? (transportPolicy.isLoopback(options.address) ? undefined : true);
   }
 
   /** Creates the client; the options win over `.native(...)`. */
@@ -132,6 +180,11 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
         });
       }
       Object.assign(own, { [key]: value });
+    }
+    // Off loopback TLS is on unless the options say otherwise (common-1660).
+    const ssl = this._sslOf(options);
+    if (ssl !== undefined) {
+      Object.assign(own, { ssl });
     }
     // Loaded on the first open: an application whose store never opens never loads it.
     const { MilvusClient } = await milvusLibrary.load();

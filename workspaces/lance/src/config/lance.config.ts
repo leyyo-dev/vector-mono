@@ -1,4 +1,11 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import {
+  Config,
+  Field,
+  Sealed,
+  Secret,
+  TransportInsecureConfig,
+  type TransportInsecure,
+} from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorLanceConfig`, its token in `.configure(...)`. */
@@ -17,6 +24,13 @@ export interface VectorLanceOptions extends VectorOptions {
   readonly region?: string | undefined;
   /** Another address of LanceDB Cloud, e.g. of a private deployment. */
   readonly hostOverride?: string | undefined;
+  /**
+   * The exception from the transport policy of `@leyyo/core` (common-1660): off loopback a LanceDB
+   * Cloud database (`db://`) is reached over `https://` with the certificate verified (a
+   * `hostOverride` of `http://`, or `assertHostname: false` of `.native(...)`, is refused) unless
+   * the store has `insecure: { reason }`. The reason is required in `staging` and `production`.
+   */
+  readonly insecure?: TransportInsecure | undefined;
 }
 
 /**
@@ -40,4 +54,6 @@ export class VectorLanceConfig implements VectorLanceOptions {
    * `VECTOR_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `VECTOR_LANCE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
 }

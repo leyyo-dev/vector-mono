@@ -134,10 +134,11 @@ describe('config', () => {
       'region',
       'hostOverride',
       'timeoutMs',
+      'insecure',
     ];
     testMatch.same(
       fields.filter((f) => registry.has(VectorLanceConfig, sealed, f)),
-      ['uri', 'apiKey', 'region', 'hostOverride'],
+      ['uri', 'apiKey', 'region', 'hostOverride', 'insecure'],
     );
   });
 });

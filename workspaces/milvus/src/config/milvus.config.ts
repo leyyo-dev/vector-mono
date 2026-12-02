@@ -1,4 +1,11 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import {
+  Config,
+  Field,
+  Sealed,
+  Secret,
+  TransportInsecureConfig,
+  type TransportInsecure,
+} from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
 
 /** The FQN of `VectorMilvusConfig`, its token in `.configure(...)`. */
@@ -19,8 +26,18 @@ export interface VectorMilvusOptions extends VectorOptions {
   readonly password?: string | undefined;
   /** The database; `default` when missing. */
   readonly database?: string | undefined;
-  /** Whether the server is reached over TLS; from the address when missing. */
+  /**
+   * Whether the server is reached over TLS; when missing, on off loopback, and on loopback from the
+   * address (`https://`).
+   */
   readonly ssl?: boolean | undefined;
+  /**
+   * The exception from the transport policy of `@leyyo/core` (common-1660): off loopback the
+   * connection goes with TLS and the certificate verified (`ssl` defaults to on there); `ssl:
+   * false` or `tls: { skipCertCheck: true }` of `.native(...)` is refused unless the store has
+   * `insecure: { reason }`. The reason is required in `staging` and `production`.
+   */
+  readonly insecure?: TransportInsecure | undefined;
 }
 
 /**
@@ -40,7 +57,7 @@ export class VectorMilvusConfig implements VectorMilvusOptions {
   @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() password: string | undefined;
   /** `VECTOR_MILVUS_DATABASE`: the database; `default` when missing. */
   @Field('leyyo.core.PlainText | undefined') @Sealed() database: string | undefined;
-  /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS. */
+  /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS; on off loopback when missing. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
   /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
   @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
@@ -49,4 +66,6 @@ export class VectorMilvusConfig implements VectorMilvusOptions {
    * `VECTOR_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `VECTOR_MILVUS_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
 }
