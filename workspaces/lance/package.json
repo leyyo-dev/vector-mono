@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-lance",
-  "version": "2.0.13",
+  "version": "2.0.14",
   "description": "The LanceDB driver of the Leyyo vector base, in process, on @lancedb/lancedb",
   "keywords": [
     "leyyo",
@@ -61,11 +61,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.112",
+    "@leyyo/core": "^2.0.141",
     "@leyyo/vector": "^2.0.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.112",
+    "@leyyo/core": "^2.0.141",
     "@leyyo/vector": "*",
     "@leyyo/vector-testing": "*"
   },
