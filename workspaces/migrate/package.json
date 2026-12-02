@@ -1,7 +1,7 @@
 {
   "name": "@leyyo/vector-migrate",
-  "version": "2.0.13",
-  "description": "Migrations and seeds of the vector stores of @leyyo/vector: steps in code under a lease marker, or from one task where the store has no markers",
+  "version": "2.0.14",
+  "description": "Migrations and seeds of the vector stores of @leyyo/vector: steps in code under the lock of @leyyo/lock, or from one task where the store has no markers",
   "keywords": [
     "leyyo",
     "vector",
@@ -58,15 +58,18 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.141",
-    "@leyyo/vector": "^2.0.0",
-    "@leyyo/migrate": "^2.0.5"
+    "@leyyo/core": "^2.0.144",
+    "@leyyo/lock": "^0.1.4",
+    "@leyyo/migrate": "^2.0.20",
+    "@leyyo/vector": "^2.0.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.141",
-    "@leyyo/vector": "*",
-    "@leyyo/migrate": "^2.0.5",
-    "@leyyo/test": "^2.0.27"
+    "@leyyo/core": "^2.0.144",
+    "@leyyo/lock": "^0.1.4",
+    "@leyyo/lock-testing": "^0.1.3",
+    "@leyyo/migrate": "^2.0.20",
+    "@leyyo/test": "^2.0.27",
+    "@leyyo/vector": "*"
   },
   "peerDependenciesMeta": {
     "vitest": {

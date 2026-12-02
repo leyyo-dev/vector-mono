@@ -24,8 +24,8 @@ export const vectorSeeds = books.seeds;
 
 /**
  * The search area of `@leyyo/migrate`: the attached stores of `@leyyo/search` and their steps in
- * code (an store has no files of statements), under a lease marker per store, or from one task
- * on an store without markers.
+ * code (an store has no files of statements), under the lock of `migrateLock` per store, or from
+ * one task on an store without markers.
  */
 export const vectorArea: MigrateArea<VectorBase, VectorBase> = {
   area: 'vector',
@@ -33,7 +33,7 @@ export const vectorArea: MigrateArea<VectorBase, VectorBase> = {
   seeds: vectorSeeds,
   /** The attached vector stores. */
   connections: () => vectors.list(),
-  /** The target of an store: its lease, its history and how a step runs. */
+  /** The target of an store: its lock, its history and how a step runs. */
   target: (store) => new VectorMigrateTarget(store),
 };
 
@@ -44,7 +44,7 @@ export interface VectorMigrate {
    * name `main` when it is left out), or of every attached store that has migrations.
    * @throws {DeveloperError} the developer errors of `migrateRunner.run` of `@leyyo/migrate`,
    * `leyyo.vector.migrate.task-only` on an store without markers outside a task.
-   * @throws {MigrateLockTimeoutError} when another process held an store's lease too long.
+   * @throws {MigrateLockTimeoutError} when another process held an store's lock too long.
    * @throws {BaseError} the error of a failing step; the steps before it stay applied.
    */
   migrate(args?: readonly string[]): Promise<readonly MigrateReport[]>;

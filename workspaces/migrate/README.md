@@ -64,11 +64,17 @@ vectorMigrations.define({
 - **What a step does.** `createCollection` (nothing for a collection that exists),
   `dropCollection`, and a re-embedding into a collection of its own when the model or its
   dimension changes; indexes and settings of a store through `native`.
-- **History and lease.** On a store with markers (`hasMarkers`: PostgreSQL, SQLite, MongoDB,
-  Couchbase, Redis and the stores in the process) the history and the lease are two markers
-  (`leyyo-migrate:history`, `leyyo-migrate:lease`), written atomically: of several pods that start
-  together one runs the steps and the others wait up to 5 minutes (`MigrateLockTimeoutError`); the
-  lease of a pod that died is taken over once its time is up.
+- **History.** On a store with markers (`hasMarkers`: PostgreSQL, SQLite, MongoDB, Couchbase,
+  Redis and the stores in the process) the history is a marker (`leyyo-migrate:history`), written
+  atomically.
+- **One pod.** `migrateLock` of `@leyyo/migrate` holds the run: the lock `migrate:<tech>/<name>`
+  in the lock store the application attaches, `locks.use(recordsLockStore({ store: 'main' }))` of
+  `@leyyo/lock-records` or `locks.use(cacheLockStore('main'))` of `@leyyo/lock-cache` on Redis
+  (2026-12-02; a lease marker of the store before, judged by the clocks of the pods). It is judged by the
+  clock of the lock store, renewed every 20 seconds (a lease lasts 60) and freed at the end.
+  Another pod waits up to 5 minutes, then fails with `MigrateLockTimeoutError`; the lock of a pod
+  that died is taken once its lease ends. A lock lost before a step (`MigrateLeaseLostError`)
+  stops the run. A run without a lock store stops with a developer error that names what to attach.
 - **Stores without markers.** Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB and S3 Vectors
   have no conditional write, so nothing could keep two pods apart: their migrations run only from a
   task (`leyyo run vector.migrate` in a deploy job, one process), and at start they fail with
@@ -88,8 +94,8 @@ vectorMigrations.define({
 | `VECTOR_SEED_ON_START`     | seeds at start (`leyyo start --seed`), stores with markers         |
 | `vectorMigrate.migrate()`  | the same from code; `.seed(...)`                                   |
 
-A store with migrations opens at start when `VECTOR_MIGRATE_ON_START` is on (its lease or its
-history is its first call), also one that is not eager; a store without migrations stays closed
+A store with migrations opens at start when `VECTOR_MIGRATE_ON_START` is on (its history is its
+first call), also one that is not eager; a store without migrations stays closed
 until its own first call. The migrations run after `VectorHost` registered the stores, before the
 ready stage. `VECTOR_SEED_ON_START` opens nothing at start, unlike `VECTOR_MIGRATE_ON_START`: the
 seeds run at the end of bootstrap, a store that has seeds opens on the run's first call on it (its
@@ -98,4 +104,5 @@ history marker, before the first step), as on any first use, and a store without
 ## Testing
 
 `VectorMemory` of `@leyyo/vector/testing` keeps its markers in the process, so the migrations of a
-test run with no server.
+test run with no server. The lock takes the memory store of `@leyyo/lock-testing`:
+`locks.use(memoryLockStore())` before, `locks.$testReset()` after each test.

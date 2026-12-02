@@ -16,7 +16,6 @@ export {
 export {
   VECTOR_MIGRATE_HISTORY_KEY,
   VECTOR_MIGRATE_COLLECTION,
-  VECTOR_MIGRATE_LEASE_KEY,
   VectorMigrateTarget,
 } from './migrate-target.ts';
 export { VectorMigrateHost, VectorSeedHost } from './host.ts';

@@ -52,7 +52,7 @@ Each workspace versions on its own.
 | couchbase | `workspaces/couchbase` | `@leyyo/vector-couchbase` | The Couchbase (vector indexes of Couchbase 8) driver of the Leyyo vector base, on a store of @leyyo/document-couchbase                                          |
 | aws       | `workspaces/aws`       | `@leyyo/vector-aws`       | The Amazon S3 Vectors driver of the Leyyo vector base, on @aws-sdk/client-s3vectors                                                                             |
 | langchain | `workspaces/langchain` | `@leyyo/vector-langchain` | LangChain vector stores over the Leyyo vector stores, on @langchain/core                                                                                        |
-| migrate   | `workspaces/migrate`   | `@leyyo/vector-migrate`   | Migrations and seeds of the vector stores on @leyyo/migrate: steps in code under a lease marker, or from one task on a store without markers                    |
+| migrate   | `workspaces/migrate`   | `@leyyo/vector-migrate`   | Migrations and seeds of the vector stores on @leyyo/migrate: steps in code under the lock of @leyyo/lock, or from one task on a store without markers           |
 
 The packages planned are in `workspaces.md`, the design in `docs/design.md`.
 

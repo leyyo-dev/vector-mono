@@ -254,7 +254,8 @@ hand, with no record of which store has which collection.
 
 **What Leyyo offers.** `@leyyo/vector-migrate`, on the engine of the other areas: steps in code by
 version, once each, with a history in the store. Where the store can write conditionally
-(PostgreSQL, SQLite, MongoDB, Couchbase, Redis) a lease marker keeps the pods apart; where it
+(PostgreSQL, SQLite, MongoDB, Couchbase, Redis) the history is a marker and `migrateLock` of
+`@leyyo/lock` keeps the pods apart (a lease marker until 2026-12-02); where it
 cannot (Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB, S3 Vectors) the migrations run only as
 a task of a deploy job.
 

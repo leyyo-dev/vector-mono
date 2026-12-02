@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { config, connections, tasks, type DeveloperError, type HookSet } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -11,11 +12,11 @@ import {
   type VectorSettings,
 } from '@leyyo/vector';
 import { VectorMemory, VectorMemorySetup } from '@leyyo/vector/testing';
-import { MigrateLockTimeoutError } from '@leyyo/migrate';
+import { locks } from '@leyyo/lock';
+import { fakeLockClock, memoryLockStore } from '@leyyo/lock-testing';
 import {
   VECTOR_MIGRATE_HISTORY_KEY,
   VECTOR_MIGRATE_COLLECTION,
-  VECTOR_MIGRATE_LEASE_KEY,
   vectorMigrate,
   VectorMigrateHost,
   VectorSeedHost,
@@ -66,6 +67,7 @@ function productsMigration(ran: string[], version = 1): void {
 
 beforeEach(() => {
   config.load({ sources: [testTool.source({ DEPLOY_ENV: 'test' }, 'env')] });
+  locks.use(memoryLockStore());
 });
 
 afterEach(async () => {
@@ -77,6 +79,7 @@ afterEach(async () => {
   vectorSeeds.$testReset();
   connections.$testReset();
   config.$testReset();
+  locks.$testReset();
 });
 
 describe('a store with markers', () => {
@@ -94,32 +97,25 @@ describe('a store with markers', () => {
       (await store.getMarker(VECTOR_MIGRATE_HISTORY_KEY)) ?? '{}',
     ) as Record<string, { name: string }>;
     testMatch.same(Object.keys(history).sort(), ['migration:1', 'migration:2']);
-    assert.equal(await store.getMarker(VECTOR_MIGRATE_LEASE_KEY), undefined);
+    // The lock is freed after the run.
+    assert.notEqual(await locks.tryAcquire('migrate:memory/main'), undefined);
   });
 
-  test('[vector-t134] the lease of a process that died is taken once its time is up; a long wait fails', async () => {
-    vi.useFakeTimers();
-    const store = await embeddings();
-    await store.setMarkerIf(
-      VECTOR_MIGRATE_LEASE_KEY,
-      undefined,
-      `dead-pod|${String(Date.now() + 90_000)}`,
-    );
+  test('[vector-t234] the run holds migrate:<tech>/<name> of the lock store: it waits for another pod, and takes the lock of a dead one once its lease ends', async () => {
+    locks.$testReset();
+    const clock = fakeLockClock(1_000_000);
+    locks.use(memoryLockStore({ clock }));
+    await embeddings();
+    // A pod that died while it held the lock: its lease is never renewed.
+    assert.notEqual(await locks.tryAcquire('migrate:memory/main', { leaseMs: 90_000 }), undefined);
     const ran: string[] = [];
     productsMigration(ran);
     const run = vectorMigrate.migrate();
-    await vi.advanceTimersByTimeAsync(91_000);
+    await sleep(100);
+    testMatch.same(ran, []);
+    clock.advance(90_001);
     await run;
     testMatch.same(ran, ['1']);
-    await store.setMarkerIf(
-      VECTOR_MIGRATE_LEASE_KEY,
-      undefined,
-      `busy-pod|${String(Date.now() + 600_000)}`,
-    );
-    productsMigration(ran, 2);
-    const waiting = testTool.rejectionOf(vectorMigrate.migrate());
-    await vi.advanceTimersByTimeAsync(301_000);
-    assert.ok((await waiting) instanceof MigrateLockTimeoutError);
   });
 
   test('[vector-t135] seeds of DEPLOY_ENV on the stores named, and the tasks of the area', async () => {

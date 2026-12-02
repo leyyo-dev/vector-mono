@@ -192,7 +192,7 @@ options?)` attaches a `VectorHook` (`= SourceHook`) or a transport; the base tel
 11. **Markers and migrations** (2026-11-20). `getMarker` / `setMarkerIf` write a small keyed text
     atomically where the store can (a matched count, a duplicate key, a CAS, one script; the
     memory of the connection for the stores in the process); `hasMarkers` says so. They are not
-    called records, which are the vector rows here. `@leyyo/vector-migrate` keeps its lease and
-    history in them. Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB and S3 Vectors have none:
+    called records, which are the vector rows here. `@leyyo/vector-migrate` keeps its history in
+    them (and its lease, until the lock moved to `@leyyo/lock` on 2026-12-02). Pinecone, Qdrant, Milvus, Weaviate, Chroma, LanceDB and S3 Vectors have none:
     their migrations run only from a task of a deploy job, as the search area decided, with the
     history a record of `leyyo_migrations`.

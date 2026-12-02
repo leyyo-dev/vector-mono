@@ -10,7 +10,7 @@ const MAX_TIMER_MS = 2_147_483_647;
 /**
  * Applies the migrations at bootstrap when `VECTOR_MIGRATE_ON_START` is on: after `VectorHost`
  * registered the connections, before the ready stage. A store with migrations opens there, at
- * start, on its first call (its lease or its history), also one that is not eager; a store
+ * start, on its first call (its history), also one that is not eager; a store
  * without migrations stays for its own first call. A run of `leyyo run` skips it. Joins the
  * application when the package is imported.
  */
