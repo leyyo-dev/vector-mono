@@ -53,31 +53,52 @@ export interface VectorWeaviateOptions extends VectorOptions {
 @Config(VECTOR_WEAVIATE_CONFIG, { prefix: 'VECTOR_WEAVIATE', onDemand: true })
 export class VectorWeaviateConfig implements VectorWeaviateOptions {
   /** `VECTOR_WEAVIATE_HTTP_HOST`: the host of the REST API. */
-  @Field('leyyo.core.PlainText') @Sealed() httpHost!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  httpHost!: string;
   /** `VECTOR_WEAVIATE_HTTP_PORT`: the port of the REST API; 8080 when missing. */
-  @Field('leyyo.core.Integer | undefined') @Sealed() httpPort: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  @Sealed()
+  httpPort: number | undefined;
   /** `VECTOR_WEAVIATE_HTTP_PATH`: a path in front of the REST API. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() httpPath: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  httpPath: string | undefined;
   /**
    * `VECTOR_WEAVIATE_HTTP_SECURE`: whether the REST API is reached over TLS; on off loopback when
    * missing.
    */
-  @Field('boolean | undefined') @Sealed() httpSecure: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  httpSecure: boolean | undefined;
   /** `VECTOR_WEAVIATE_GRPC_HOST`: the host of the gRPC API; the HTTP host when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() grpcHost: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  grpcHost: string | undefined;
   /** `VECTOR_WEAVIATE_GRPC_PORT`: the port of the gRPC API; 50051 when missing. */
-  @Field('leyyo.core.Integer | undefined') @Sealed() grpcPort: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  @Sealed()
+  grpcPort: number | undefined;
   /** `VECTOR_WEAVIATE_GRPC_SECURE`: whether the gRPC API is reached over TLS. */
-  @Field('boolean | undefined') @Sealed() grpcSecure: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  grpcSecure: boolean | undefined;
   /** `VECTOR_WEAVIATE_API_KEY`: the API key; missing for anonymous access. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() apiKey: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  apiKey: string | undefined;
   /** `VECTOR_WEAVIATE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_WEAVIATE_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `VECTOR_WEAVIATE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  @Sealed()
+  insecure!: TransportInsecureConfig;
 }

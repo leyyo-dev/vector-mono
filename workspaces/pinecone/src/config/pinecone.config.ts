@@ -29,23 +29,34 @@ export interface VectorPineconeOptions extends VectorOptions {
 @Config(VECTOR_PINECONE_CONFIG, { prefix: 'VECTOR_PINECONE', onDemand: true })
 export class VectorPineconeConfig implements VectorPineconeOptions {
   /** `VECTOR_PINECONE_API_KEY`: the API key of the project. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() apiKey!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  apiKey!: string;
   /** `VECTOR_PINECONE_CONTROLLER_HOST_URL`, or `PINECONE_CONTROLLER_HOST`. */
   @Field('leyyo.core.PlainText | undefined')
   @Alias('PINECONE_CONTROLLER_HOST')
   @Sealed()
   controllerHostUrl: string | undefined;
   /** `VECTOR_PINECONE_CLOUD`: the cloud of new managed indexes; `aws` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() cloud: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  cloud: string | undefined;
   /** `VECTOR_PINECONE_REGION`: the region of new managed indexes; `us-east-1` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() region: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  region: string | undefined;
   /** `VECTOR_PINECONE_ENVIRONMENT`: a bring-your-own-compute environment of new indexes. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() environment: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  environment: string | undefined;
   /** `VECTOR_PINECONE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_PINECONE_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
 }

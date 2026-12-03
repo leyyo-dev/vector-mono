@@ -24,7 +24,8 @@ afterEach(async () => {
 
 @Config('vector.test.ScopedMemoryConfig', { prefix: 'VECTOR_SCOPED_MEMORY', onDemand: true })
 class ScopedMemoryConfig implements VectorMemoryOptions {
-  @Field('leyyo.core.Integer') timeoutMs!: number;
+  @Field('leyyo.core.Integer')
+  timeoutMs!: number;
 }
 
 /**

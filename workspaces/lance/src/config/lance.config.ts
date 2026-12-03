@@ -40,20 +40,33 @@ export interface VectorLanceOptions extends VectorOptions {
 @Config(VECTOR_LANCE_CONFIG, { prefix: 'VECTOR_LANCE', onDemand: true })
 export class VectorLanceConfig implements VectorLanceOptions {
   /** `VECTOR_LANCE_URI`: where the database is. */
-  @Field('leyyo.core.PlainText') @Sealed() uri!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  uri!: string;
   /** `VECTOR_LANCE_API_KEY`: the API key of LanceDB Cloud. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() apiKey: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  apiKey: string | undefined;
   /** `VECTOR_LANCE_REGION`: the region of LanceDB Cloud. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() region: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  region: string | undefined;
   /** `VECTOR_LANCE_HOST_OVERRIDE`: another address of LanceDB Cloud. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() hostOverride: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  hostOverride: string | undefined;
   /** `VECTOR_LANCE_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_LANCE_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `VECTOR_LANCE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  @Sealed()
+  insecure!: TransportInsecureConfig;
 }

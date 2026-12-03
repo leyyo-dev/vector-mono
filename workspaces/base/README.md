@@ -39,7 +39,8 @@ import { InjectVector, VectorMemory, type VectorBase } from '@leyyo/vector';
 VectorMemory.named('docs').configure({});
 
 class SearchService {
-  @InjectVector('docs') accessor docs!: VectorBase;
+  @InjectVector('docs')
+  accessor docs!: VectorBase;
 
   async similar(vector: number[]) {
     await this.docs.createCollection('articles', { dimension: 3, fields: { lang: 'string' } });

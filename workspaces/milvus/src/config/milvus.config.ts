@@ -48,24 +48,42 @@ export interface VectorMilvusOptions extends VectorOptions {
 @Config(VECTOR_MILVUS_CONFIG, { prefix: 'VECTOR_MILVUS', onDemand: true })
 export class VectorMilvusConfig implements VectorMilvusOptions {
   /** `VECTOR_MILVUS_ADDRESS`: the address of the gRPC API. */
-  @Field('leyyo.core.PlainText') @Sealed() address!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  address!: string;
   /** `VECTOR_MILVUS_TOKEN`: the token, instead of a user. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() token: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  token: string | undefined;
   /** `VECTOR_MILVUS_USERNAME`: the user; missing without authorization. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() username: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  username: string | undefined;
   /** `VECTOR_MILVUS_PASSWORD`: the password of the user. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() password: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  password: string | undefined;
   /** `VECTOR_MILVUS_DATABASE`: the database; `default` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() database: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  database: string | undefined;
   /** `VECTOR_MILVUS_SSL`: whether the server is reached over TLS; on off loopback when missing. */
-  @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  ssl: boolean | undefined;
   /** `VECTOR_MILVUS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_MILVUS_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `VECTOR_MILVUS_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  @Sealed()
+  insecure!: TransportInsecureConfig;
 }

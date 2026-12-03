@@ -13,7 +13,8 @@ export class VectorMigrateConfig {
    * `VECTOR_MIGRATE_ON_START` (`leyyo start --migrate`): applies the pending migrations of every
    * attached vector store at bootstrap, once it is open and before anything serves.
    */
-  @Field('boolean') onStart = false;
+  @Field('boolean')
+  onStart = false;
 }
 
 /** Whether the seeds of the vector stores run at start, `VECTOR_SEED_*`. */
@@ -24,5 +25,6 @@ export class VectorSeedConfig {
    * every attached vector store at the end of bootstrap, after the migrations, before anything
    * serves.
    */
-  @Field('boolean') onStart = false;
+  @Field('boolean')
+  onStart = false;
 }

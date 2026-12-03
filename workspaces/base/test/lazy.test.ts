@@ -35,9 +35,11 @@ async function reset(): Promise<void> {
 @Config('vector.test.LazyFakeConfig', { prefix: 'VECTOR_LAZY', onDemand: true })
 class LazyFakeConfig implements FakeOptions {
   /** `VECTOR_LAZY_TIMEOUT_MS`. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /** `VECTOR_LAZY_EAGER`. */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
 }
 
 /** The fake driver with a config class, `VECTOR_LAZY_*`, like a driver of a store. */

@@ -27,17 +27,21 @@ export interface VectorAwsOptions extends VectorOptions, AwsCredentialsOptions {
 @Config(VECTOR_AWS_CONFIG, { prefix: 'VECTOR_AWS', onDemand: true })
 export class VectorAwsConfig extends awsCredentials.fieldsOf(Object) implements VectorAwsOptions {
   /** `VECTOR_AWS_BUCKET`: the vector bucket of the collections. */
-  @Field('leyyo.core.PlainText') @Sealed() bucket!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  bucket!: string;
   /** `VECTOR_AWS_ENDPOINT`, or `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL`. */
   @Field('leyyo.core.PlainText | undefined')
   @Alias('AWS_ENDPOINT_URL_S3VECTORS', 'AWS_ENDPOINT_URL')
   @Sealed()
   endpoint: string | undefined;
   /** `VECTOR_AWS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_AWS_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
 }

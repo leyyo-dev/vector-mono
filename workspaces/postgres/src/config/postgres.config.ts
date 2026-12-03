@@ -27,12 +27,16 @@ export interface VectorPostgresOptions extends SqlPostgresOptions, VectorOptions
 })
 export class VectorPostgresConfig extends SqlPostgresConfig implements VectorPostgresOptions {
   /** `VECTOR_POSTGRES_SCHEMA`: the schema of the collection tables; `public` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() schema: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  schema: string | undefined;
   /** `VECTOR_POSTGRES_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_POSTGRES_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') override eager: boolean | undefined = undefined;
+  @Field('boolean | undefined')
+  override eager: boolean | undefined = undefined;
 }

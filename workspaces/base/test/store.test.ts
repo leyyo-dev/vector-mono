@@ -425,10 +425,14 @@ describe('injection', () => {
   test('[vector-t88] injects a store by its name and by its class', () => {
     @Injectable()
     class SearchService {
-      @InjectVector() accessor main!: VectorBase;
-      @InjectVector('docs') accessor docs!: VectorBase;
-      @InjectVector(FakeStore, 'docs') accessor typed!: FakeStore;
-      @InjectVector(OtherStore, 'docs') accessor wrong!: OtherStore;
+      @InjectVector()
+      accessor main!: VectorBase;
+      @InjectVector('docs')
+      accessor docs!: VectorBase;
+      @InjectVector(FakeStore, 'docs')
+      accessor typed!: FakeStore;
+      @InjectVector(OtherStore, 'docs')
+      accessor wrong!: OtherStore;
     }
     const service = new SearchService();
     const main = FakeStore.create().configure({}).attach();

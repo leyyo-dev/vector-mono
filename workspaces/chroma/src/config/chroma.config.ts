@@ -45,26 +45,43 @@ export interface VectorChromaOptions extends VectorOptions {
 @Config(VECTOR_CHROMA_CONFIG, { prefix: 'VECTOR_CHROMA', onDemand: true })
 export class VectorChromaConfig implements VectorChromaOptions {
   /** `VECTOR_CHROMA_HOST`: the host of the server. */
-  @Field('leyyo.core.PlainText') @Sealed() host!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  host!: string;
   /** `VECTOR_CHROMA_PORT`: the port of the server; 8000 when missing. */
-  @Field('leyyo.core.Integer | undefined') @Sealed() port: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  @Sealed()
+  port: number | undefined;
   /** `VECTOR_CHROMA_SSL`: whether the server is reached over HTTPS; on off loopback when missing. */
-  @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  ssl: boolean | undefined;
   /** `VECTOR_CHROMA_TENANT`, or `CHROMA_TENANT`. */
-  @Field('leyyo.core.PlainText | undefined') @Alias('CHROMA_TENANT') @Sealed() tenant:
-    string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Alias('CHROMA_TENANT')
+  @Sealed()
+  tenant: string | undefined;
   /** `VECTOR_CHROMA_DATABASE`, or `CHROMA_DATABASE`. */
-  @Field('leyyo.core.PlainText | undefined') @Alias('CHROMA_DATABASE') @Sealed() database:
-    string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Alias('CHROMA_DATABASE')
+  @Sealed()
+  database: string | undefined;
   /** `VECTOR_CHROMA_API_KEY`: the token; missing without auth. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() apiKey: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  apiKey: string | undefined;
   /** `VECTOR_CHROMA_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') timeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  timeoutMs: number | undefined;
   /**
    * `VECTOR_CHROMA_EAGER`: the store opens at start; off when missing (it opens on its first call).
    * `VECTOR_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `VECTOR_CHROMA_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  @Sealed()
+  insecure!: TransportInsecureConfig;
 }

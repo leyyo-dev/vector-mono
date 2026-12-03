@@ -14,5 +14,6 @@ export class VectorConfig {
    * `VECTOR_EAGER`: every vector store opens at start; when unset each store's own `eager` decides
    * (off by default: a store opens on its first call; on for the memory store).
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
 }
