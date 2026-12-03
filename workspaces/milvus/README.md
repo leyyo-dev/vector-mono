@@ -86,7 +86,7 @@ files, the gRPC channel, retries, its timeout, logging); the options win.
 A collection has the fields `id` (VarChar), `embedding` and `metadata` (JSON), an HNSW index of
 its metric, and is loaded when it is created; reads and queries run with strong consistency.
 Reads and deletes by id pass the ids as a template value of `id in {ids}` (Milvus 2.5 or later),
-never in the text of the expression, so any id is safe.
+never in the text of the expression, so any id is safe (vector-t143).
 
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_MILVUS_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at

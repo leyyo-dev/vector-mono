@@ -1,7 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { testMatch } from '@leyyo/core/testing';
-import { config, DeveloperError, envSource } from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import { config, DeveloperError, envSource, sourceHooks, type SourceOpened } from '@leyyo/core';
 import { sqls } from '@leyyo/sql';
 import { SqlSqlite } from '@leyyo/sql-sqlite';
 import { VectorQueryError, vectors } from '@leyyo/vector';
@@ -81,6 +81,29 @@ describe('SQLite', () => {
     const database = store.database;
     await store.close();
     assert.equal(database.isConnected, false);
+  });
+
+  test('[vector-t247] the connection it opens for itself reports to the defaults, never to the hooks of the store', async () => {
+    const defaults: SourceOpened[] = [];
+    const own: SourceOpened[] = [];
+    sourceHooks.hook({ opened: (e) => void defaults.push(e) });
+    onTestFinished(() => {
+      sourceHooks.$testReset();
+    });
+    const store = VectorSqlite.create('hooked')
+      .configure({ file: ':memory:' })
+      .hook({ opened: (e) => void own.push(e) })
+      .attach();
+    await store.connect();
+    await testTool.flush();
+    testMatch.same(
+      own.map((e) => `${e.area}/${e.name}`),
+      ['vector/hooked'],
+    );
+    testMatch.same(
+      defaults.map((e) => `${e.area}/${e.name}`),
+      ['sql/hooked'],
+    );
   });
 
   test('[vector-t204] a duplicate key and a failed integrity rule are VectorQueryError', async () => {

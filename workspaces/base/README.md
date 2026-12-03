@@ -65,7 +65,7 @@ drivers on another Leyyo package (PostgreSQL, SQLite, MongoDB, Couchbase, Redis)
 package's keys (secrets excepted); PostgreSQL, MongoDB, Couchbase and Redis also share an attached
 connection with the same parameters (`dsr.5`), while SQLite always opens a connection of its own
 (with extensions allowed, to load sqlite-vec); naming `connectionScope: 'process'` (the default) on one side only is no other
-parameter, so that connection is still shared.
+parameter, so that connection is still shared (vector-t203, vector-t223).
 
 The memory implementation is `VectorMemory`, exported from `@leyyo/vector` and, like the memory
 implementations of the other leyyo data sources, from `@leyyo/vector/testing`: it searches every record and is as strict as
@@ -89,7 +89,7 @@ VectorMemory.named('scratch').configure({ eager: false }); // opens on its first
 ```
 
 - A store that opens on its first call loads its driver's library then (the driver imports it with
-  `await import(...)`), so a service whose store is never used never loads it. That first call
+  `await import(...)`), so a service whose store is never used never loads it (vector-t218). That first call
   pays the connect and the load, and a wrong secret or an unreachable server shows on it, not at
   start; a wrong config still stops the start. Concurrent first calls share one open.
 - A required store whose first open fails gives that call the error of its open (the error class
@@ -102,7 +102,7 @@ VectorMemory.named('scratch').configure({ eager: false }); // opens on its first
   `false` leaves every store for its first call. Turn it on where the cost of the first call or a
   late credential error matters more than a faster start.
 - A store not yet open is healthy: its check `vector-<name>` answers `UP` with
-  `{ connection: 'idle' }` and does not open it, so readiness never waits for it.
+  `{ connection: 'idle' }` and does not open it, so readiness never waits for it (vector-t215).
 - `.native` of a store that has not opened yet throws `leyyo.vector.not-open`: await
   `store.connect()` first, read it after a first call, or make the store eager. The memory store is
   eager by default, so its `native` reads right after the start.
@@ -132,14 +132,14 @@ reads its config.
   follows the runtime, not the deployment.
 - Every driver runs `process` only today, `VectorMemory` included. `request` on one is the developer
   error `leyyo.vector.unsupported-scope`, never ignored: at `.attach()` for options in code, or at
-  start when a driver turns the values of its config into options that ask for it. A driver that
+  start when a driver turns the values of its config into options that ask for it (vector-t228). A driver that
   runs per request adds `request` to its `connectionScopes`.
 - The scope does not change when a store opens: a `process` store is still left for its first call
   unless it is eager.
 - A store of the `request` scope never opens at start, also on a driver that opens at start by
   default: `eager: true` in its options, or `VECTOR_{DRIVER}_EAGER` in its driver's config, is the
   developer error `leyyo.vector.eager-request`, at `.attach()` for options in code or at start for a
-  config, and `VECTOR_EAGER=true` fails the start with it too while such a store is attached.
+  config, and `VECTOR_EAGER=true` fails the start with it too while such a store is attached (vector-t229).
 
 ## Markers
 
@@ -179,11 +179,11 @@ vectors.hook(httpHookTransport(client), { digestKey: { id: 'k1', secret } }); //
   the driver class, how `.configure(...)` was given (and the config's FQN, prefix and key sources),
   the resolved options in `fields`, `omitted`, `hasNative` and `openedAt`. A `@Secret()` field of
   the driver's config goes out as an HMAC-SHA256 digest with the `digestKey`, never in clear;
-  without a key it is left out and named in `omitted`, as objects only code gives are. A connection that shares another repo's connection (`dsr.5.5`) says so in `sharedWith`
+  without a key it is left out and named in `omitted`, as objects only code gives are (vector-t176, vector-t177). A connection that shares another repo's connection (`dsr.5.5`) says so in `sharedWith`
   (that pool's area and name).
 - `closed` (channel `vector.closed`), after it closed: `area`, `tech`, `name`, `closedAt` and
   `openMs`.
-- Hooks run after the work, never awaited by it; a failing hook is logged and dropped. Nothing is
+- Hooks run after the work, never awaited by it; a failing hook is logged and dropped (common-t678, test-t32). Nothing is
   built while no hook is attached. Only the application attaches (`attachGuard`). Memory
   connections report too.
 
@@ -202,7 +202,7 @@ A hook is attached at three levels (`docs/hooks.md` of leyyo/common-mono, sectio
   their own, and their own hooks are skipped then.
 - A store built on another repo's connection (`dsr.5`) never gives its own hooks to that
   connection: a shared root reports to its own setup's hooks, and a root the store opens for
-  itself to the defaults.
+  itself to the defaults (vector-t247).
 
 ## Optional stores
 
@@ -236,7 +236,7 @@ is open; `UP` with `{ connection: 'idle' }` before), through `healthChecks` of `
 `op` is `connect`, `ping` (the health check), `has-collection`, `create-collection`,
 `drop-collection`, `upsert`, `get`, `delete`, `query` or `count`; `result` is `ok`, `not-found` (a
 `get` that found none of its ids) or `error`. They are measured in the base, so every driver has
-them. The labels never hold a collection, an id, a vector or a filter. The checks run and the
+them. The labels never hold a collection, an id, a vector or a filter (vector-t62). The checks run and the
 metrics reach the metrics endpoint once the application imports `@leyyo/app-infra`, which plugs
 into these contracts; without it nothing is checked or measured. `vectorMetrics` is not `metrics` of a store, which lists its distance metrics.
 

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-sqlite",
-  "version": "2.0.16",
+  "version": "2.0.17",
   "description": "The SQLite (sqlite-vec) driver of the Leyyo vector base, in process, on node:sqlite through @leyyo/sql-sqlite",
   "keywords": [
     "leyyo",

@@ -62,7 +62,7 @@ product: collections are `cosine` or `euclidean`. `VECTOR_SQLITE_*` (`VectorSqli
 config of `@leyyo/sql-sqlite` under its own prefix: a key that is not set falls back to
 `SQL_SQLITE_*`. The store always opens a connection of its own with extensions allowed, loads
 sqlite-vec into it and closes it with itself; it never shares an attached `SqlSqlite`, which
-does not allow extensions. A `:memory:` database lives as long as the store's connection.
+does not allow extensions (vector-t203). A `:memory:` database lives as long as the store's connection.
 
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_SQLITE_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at

@@ -153,6 +153,34 @@ describe('Faiss', () => {
     await store.close();
   });
 
+  test('[vector-t248] the planned write never keeps the process alive: its timer is unref', async () => {
+    const own = vitestKit.tempFolder({});
+    const original = globalThis.setTimeout;
+    const planned: { delayMs: number | undefined; timer: ReturnType<typeof setTimeout> }[] = [];
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      run: () => void,
+      delayMs?: number,
+    ) => {
+      const timer = original(run, delayMs);
+      planned.push({ delayMs, timer });
+      return timer;
+    }) as typeof setTimeout);
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    const store = VectorFaiss.create('unref')
+      .configure({ folder: own.path, saveIntervalMs: 60_000 })
+      .attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    const writes = planned.filter((i) => i.delayMs === 60_000);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0]?.timer.hasRef(), false);
+    spy.mockRestore();
+    await store.close();
+    assert.equal(existsSync(own.pathOf('docs.json')), true);
+  });
+
   test('[vector-t112] with saveIntervalMs 0 the collections are written only at close', async () => {
     const own = vitestKit.tempFolder({});
     const store = VectorFaiss.create('closing')

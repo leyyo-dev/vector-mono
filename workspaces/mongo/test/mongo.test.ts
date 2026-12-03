@@ -194,4 +194,31 @@ describe('server limits', () => {
       assert.equal((other.options[key] as { maxTimeMS?: number }).maxTimeMS, undefined, key);
     }
   });
+
+  test('[vector-t246] a marker is read by its _id from leyyo_vector_markers, never through a search', async () => {
+    const store = VectorMongo.create('markers').configure(NOWHERE).attach();
+    const collections: string[] = [];
+    const calls: string[] = [];
+    const db = {
+      collection: (name: string) => {
+        collections.push(name);
+        return {
+          findOne: (filter: unknown) => {
+            calls.push(`findOne ${JSON.stringify(filter)}`);
+            return Promise.resolve({ _id: 'lease', value: 'pod-a' });
+          },
+          aggregate: () => {
+            calls.push('aggregate');
+            return { toArray: () => Promise.resolve([]) };
+          },
+        };
+      },
+    };
+    const internals = store as unknown as {
+      readMarker(n: unknown, key: string): Promise<string | undefined>;
+    };
+    assert.equal(await internals.readMarker(db, 'lease'), 'pod-a');
+    testMatch.same(collections, ['leyyo_vector_markers']);
+    testMatch.same(calls, ['findOne {"_id":"lease"}']);
+  });
 });

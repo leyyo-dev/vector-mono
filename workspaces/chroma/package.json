@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-chroma",
-  "version": "2.0.19",
+  "version": "2.0.20",
   "description": "The Chroma driver of the Leyyo vector base, on chromadb",
   "keywords": [
     "leyyo",

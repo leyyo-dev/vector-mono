@@ -92,7 +92,7 @@ The driver therefore reads the stored metadata first:
   own metadata. Between the two calls a failure loses these records (the call fails; an upsert
   again writes them).
 - Every other record (a new one, or one that keeps every stored key) is written by the one upsert,
-  all of them or none, so a failed write never loses the stored record.
+  all of them or none, so a failed write never loses the stored record (vector-t97, vector-t226).
 
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_CHROMA_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
