@@ -32,7 +32,8 @@ VectorQdrant.create('docs').configure({ url, apiKey, timeoutMs: 5_000 }).attach(
 
 @Injectable()
 class ArticleSearch {
-  @InjectVector('docs') accessor store!: VectorBase;
+  @InjectVector('docs')
+  accessor store!: VectorBase;
 
   async setup(): Promise<void> {
     await this.store.createCollection('articles', {
