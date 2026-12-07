@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-migrate",
-  "version": "2.0.15",
+  "version": "2.0.16",
   "description": "Migrations and seeds of the vector stores of @leyyo/vector: steps in code under the lock of @leyyo/lock, or from one task where the store has no markers",
   "keywords": [
     "leyyo",
@@ -36,7 +36,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"
@@ -59,15 +60,15 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.144",
-    "@leyyo/lock": "^0.1.4",
-    "@leyyo/migrate": "^2.0.20",
+    "@leyyo/lock": "^2.0.0",
+    "@leyyo/migrate": "^2.0.24",
     "@leyyo/vector": "^2.0.0"
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.144",
-    "@leyyo/lock": "^0.1.4",
-    "@leyyo/lock-testing": "^0.1.3",
-    "@leyyo/migrate": "^2.0.20",
+    "@leyyo/lock": "^2.0.0",
+    "@leyyo/lock-testing": "^2.0.0",
+    "@leyyo/migrate": "^2.0.24",
     "@leyyo/test": "^2.0.27",
     "@leyyo/vector": "*"
   },
