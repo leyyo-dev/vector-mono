@@ -62,10 +62,11 @@ class LazyFake extends FakeStore {
 }
 
 describe('vector stores opened on their first call', () => {
-  test('[vector-t215] a store stays closed at start, healthy and idle, and opens on its first call, once for concurrent ones; a failed first open is tried again', async () => {
+  test('[vector-t215] a store stays closed at start, healthy and idle while optional (a required one is opened by its check), and opens on its first call, once for concurrent ones; a failed first open is tried again', async () => {
     config.load({ sources: [testTool.source()] });
     const infra = testTool.infra();
-    const store = FakeStore.create('main').configure({}).attach();
+    const store = FakeStore.create('main').configure({}).optional().attach();
+    const needed = FakeStore.create('needed').configure({}).attach();
     const host = new VectorHost();
     await host.connect();
     try {
@@ -103,6 +104,15 @@ describe('vector stores opened on their first call', () => {
       assert.equal(connection.isIdle, false);
       await check.check(new AbortController().signal);
       assert.ok(store.native.calls.includes('check'));
+      // A required store left idle is opened by its check, so a server that is down reads DOWN
+      // before the first call.
+      assert.equal(needed.opened.length, 0);
+      const neededCheck = infra.checks.get('vector-needed');
+      assert.ok(neededCheck !== undefined);
+      // The check resolves (UP) with what the ping gives, nothing.
+      assert.equal(await neededCheck.check(new AbortController().signal), undefined);
+      assert.equal(needed.opened.length, 1);
+      assert.equal(needed.isConnected, true);
     } finally {
       await host.close();
     }

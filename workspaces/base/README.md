@@ -102,8 +102,9 @@ VectorMemory.named('scratch').configure({ eager: false }); // opens on its first
   of every store, the memory store's default included: `true` opens every store at bootstrap,
   `false` leaves every store for its first call. Turn it on where the cost of the first call or a
   late credential error matters more than a faster start.
-- A store not yet open is healthy: its check `vector-<name>` answers `UP` with
-  `{ connection: 'idle' }` and does not open it, so readiness never waits for it (vector-t215).
+- An optional store not yet open is healthy: its check `vector-<name>` answers `UP` with
+  `{ connection: 'idle' }` and does not open it. A required one (the default) is opened by its
+  check, so a server that is down reads `DOWN` before the first call (vector-t215).
 - `.native` of a store that has not opened yet throws `leyyo.vector.not-open`: await
   `store.connect()` first, read it after a first call, or make the store eager. The memory store is
   eager by default, so its `native` reads right after the start.
@@ -226,7 +227,8 @@ it (`@InjectVector`).
 ## Health and metrics
 
 `VectorHost` gives every store a non-critical health check, `vector-<name>` (`ping()` once the store
-is open; `UP` with `{ connection: 'idle' }` before), through `healthChecks` of `@leyyo/core`, and
+is open; before, `UP` with `{ connection: 'idle' }` for an optional store, while a required one is
+opened by the check), through `healthChecks` of `@leyyo/core`, and
 `vectorMetrics` measures the operations through `metricFactory` of `@leyyo/core`:
 
 | Metric                              | Labels                       |

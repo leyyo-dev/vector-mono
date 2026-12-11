@@ -68,8 +68,8 @@ vectorMigrations.define({
   Redis and the stores in the process) the history is a marker (`leyyo-migrate:history`), written
   atomically.
 - **One pod.** `migrateLock` of `@leyyo/migrate` holds the run: the lock `migrate:<tech>/<name>`
-  in the lock store the application attaches, `locks.use(recordsLockStore({ store: 'main' }))` of
-  `@leyyo/lock-records` or `locks.use(cacheLockStore('main'))` of `@leyyo/lock-cache` on Redis
+  in the lock store the application attaches, `LockRecords.create().configure({ store: 'main' }).attach()` of
+  `@leyyo/lock-records` or `LockCache.create().configure({ cache: 'main' }).attach()` of `@leyyo/lock-cache` on Redis
   (2026-12-02; a lease marker of the store before, judged by the clocks of the pods). It is judged by the
   clock of the lock store, renewed every 20 seconds (a lease lasts 60) and freed at the end.
   Another pod waits up to 5 minutes, then fails with `MigrateLockTimeoutError`; the lock of a pod
@@ -104,5 +104,5 @@ history marker, before the first step), as on any first use, and a store without
 ## Testing
 
 `VectorMemory` of `@leyyo/vector/testing` keeps its markers in the process, so the migrations of a
-test run with no server. The lock takes the memory store of `@leyyo/lock-testing`:
-`locks.use(memoryLockStore())` before, `locks.$testReset()` after each test.
+test run with no server. The lock takes the memory store of `@leyyo/lock`:
+`locks.attachMemory()` before, `locks.$testReset()` after each test.

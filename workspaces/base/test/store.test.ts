@@ -122,6 +122,29 @@ describe('host', () => {
     assert.notEqual(failed[0]?.error, undefined);
   });
 
+  test('[vector-t249] a connection that does not close in time is named in a warning; the others still close', async () => {
+    const hung = FakeStore.create('hung').configure({}).attach();
+    const other = FakeStore.create('other').configure({}).attach();
+    await hung.connect();
+    await other.connect();
+    vi.spyOn(hung, 'close').mockReturnValue(new Promise<void>(() => undefined));
+    const lines = logger.$testCapture();
+    try {
+      const signal = new AbortController().signal;
+      await new VectorHost().close({ stage: 'shutdown', signal, timeoutMs: 20 });
+    } finally {
+      logger.$testReset();
+      vi.restoreAllMocks();
+    }
+    assert.equal(other.isConnected, false);
+    const late = lines.filter((l) => l.level === 'warn');
+    assert.equal(late.length, 1);
+    testMatch.like(late[0], {
+      message: 'a vector store did not close in time',
+      fields: { area: 'vector', connection: 'hung', timeoutMs: 10 },
+    });
+  });
+
   test('[vector-t70] a second connect shares the open in flight; close waits for it and closes its client', async () => {
     const db = FakeStore.create('slow').configure({}).attach();
     let release = (): void => undefined;

@@ -7,12 +7,15 @@ import {
   healthChecks,
   OnBootstrap,
   OnShutdown,
+  timeLimits,
+  type HookCall,
 } from '@leyyo/core';
 import type { VectorBase } from './base.ts';
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectors } from './pool.ts';
 
 const log = logger.named('leyyo.vector.VectorHost');
+const DEFAULT_SHUTDOWN_MS = 10_000;
 
 // The pool with the methods the package uses itself.
 
@@ -46,18 +49,31 @@ export class VectorHost {
   /**
    * Closes every connection; one that fails to close does not keep the others open, and its error
    * is logged.
+   * One that does not close within half the hook's time (5 s when called outside the lifecycle) is
+   * named in a warning with its area and connection; the others go on.
    */
   @OnShutdown()
-  async close(): Promise<void> {
+  async close(call?: HookCall): Promise<void> {
     connections.stop('vector');
-    const list = vectors.list();
-    const results = await Promise.allSettled(list.map((d) => d.close()));
-    // A failed close may lose data (a store that writes on close); it is never silent.
-    results.forEach((r, index) => {
-      if (r.status === 'rejected') {
-        log.warn('a vector store failed to close', r.reason, { store: list[index]?.name });
-      }
-    });
+    // Half the hook's time per connection: a hung one is named here before the lifecycle gives up.
+    const timeoutMs = Math.max(1, Math.floor((call?.timeoutMs ?? DEFAULT_SHUTDOWN_MS) / 2));
+    await Promise.all(
+      vectors.list().map(async (connection) => {
+        // A failed close may lose data (a store that writes on close); it is never silent.
+        const disconnecting = Promise.resolve()
+          .then(() => connection.close())
+          .catch((e: unknown) => {
+            log.warn('a vector store failed to close', e, { store: connection.name });
+          });
+        if (await timeLimits.outlasts(disconnecting, timeoutMs)) {
+          log.warn('a vector store did not close in time', {
+            area: 'vector',
+            connection: connection.name,
+            timeoutMs,
+          });
+        }
+      }),
+    );
   }
 
   /** How `connections` opens a store, and when (its direction, whether it is eager). */
