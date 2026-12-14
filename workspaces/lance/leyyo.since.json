@@ -1,0 +1,10 @@
+{
+  "leyyo.vector.lance.VectorLanceConfig": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.apiKey": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.eager": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.hostOverride": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.insecure": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.region": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.timeoutMs": "2.0.0",
+  "leyyo.vector.lance.VectorLanceConfig.uri": "2.0.0"
+}

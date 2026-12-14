@@ -1,0 +1,7 @@
+{
+  "leyyo.vector.faiss.VectorFaissConfig": "2.0.0",
+  "leyyo.vector.faiss.VectorFaissConfig.eager": "2.0.0",
+  "leyyo.vector.faiss.VectorFaissConfig.folder": "2.0.0",
+  "leyyo.vector.faiss.VectorFaissConfig.saveIntervalMs": "2.0.0",
+  "leyyo.vector.faiss.VectorFaissConfig.timeoutMs": "2.0.0"
+}

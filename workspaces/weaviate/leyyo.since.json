@@ -1,0 +1,14 @@
+{
+  "leyyo.vector.weaviate.VectorWeaviateConfig": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.apiKey": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.eager": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.grpcHost": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.grpcPort": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.grpcSecure": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.httpHost": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.httpPath": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.httpPort": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.httpSecure": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.insecure": "2.0.0",
+  "leyyo.vector.weaviate.VectorWeaviateConfig.timeoutMs": "2.0.0"
+}

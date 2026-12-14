@@ -1,0 +1,9 @@
+{
+  "leyyo.vector.aws.VectorAwsConfig": "2.0.0",
+  "leyyo.vector.aws.VectorAwsConfig.bucket": "2.0.0",
+  "leyyo.vector.aws.VectorAwsConfig.eager": "2.0.0",
+  "leyyo.vector.aws.VectorAwsConfig.endpoint": "2.0.0",
+  "leyyo.vector.aws.VectorAwsConfig.endpoint#AWS_ENDPOINT_URL": "2.0.0",
+  "leyyo.vector.aws.VectorAwsConfig.endpoint#AWS_ENDPOINT_URL_S3VECTORS": "2.0.0",
+  "leyyo.vector.aws.VectorAwsConfig.timeoutMs": "2.0.0"
+}

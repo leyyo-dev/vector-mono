@@ -1,0 +1,14 @@
+{
+  "leyyo.vector.chroma.VectorChromaConfig": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.apiKey": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.database": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.database#CHROMA_DATABASE": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.eager": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.host": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.insecure": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.port": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.ssl": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.tenant": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.tenant#CHROMA_TENANT": "2.0.0",
+  "leyyo.vector.chroma.VectorChromaConfig.timeoutMs": "2.0.0"
+}

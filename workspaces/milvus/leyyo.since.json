@@ -1,0 +1,12 @@
+{
+  "leyyo.vector.milvus.VectorMilvusConfig": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.address": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.database": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.eager": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.insecure": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.password": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.ssl": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.timeoutMs": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.token": "2.0.0",
+  "leyyo.vector.milvus.VectorMilvusConfig.username": "2.0.0"
+}

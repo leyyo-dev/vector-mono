@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-aws",
-  "version": "2.0.18",
+  "version": "2.0.19",
   "description": "The Amazon S3 Vectors driver of the Leyyo vector base, on @aws-sdk/client-s3vectors",
   "keywords": [
     "leyyo",
@@ -40,7 +40,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"

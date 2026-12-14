@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-weaviate",
-  "version": "2.0.18",
+  "version": "2.0.19",
   "description": "The Weaviate driver of the Leyyo vector base, on weaviate-client",
   "keywords": [
     "leyyo",
@@ -39,7 +39,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"

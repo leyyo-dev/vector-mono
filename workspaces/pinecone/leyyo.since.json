@@ -1,0 +1,11 @@
+{
+  "leyyo.vector.pinecone.VectorPineconeConfig": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.apiKey": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.cloud": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.controllerHostUrl": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.controllerHostUrl#PINECONE_CONTROLLER_HOST": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.eager": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.environment": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.region": "2.0.0",
+  "leyyo.vector.pinecone.VectorPineconeConfig.timeoutMs": "2.0.0"
+}

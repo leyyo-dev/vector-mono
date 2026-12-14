@@ -1,0 +1,8 @@
+{
+  "leyyo.vector.qdrant.VectorQdrantConfig": "2.0.0",
+  "leyyo.vector.qdrant.VectorQdrantConfig.apiKey": "2.0.0",
+  "leyyo.vector.qdrant.VectorQdrantConfig.eager": "2.0.0",
+  "leyyo.vector.qdrant.VectorQdrantConfig.insecure": "2.0.0",
+  "leyyo.vector.qdrant.VectorQdrantConfig.timeoutMs": "2.0.0",
+  "leyyo.vector.qdrant.VectorQdrantConfig.url": "2.0.0"
+}

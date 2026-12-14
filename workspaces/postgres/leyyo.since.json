@@ -1,0 +1,6 @@
+{
+  "leyyo.vector.postgres.VectorPostgresConfig": "2.0.0",
+  "leyyo.vector.postgres.VectorPostgresConfig.eager": "2.0.0",
+  "leyyo.vector.postgres.VectorPostgresConfig.schema": "2.0.0",
+  "leyyo.vector.postgres.VectorPostgresConfig.timeoutMs": "2.0.0"
+}
