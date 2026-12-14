@@ -22,7 +22,8 @@ Out of scope, for good or for now:
   `vector-langchain`).
 - **Hybrid and full-text search, sparse vectors, multi-vectors, reranking.** Through `native`.
 - **Environment variables.** The application passes the options.
-- **Metrics.** With the infra / OpenTelemetry phase.
+
+Metrics are in scope since 2026-11-07: `vectorMetrics` (decision 9 below).
 
 ## 2. Not providers
 
@@ -109,6 +110,7 @@ const matches = await docs.query('articles', {
 | `VectorUnavailableError`    | `ServiceUnavailableError` | not reachable, connection broke, timed out                  |
 | `VectorAuthenticationError` | `ServiceUnavailableError` | credentials refused or no right                             |
 | `VectorQuotaError`          | `TooManyRequestsError`    | rate limit, quota, size limit                               |
+| `VectorTimeoutError`        | `GatewayTimeoutError`     | a call ran past `timeoutMs`                                 |
 | `VectorQueryError`          | `BaseError`               | unknown collection, wrong dimension, a filter it cannot run |
 | `VectorDatabaseError`       | `BaseError`               | anything else                                               |
 
