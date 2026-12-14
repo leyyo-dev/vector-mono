@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-mongo",
-  "version": "2.0.21",
+  "version": "2.0.22",
   "description": "The MongoDB (Atlas Vector Search) driver of the Leyyo vector base, on mongodb through @leyyo/document-mongodb",
   "keywords": [
     "leyyo",
@@ -9,6 +9,7 @@
     "mongodb",
     "atlas",
     "experimental",
+    "node-only",
     "typescript",
     "x-be-component",
     "x-mr-child"
@@ -35,7 +36,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"

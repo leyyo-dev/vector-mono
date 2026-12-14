@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-redis",
-  "version": "2.0.20",
+  "version": "2.0.21",
   "description": "The Redis (Redis Query Engine) driver of the Leyyo vector base, on node-redis through @leyyo/cache-redis",
   "keywords": [
     "leyyo",
@@ -8,6 +8,7 @@
     "database",
     "redis",
     "experimental",
+    "node-only",
     "typescript",
     "x-be-component",
     "x-mr-child"
@@ -34,7 +35,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"

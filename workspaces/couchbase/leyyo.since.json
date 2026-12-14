@@ -1,0 +1,5 @@
+{
+  "leyyo.vector.couchbase.VectorCouchbaseConfig": "2.0.0",
+  "leyyo.vector.couchbase.VectorCouchbaseConfig.eager": "2.0.0",
+  "leyyo.vector.couchbase.VectorCouchbaseConfig.timeoutMs": "2.0.0"
+}

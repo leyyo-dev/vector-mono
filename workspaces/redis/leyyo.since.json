@@ -1,0 +1,6 @@
+{
+  "leyyo.vector.redis.VectorRedisConfig": "2.0.0",
+  "leyyo.vector.redis.VectorRedisConfig.eager": "2.0.0",
+  "leyyo.vector.redis.VectorRedisConfig.keyPrefix": "2.0.0",
+  "leyyo.vector.redis.VectorRedisConfig.timeoutMs": "2.0.0"
+}

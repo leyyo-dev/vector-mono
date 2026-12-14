@@ -1,0 +1,6 @@
+{
+  "leyyo.vector.mongo.VectorMongoConfig": "2.0.0",
+  "leyyo.vector.mongo.VectorMongoConfig.eager": "2.0.0",
+  "leyyo.vector.mongo.VectorMongoConfig.indexWaitMs": "2.0.0",
+  "leyyo.vector.mongo.VectorMongoConfig.timeoutMs": "2.0.0"
+}

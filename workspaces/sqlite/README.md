@@ -28,6 +28,7 @@
 🟩 sqlite
 🟩 sqlite-vec
 🟩 experimental
+🟩 node-only
 
 🟦 typescript
 
@@ -35,6 +36,8 @@
 🟥 x-mr-child
 
 Stability: experimental, no stability promise yet.
+
+Runtime: Node.js only (@leyyo/sql-sqlite).
 
 # @leyyo/vector-sqlite
 
