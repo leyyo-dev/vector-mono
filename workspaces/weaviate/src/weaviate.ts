@@ -283,7 +283,8 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     if (result.hasErrors) {
       const [first] = Object.values(result.errors);
       throw new VectorQueryError({
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         op: 'upsert',
         collection,
         reason: first?.message ?? 'batch-failed',
@@ -321,7 +322,8 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       const result = await target.data.deleteMany(target.filter.byId().containsAny(chunk));
       if (result.failed > 0) {
         throw new VectorDatabaseError({
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           op: 'delete',
           collection,
           reason: 'delete-failed',
@@ -410,7 +412,13 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
   ): Promise<Collection> {
     const name = this._classOf(collection);
     if (!(await native.collections.exists(name))) {
-      throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
+      throw new VectorQueryError({
+        connection: this.name,
+        driver: this.tech,
+        op,
+        collection,
+        reason: 'no-collection',
+      });
     }
     return native.collections.use(name);
   }

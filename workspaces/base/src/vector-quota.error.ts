@@ -3,6 +3,6 @@ import { FQN } from './namespace.ts';
 
 /** A rate limit, a quota or a size limit of the store stopped the call; retrying later may help. */
 @ErrorDef(FQN, {
-  message: 'Vector store {{store}} refused the call: a limit was reached ({{op}})',
+  message: 'Vector store {{connection}} refused the call: a limit was reached ({{op}})',
 })
 export class VectorQuotaError extends TooManyRequestsError {}

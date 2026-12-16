@@ -155,7 +155,8 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
         'leyyo.vector.sqlite.no-vec',
         'sqlite-vec cannot be loaded into the SQLite database',
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           cause: e instanceof Error ? e.message : String(e),
           hint: 'VectorSqlite searches with the sqlite-vec extension, loaded from the sqlite-vec package for this platform; without it the store has no vector tables.',
           fix: 'Install the dependencies so the sqlite-vec package of this platform is present (npm install, with optional dependencies) and the Node.js version supports loading extensions into node:sqlite.\nOn a platform sqlite-vec has no build for, use another store, e.g. VectorMemory in tests.',
@@ -381,7 +382,8 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
       .get(collection) as { metric: VectorMetric } | undefined;
     if (row === undefined) {
       throw new VectorQueryError({
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         op: 'query',
         collection,
         reason: 'no-collection',
@@ -438,7 +440,7 @@ export class VectorSqlite extends VectorBase<DatabaseSync, VectorSqliteOptions> 
     const cls =
       SQL_CLASSES.find(([sql]) => e instanceof (sql as typeof SqlQueryError))?.[1] ??
       VectorDatabaseError;
-    return cls.from(e, { store: this.name, op });
+    return cls.from(e, { connection: this.name, driver: this.tech, op });
   }
 
   /** The file of the options: the parameters of `@leyyo/sql-sqlite`. */

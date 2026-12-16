@@ -23,7 +23,7 @@ dataSourceContractSuite(9, {
   unavailable: VectorUnavailableError,
   failOpen: (store, isFailing) => {
     (store as FakeStore).failOpen = isFailing
-      ? new VectorUnavailableError({ store: store.name, op: 'connect' })
+      ? new VectorUnavailableError({ connection: store.name, driver: store.tech, op: 'connect' })
       : undefined;
   },
   drop: (store, isDropped) => {

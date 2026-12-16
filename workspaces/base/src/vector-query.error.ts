@@ -6,6 +6,6 @@ import { FQN } from './namespace.ts';
  * the store cannot run.
  */
 @ErrorDef(FQN, {
-  message: 'Vector store {{store}} could not run the call ({{op}})',
+  message: 'Vector store {{connection}} could not run the call ({{op}})',
 })
 export class VectorQueryError extends BaseError {}

@@ -258,14 +258,14 @@ of a driver's config (`VECTOR_{DRIVER}_EAGER`) and over `.configure(...)`.
 
 The error classes the package defines.
 
-| Error                       | Extends                   | Message                                                               |
-| --------------------------- | ------------------------- | --------------------------------------------------------------------- |
-| `VectorAuthenticationError` | `BaseError`               | Vector store {{store}} refused the credentials or a grant ({{op}})    |
-| `VectorDatabaseError`       | `BaseError`               | Vector store {{store}} failed ({{op}})                                |
-| `VectorQueryError`          | `BaseError`               | Vector store {{store}} could not run the call ({{op}})                |
-| `VectorQuotaError`          | `TooManyRequestsError`    | Vector store {{store}} refused the call: a limit was reached ({{op}}) |
-| `VectorTimeoutError`        | `GatewayTimeoutError`     | Vector store {{store}} did not finish the call in time ({{op}})       |
-| `VectorUnavailableError`    | `ServiceUnavailableError` | Vector store {{store}} is unavailable ({{op}})                        |
+| Error                       | Extends                   | Message                                                                    |
+| --------------------------- | ------------------------- | -------------------------------------------------------------------------- |
+| `VectorAuthenticationError` | `BaseError`               | Vector store {{connection}} refused the credentials or a grant ({{op}})    |
+| `VectorDatabaseError`       | `BaseError`               | Vector store {{connection}} failed ({{op}})                                |
+| `VectorQueryError`          | `BaseError`               | Vector store {{connection}} could not run the call ({{op}})                |
+| `VectorQuotaError`          | `TooManyRequestsError`    | Vector store {{connection}} refused the call: a limit was reached ({{op}}) |
+| `VectorTimeoutError`        | `GatewayTimeoutError`     | Vector store {{connection}} did not finish the call in time ({{op}})       |
+| `VectorUnavailableError`    | `ServiceUnavailableError` | Vector store {{connection}} is unavailable ({{op}})                        |
 
 ## Developer error codes
 

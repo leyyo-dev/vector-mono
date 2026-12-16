@@ -6,6 +6,6 @@ import { FQN } from './namespace.ts';
  * store. Retrying later may help (504); the connection stays up.
  */
 @ErrorDef(FQN, {
-  message: 'Vector store {{store}} did not finish the call in time ({{op}})',
+  message: 'Vector store {{connection}} did not finish the call in time ({{op}})',
 })
 export class VectorTimeoutError extends GatewayTimeoutError {}

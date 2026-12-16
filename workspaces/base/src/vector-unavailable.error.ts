@@ -6,6 +6,6 @@ import { FQN } from './namespace.ts';
  * may help. The only class that marks an optional connection down (503).
  */
 @ErrorDef(FQN, {
-  message: 'Vector store {{store}} is unavailable ({{op}})',
+  message: 'Vector store {{connection}} is unavailable ({{op}})',
 })
 export class VectorUnavailableError extends ServiceUnavailableError {}

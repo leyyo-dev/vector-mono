@@ -80,7 +80,7 @@ describe('host', () => {
     const error = await testTool.rejectionOf(new VectorHost().connect());
     assert.ok(error instanceof VectorDatabaseError);
     testMatch.like(error.params, {
-      store: 'broken',
+      connection: 'broken',
       op: 'connect',
     });
   });
@@ -213,14 +213,14 @@ describe('calls and errors', () => {
     store.native.next = original;
     const error = await testTool.rejectionOf(store.count('items'));
     assert.ok(error instanceof VectorQuotaError);
-    testMatch.like(error.params, { store: 'main', op: 'count' });
+    testMatch.like(error.params, { connection: 'main', driver: 'fake', op: 'count' });
     assert.ok(error.$causes.includes(original));
   });
 
   test('[vector-t76] an unknown error is VectorDatabaseError; an error of the platform stays', () => {
     const store = FakeStore.create().configure({}).attach();
     assert.ok(store.mapError(fakeLibraryError('other')) instanceof VectorDatabaseError);
-    const own = new VectorQueryError({ store: 'x', op: 'y' });
+    const own = new VectorQueryError({ connection: 'x', op: 'y' });
     assert.equal(store.mapError(own), own);
     const developer = new DeveloperError('x.y', 'z');
     assert.equal(store.mapError(developer), developer);
@@ -278,7 +278,7 @@ describe('calls and errors', () => {
       assert.ok(error instanceof DeveloperError);
       assert.equal(error.code, 'leyyo.vector.invalid-option');
       testMatch.like(error.params, {
-        store: 'wrong-limit',
+        connection: 'wrong-limit',
         field: 'timeoutMs',
         max: 2_147_483_647,
       });

@@ -400,8 +400,8 @@ export abstract class VectorBase<
       'leyyo.vector.unsupported-scope',
       `${driver} (${this.name}) does not run with the connection scope ${scope}`,
       {
-        store: this.name,
-        driver,
+        connection: this.name,
+        driver: this.tech,
         scope,
         scopes: [...this.connectionScopes],
         hint: 'A client per request is for runtimes that forbid reusing a socket across requests (Cloudflare Workers); the drivers of Node.js open one client for the process.',
@@ -440,8 +440,8 @@ export abstract class VectorBase<
       'leyyo.vector.eager-request',
       `${driver} (${this.name}) opens a client per request and cannot open at start (${given})`,
       {
-        store: this.name,
-        driver,
+        connection: this.name,
+        driver: this.tech,
         given,
         hint: 'With connectionScope request the client opens for each request and closes after it; at start there is no request, so the store cannot be eager.',
         fix: `Leave eager out of the options of the "${this.name}" store (or set it false) and unset VECTOR_EAGER and VECTOR_<DRIVER>_EAGER, or use connectionScope process.`,
@@ -463,7 +463,8 @@ export abstract class VectorBase<
       'leyyo.vector.invalid-option',
       'A limit of a vector store is a whole number from 0 to its maximum',
       {
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         field,
         value,
         max,
@@ -537,7 +538,8 @@ export abstract class VectorBase<
         'leyyo.vector.ambiguous-share',
         'Several connections have the parameters of this vector store',
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           connections: matches.map((r) => r.name),
           hint: 'A store built on another Leyyo package shares an attached connection with the same parameters; with several it cannot tell which one.',
           fix: `Keep one attached connection with these parameters, or give the "${this.name}" store parameters of its own (another database or user) so it opens its own connection.\nOr give it .native(...): a store with its library's own options never shares.`,
@@ -589,7 +591,8 @@ export abstract class VectorBase<
         'leyyo.vector.not-open',
         'The native client exists once the connection is open',
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           hint: 'The library client is created when the store opens: on its first call (an upsert, a query, a ping), or at bootstrap when it is eager; before that there is none.',
           fix: `Await store.connect() before reading .native of the "${this.name}" store, read it after a first call, or open the store at start with .configure({ eager: true }) (VECTOR_EAGER=true); never read it in a constructor or at import time.\nCheck .isConnected first when it may run earlier.`,
         },
@@ -811,8 +814,8 @@ export abstract class VectorBase<
         'leyyo.vector.no-compare-and-set',
         `${this.tech} (${this.name}) cannot write a marker atomically`,
         {
-          store: this.name,
-          tech: this.tech,
+          connection: this.name,
+          driver: this.tech,
           hint: `${this.tech} has no conditional write, so two processes could both take the same lease.`,
           fix: 'Run what needs the lease from one process: `leyyo run vector.migrate` in a deploy job, not at the start of every pod.\nCheck .hasMarkers in code that runs on several stores.',
         },
@@ -820,7 +823,8 @@ export abstract class VectorBase<
     }
     if (!/^[A-Za-z0-9:._-]{1,200}$/.test(key)) {
       throw new DeveloperError('leyyo.vector.invalid-marker-key', `Invalid marker key: ${key}`, {
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         key,
         hint: 'A marker key is a document id or a row key in every store, kept plain so it reads the same in each: letters, digits and :._- only.',
         fix: "Give a key such as 'lease:migrate' or 'history'.",
@@ -973,9 +977,11 @@ export abstract class VectorBase<
     }
     const cls = this.errorClassOf(e);
     if (cls !== undefined) {
-      return cls.from(e, { store: this.name, op });
+      return cls.from(e, { connection: this.name, driver: this.tech, op });
     }
-    return e instanceof BaseError ? e : VectorDatabaseError.from(e, { store: this.name, op });
+    return e instanceof BaseError
+      ? e
+      : VectorDatabaseError.from(e, { connection: this.name, driver: this.tech, op });
   }
 
   /**
@@ -1067,7 +1073,14 @@ export abstract class VectorBase<
     reason: string,
     params: Readonly<Record<string, unknown>> = {},
   ): VectorQueryError {
-    return new VectorQueryError({ ...params, store: this.name, op, collection, reason });
+    return new VectorQueryError({
+      ...params,
+      connection: this.name,
+      driver: this.tech,
+      op,
+      collection,
+      reason,
+    });
   }
 
   /**
@@ -1078,7 +1091,7 @@ export abstract class VectorBase<
   private async _call<T>(op: string, call: (native: N) => Promise<T>): Promise<T> {
     const native = this._native;
     if (native === undefined) {
-      throw new VectorUnavailableError({ store: this.name, op });
+      throw new VectorUnavailableError({ connection: this.name, driver: this.tech, op });
     }
     try {
       return await this._withTimeout(op, () => call(this.clientOf(native)));
@@ -1160,7 +1173,7 @@ export abstract class VectorBase<
       timer = setTimeout(() => {
         state.isExpired = true;
         const cls = op === 'connect' ? VectorUnavailableError : VectorTimeoutError;
-        const error = new cls({ store: this.name, op, timeoutMs });
+        const error = new cls({ connection: this.name, driver: this.tech, op, timeoutMs });
         reject(error);
         // The work the caller gave up ends too, where the library takes the signal.
         controller.abort(error);
@@ -1199,7 +1212,8 @@ export abstract class VectorBase<
         'leyyo.vector.invalid-collection',
         'A collection name is snake_case, 3 to 45 characters',
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           collection,
           hint: 'A collection name becomes a table, index or collection of every store; snake_case of 3 to 45 characters fits all of them.',
           fix: "Name the collection in lowercase snake_case, a letter first, 3 to 45 characters: createCollection('product_docs', { dimension: 768 }).",
@@ -1217,7 +1231,8 @@ export abstract class VectorBase<
         'leyyo.vector.invalid-spec',
         `Invalid collection spec: ${reason}. ${advice}`,
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           collection,
           hint: 'A collection spec is checked the same way for every store, so a collection that works on one works on all.',
           fix: "Correct the spec as the message says: a positive integer dimension, a metric of VectorMetricItems (cosine when left out), and fields named with a letter followed by letters, digits or _, each of a type of VectorFieldTypeItems: createCollection('product_docs', { dimension: 768, fields: { lang: 'string' } }).",
@@ -1241,8 +1256,8 @@ export abstract class VectorBase<
         'leyyo.vector.unsupported-metric',
         'This vector store has no collections of this metric',
         {
-          store: this.name,
-          tech: this.tech,
+          connection: this.name,
+          driver: this.tech,
           metric,
           metrics: this.metrics,
           hint: `${this.tech} builds its collections only with the metrics in .metrics; ${metric} is not one of them.`,
@@ -1272,7 +1287,8 @@ export abstract class VectorBase<
   private _assertRecord(record: VectorRecord): void {
     const invalid = (reason: string, fix: string): DeveloperError =>
       new DeveloperError('leyyo.vector.invalid-record', `Invalid record: ${reason}`, {
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         id: record.id,
         hint: 'A record is checked the same way for every store, so records that one store takes every store takes.',
         fix,
@@ -1313,7 +1329,8 @@ export abstract class VectorBase<
         'leyyo.vector.invalid-id',
         `An id is a text of 1 to ${String(MAX_ID)} characters`,
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           id: wrong,
           hint: 'Record ids are texts of a fixed length range in every store, so get and delete take the same ids upsert wrote.',
           fix: `Pass ids as texts of 1 to ${String(MAX_ID)} characters; turn a number into text with String(id) and leave out empty ones.`,
@@ -1328,7 +1345,8 @@ export abstract class VectorBase<
     // error page of the key has it.
     const invalid = (reason: string, advice: string): DeveloperError =>
       new DeveloperError('leyyo.vector.invalid-query', `Invalid query: ${reason}. ${advice}`, {
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         hint: 'A query is checked the same way for every store, so a query that runs on one runs on all.',
         fix: "Correct the query as the message says: a non-empty number[] of the collection's dimension, a limit from 1 to 1000, and filter conditions on fields of the spec with an operator of VectorFilterOpItems and texts, finite numbers or booleans as values: query('articles', { vector, limit: 10 }).",
       });
@@ -1347,8 +1365,8 @@ export abstract class VectorBase<
     const filter = query.filter ?? [];
     if (filter.length > 0 && !this.hasFilter) {
       throw new DeveloperError('leyyo.vector.no-filter', 'This vector store cannot filter', {
-        store: this.name,
-        tech: this.tech,
+        connection: this.name,
+        driver: this.tech,
         hint: `${this.tech} searches by the vector only (hasFilter is false); it keeps no metadata to filter on.`,
         fix: `Query the "${this.name}" store without filter and filter the results in code (ask for a larger limit), or use a store that filters.\nCheck .hasFilter in code that runs on several stores.`,
       });

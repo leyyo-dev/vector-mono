@@ -156,7 +156,8 @@ export class VectorMemory extends VectorBase<MemoryVectorData> {
       if (type === undefined || condition.values.some((v) => typeof v !== type)) {
         return Promise.reject(
           new VectorQueryError({
-            store: this.name,
+            connection: this.name,
+            driver: this.tech,
             op: 'query',
             collection,
             field: condition.name,
@@ -195,7 +196,13 @@ export class VectorMemory extends VectorBase<MemoryVectorData> {
   ): MemoryVectorCollection {
     const found = native.get(collection);
     if (found === undefined) {
-      throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
+      throw new VectorQueryError({
+        connection: this.name,
+        driver: this.tech,
+        op,
+        collection,
+        reason: 'no-collection',
+      });
     }
     return found;
   }

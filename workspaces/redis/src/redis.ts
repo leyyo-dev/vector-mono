@@ -362,7 +362,8 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     const undeclared = search.filter.find((c) => meta.fields[c.name] === undefined);
     if (undeclared !== undefined) {
       throw new VectorQueryError({
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         op: 'query',
         collection,
         field: undeclared.name,
@@ -505,7 +506,13 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     const dimension = Number(values['dimension']);
     const metric = values['metric'] as VectorMetric | undefined;
     if (!Number.isInteger(dimension) || metric === undefined) {
-      throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
+      throw new VectorQueryError({
+        connection: this.name,
+        driver: this.tech,
+        op,
+        collection,
+        reason: 'no-collection',
+      });
     }
     const meta = {
       dimension,

@@ -161,7 +161,7 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
       }
       const cls =
         e instanceof DocumentUnavailableError ? VectorUnavailableError : VectorDatabaseError;
-      throw cls.from(e, { store: this.name, op: 'connect' });
+      throw cls.from(e, { connection: this.name, driver: this.tech, op: 'connect' });
     }
     const db = store.connected.db;
     this._opened.set(db, { store, isOwned: shared === undefined });
@@ -460,7 +460,8 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     throw new VectorTimeoutError({
-      store: this.name,
+      connection: this.name,
+      driver: this.tech,
       op: 'create-collection',
       collection,
       reason: 'index-not-ready',

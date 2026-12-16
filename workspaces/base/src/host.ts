@@ -83,7 +83,8 @@ export class VectorHost {
       name: store.name,
       open: () => store.connect(),
       probe: () => connections.probe(store),
-      unavailable: () => new VectorUnavailableError({ store: store.name, op: 'down' }),
+      unavailable: () =>
+        new VectorUnavailableError({ connection: store.name, driver: store.tech, op: 'down' }),
       direction: store.direction,
       isEager: store.$leyyo.isEager(),
     };

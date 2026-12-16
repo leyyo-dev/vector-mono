@@ -201,7 +201,7 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
       }
       const cls =
         e instanceof DocumentUnavailableError ? VectorUnavailableError : VectorDatabaseError;
-      throw cls.from(e, { store: this.name, op: 'connect' });
+      throw cls.from(e, { connection: this.name, driver: this.tech, op: 'connect' });
     }
     try {
       // A read of a missing collection waits for the SDK's timeout, so the collection of the metas

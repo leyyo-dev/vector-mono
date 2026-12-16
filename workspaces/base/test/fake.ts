@@ -185,7 +185,9 @@ export class FakeStore extends VectorBase<FakeClient, FakeOptions> {
   /** Records the call, waits for `hold`, then throws `next` once or gives the value. */
   private _next<T>(native: FakeClient, call: string, value: T): Promise<T> {
     if (this.isDropped) {
-      return Promise.reject(new VectorUnavailableError({ store: this.name, op: call }));
+      return Promise.reject(
+        new VectorUnavailableError({ connection: this.name, driver: this.tech, op: call }),
+      );
     }
     const now = this.throwNow;
     this.throwNow = undefined;

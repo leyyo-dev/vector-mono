@@ -318,7 +318,7 @@ export function vectorSuite(_file: number, target: VectorSuiteTarget): void {
         (e: unknown) => e,
       );
       assert.ok(error instanceof VectorQueryError);
-      testMatch.like(error.params, { store: store.name, op: 'query' });
+      testMatch.like(error.params, { connection: store.name, driver: store.tech, op: 'query' });
     });
   });
 

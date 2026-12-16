@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector",
-  "version": "2.0.38",
+  "version": "2.0.39",
   "description": "The vector base of the Leyyo platform for Node.js: named stores, collections, upserts and similarity queries with filters, one set of errors, a memory store and the shared driver tests",
   "keywords": [
     "leyyo",

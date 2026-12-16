@@ -127,7 +127,7 @@ describe('vector stores opened on their first call', () => {
     try {
       flaky.failOpen = fakeLibraryError('other', 'refused');
       const error = await testTool.rejectionOf(flaky.count('items'));
-      testMatch.like(error, { params: { store: 'flaky', op: 'connect' } });
+      testMatch.like(error, { params: { connection: 'flaky', op: 'connect' } });
       assert.equal(flaky.isConnected, false);
       flaky.failOpen = undefined;
       assert.equal(await flaky.count('items'), 0);

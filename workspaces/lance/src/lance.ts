@@ -224,7 +224,8 @@ export class VectorLance extends VectorBase<Connection, VectorLanceOptions> {
       const wrong = records.find((r) => r.vector.length !== dimension);
       if (wrong !== undefined) {
         throw new VectorQueryError({
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           op: 'upsert',
           collection,
           dimension: wrong.vector.length,

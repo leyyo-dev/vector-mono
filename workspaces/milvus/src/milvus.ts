@@ -216,7 +216,12 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
   protected async check(native: MilvusClient): Promise<void> {
     const health = await native.checkHealth();
     if (!health.isHealthy) {
-      throw new VectorUnavailableError({ store: this.name, op: 'ping', reason: 'not-healthy' });
+      throw new VectorUnavailableError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'ping',
+        reason: 'not-healthy',
+      });
     }
   }
 
@@ -384,7 +389,8 @@ export class VectorMilvus extends VectorBase<MilvusClient, VectorMilvusOptions> 
       return;
     }
     const params = {
-      store: this.name,
+      connection: this.name,
+      driver: this.tech,
       op,
       reason: status.reason,
       status: String(status.error_code),

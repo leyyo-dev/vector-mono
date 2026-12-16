@@ -190,7 +190,7 @@ describe('deleting records', () => {
     const error = await testTool.rejectionOf(deleteOf(store)(native, 'items', idsOf(3)));
     assert.ok(error instanceof VectorDatabaseError);
     testMatch.like(error.params, {
-      store: 'failed',
+      connection: 'failed',
       op: 'delete',
       collection: 'items',
       failed: 2,

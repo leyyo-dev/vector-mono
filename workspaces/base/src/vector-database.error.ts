@@ -3,6 +3,6 @@ import { FQN } from './namespace.ts';
 
 /** Any other failure of the store or its library. */
 @ErrorDef(FQN, {
-  message: 'Vector store {{store}} failed ({{op}})',
+  message: 'Vector store {{connection}} failed ({{op}})',
 })
 export class VectorDatabaseError extends BaseError {}

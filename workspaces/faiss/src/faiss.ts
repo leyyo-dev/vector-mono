@@ -425,7 +425,13 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   private _collectionOf(native: FaissData, collection: string, op: string): FaissCollection {
     const found = native.get(collection);
     if (found === undefined) {
-      throw new VectorQueryError({ store: this.name, op, collection, reason: 'no-collection' });
+      throw new VectorQueryError({
+        connection: this.name,
+        driver: this.tech,
+        op,
+        collection,
+        reason: 'no-collection',
+      });
     }
     return found;
   }

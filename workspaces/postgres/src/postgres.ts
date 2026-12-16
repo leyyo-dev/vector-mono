@@ -209,7 +209,8 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
         'leyyo.vector.postgres.dimension',
         `pgvector indexes vectors of up to ${String(MAX_HNSW_DIMENSION)} dimensions`,
         {
-          store: this.name,
+          connection: this.name,
+          driver: this.tech,
           collection,
           dimension: shape.dimension,
           hint: `A collection is a table with an HNSW index on a vector column, and pgvector's HNSW index takes at most ${String(MAX_HNSW_DIMENSION)} dimensions.`,
@@ -492,7 +493,8 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     const metric = this._parseMetric(comment);
     if (metric === undefined) {
       throw new VectorQueryError({
-        store: this.name,
+        connection: this.name,
+        driver: this.tech,
         op: 'query',
         collection,
         reason: comment === undefined || comment === null ? 'no-collection' : 'not-a-collection',
@@ -551,7 +553,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     const cls =
       SQL_CLASSES.find(([sql]) => e instanceof (sql as typeof SqlQueryError))?.[1] ??
       VectorDatabaseError;
-    return cls.from(e, { store: this.name, op });
+    return cls.from(e, { connection: this.name, driver: this.tech, op });
   }
 
   /** The connection parameters of the options: those of `@leyyo/sql-postgres` (`dsr.5.5`). */
