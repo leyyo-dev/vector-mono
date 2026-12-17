@@ -14,8 +14,8 @@ dataSourceContractSuite(9, {
   area: 'vector',
   tech: 'fake',
   pool: vectors,
-  // The contract opens every connection at bootstrap: eager, as before stores opened on their first
-  // call (broker-308); the lazy open is covered by vector-t215 and the tests after it.
+  // The contract opens every connection at bootstrap: eager; `lazy` tests the open on the first
+  // call (dsr.3.8), vector-t216 what is the area's own.
   setup: (name) => FakeStore.create(name).configure({ eager: true }),
   bare: (name) => FakeStore.create(name),
   host: () => new VectorHost(),
@@ -31,6 +31,19 @@ dataSourceContractSuite(9, {
   },
   inject: (name) => InjectVector(name),
   infra: true,
+  lazy: {
+    setup: (name) => FakeStore.create(name).configure({}),
+    native: (store) => store.native,
+    hold: (store) => {
+      let release = (): void => undefined;
+      (store as FakeStore).openGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        release();
+      };
+    },
+  },
   reset: () => {
     connections.$testReset();
     // Forgets the metrics; they are created again at their first use.
