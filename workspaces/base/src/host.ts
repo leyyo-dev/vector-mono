@@ -57,8 +57,9 @@ export class VectorHost {
     connections.stop('vector');
     // Half the hook's time per connection: a hung one is named here before the lifecycle gives up.
     const timeoutMs = Math.max(1, Math.floor((call?.timeoutMs ?? DEFAULT_SHUTDOWN_MS) / 2));
+    // A close builds nothing: a setup left without .attach() was never started.
     await Promise.all(
-      vectors.list().map(async (connection) => {
+      vectors.$leyyo.attached().map(async (connection) => {
         // A failed close may lose data (a store that writes on close); it is never silent.
         const disconnecting = Promise.resolve()
           .then(() => connection.close())
