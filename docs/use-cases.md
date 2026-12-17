@@ -312,7 +312,7 @@ VectorQdrant.create('docs').configure(VECTOR_QDRANT_CONFIG).attach(); // opens o
   client per request on an edge runtime comes later without changing the API; the open on the
   first call stays as it is.
 
-**vector-u219** vector-t215, vector-t216, vector-t218, vector-t221
+**vector-u219** test-t150, test-t158, test-t151, test-t152, vector-t216, vector-t218, vector-t221
 
 **vector-d230** vector-t228 — `connectionScope: 'request'` on a driver that runs `process` only:
 refused at attach, or at start when the options come from a config, never ignored.
