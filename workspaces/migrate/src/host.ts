@@ -11,16 +11,28 @@ const MAX_TIMER_MS = 2_147_483_647;
  * Applies the migrations at bootstrap when `VECTOR_MIGRATE_ON_START` is on: after `VectorHost`
  * registered the connections, before the ready stage. A store with migrations opens there, at
  * start, on its first call (its history), also one that is not eager; a store
- * without migrations stays for its own first call. A run of `leyyo run` skips it. Joins the
+ * without migrations stays for its own first call. With it off, it checks them
+ * instead (`VECTOR_MIGRATE_SHOULD_CHECK`, on by default): a step the history has and the code
+ * does not is a warning, so a pod of an older image says its schema is ahead of it. A run of
+ * `leyyo run` skips both. Joins the
  * application when the package is imported.
  */
 @Injectable()
 export class VectorMigrateHost {
-  /** Applies the pending migrations of every attached connection, when asked to. */
+  /**
+   * Applies the pending migrations of every attached connection, when asked to; checks them
+   * against the history otherwise.
+   */
   @OnBootstrap({ after: [VectorHost], timeoutMs: MAX_TIMER_MS })
   async migrate(): Promise<void> {
-    if (!tasks.isTask && config.get(VectorMigrateConfig).onStart) {
+    if (tasks.isTask) {
+      return;
+    }
+    const options = config.get(VectorMigrateConfig);
+    if (options.onStart) {
       await vectorMigrate.migrate();
+    } else if (options.shouldCheck) {
+      await vectorMigrate.check();
     }
   }
 }

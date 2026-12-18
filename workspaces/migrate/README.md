@@ -85,14 +85,15 @@ vectorMigrations.define({
 
 ## Running
 
-| How                        | What                                                               |
-| -------------------------- | ------------------------------------------------------------------ |
-| `leyyo run vector.migrate` | the migrations of every attached store (`leyyo migrate vector`)    |
-| `leyyo run vector.seed`    | the seeds of `DEPLOY_ENV`                                          |
-| `... --postgres`           | only the PostgreSQL store `main`; `--<tech> [name]` may repeat     |
-| `VECTOR_MIGRATE_ON_START`  | migrations at start (`leyyo start --migrate`), stores with markers |
-| `VECTOR_SEED_ON_START`     | seeds at start (`leyyo start --seed`), stores with markers         |
-| `vectorMigrate.migrate()`  | the same from code; `.seed(...)`                                   |
+| How                           | What                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `leyyo run vector.migrate`    | the migrations of every attached store (`leyyo migrate vector`)                    |
+| `leyyo run vector.seed`       | the seeds of `DEPLOY_ENV`                                                          |
+| `... --postgres`              | only the PostgreSQL store `main`; `--<tech> [name]` may repeat                     |
+| `VECTOR_MIGRATE_ON_START`     | migrations at start (`leyyo start --migrate`), stores with markers                 |
+| `VECTOR_SEED_ON_START`        | seeds at start (`leyyo start --seed`), stores with markers                         |
+| `VECTOR_MIGRATE_SHOULD_CHECK` | with `VECTOR_MIGRATE_ON_START` off, a check of the history at start, on by default |
+| `vectorMigrate.migrate()`     | the same from code; `.seed(...)`                                                   |
 
 A store with migrations opens at start when `VECTOR_MIGRATE_ON_START` is on (its history is its
 first call), also one that is not eager; a store without migrations stays closed
@@ -100,6 +101,15 @@ until its own first call. The migrations run after `VectorHost` registered the s
 ready stage. `VECTOR_SEED_ON_START` opens nothing at start, unlike `VECTOR_MIGRATE_ON_START`: the
 seeds run at the end of bootstrap, a store that has seeds opens on the run's first call on it (its
 history marker, before the first step), as on any first use, and a store without seeds stays idle.
+
+Where the migrations do not run at start (`VECTOR_MIGRATE_ON_START` off, and not a task),
+`VectorMigrateHost` checks them instead (`VECTOR_MIGRATE_SHOULD_CHECK`, on by default;
+`vectorMigrate.check()` from code): it reads the history of every store that has migrations without
+the lock, its marker, or on a store without markers its record of `leyyo_migrations`, looked up with `hasCollection` first, and logs the warning `The history has steps the code does not` (with `versions`
+and the code's `latest`) when the history holds a step the code lacks, so a pod of an older image
+says its schema is ahead of it (vector-t250). It never creates the history: a missing one reads as
+empty. A history that cannot be read is logged at `debug`. The check opens such a store at
+start, as the migrations would; turn it off where a store must stay closed until its first call.
 
 ## Testing
 

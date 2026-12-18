@@ -1,6 +1,7 @@
 {
   "leyyo.vector.migrate.VectorMigrateConfig": "2.0.0",
   "leyyo.vector.migrate.VectorMigrateConfig.onStart": "2.0.0",
+  "leyyo.vector.migrate.VectorMigrateConfig.shouldCheck": "2.0.0",
   "leyyo.vector.migrate.VectorSeedConfig": "2.0.0",
   "leyyo.vector.migrate.VectorSeedConfig.onStart": "2.0.0"
 }

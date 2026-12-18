@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { config, connections, tasks, type DeveloperError, type HookSet } from '@leyyo/core';
+import { config, connections, Logger, tasks, type DeveloperError, type HookSet } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   VectorHost,
@@ -19,6 +19,7 @@ import {
   VECTOR_MIGRATE_COLLECTION,
   vectorMigrate,
   VectorMigrateHost,
+  VectorMigrateTarget,
   VectorSeedHost,
   vectorMigrations,
   vectorSeeds,
@@ -164,6 +165,70 @@ describe('a store without markers', () => {
 });
 
 describe('migrations at start', () => {
+  test('[vector-t250] without VECTOR_MIGRATE_ON_START the host reads the history without the lock and warns of steps the code lacks; a missing history stays missing', async () => {
+    const store = await embeddings();
+    const plain = await embeddings('plain', true);
+    const ran: string[] = [];
+    productsMigration(ran);
+    const warn = vi.fn();
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
+    // No history yet: nothing to warn about, nothing applied, nothing created.
+    await new VectorMigrateHost().migrate();
+    testMatch.same(ran, []);
+    assert.equal(warn.mock.calls.length, 0);
+    assert.equal(await store.getMarker(VECTOR_MIGRATE_HISTORY_KEY), undefined);
+    testMatch.same(await new VectorMigrateTarget(plain).applied(), []);
+    assert.equal(await plain.hasCollection(VECTOR_MIGRATE_COLLECTION), false);
+    productsMigration(ran, 2);
+    await vectorMigrate.migrate(['--memory']);
+    // A pod of an older image knows step 1 only; another pod holds the lock, which the check
+    // does not wait for.
+    vectorMigrations.$testReset();
+    productsMigration(ran);
+    await locks.tryAcquire('migrate:memory/main', { leaseMs: 90_000 });
+    await new VectorMigrateHost().migrate();
+    assert.equal(warn.mock.calls[0]?.[0], 'The history has steps the code does not');
+    testMatch.like(warn.mock.calls[0][1], {
+      area: 'vector',
+      tech: 'memory',
+      connection: 'main',
+      versions: [2],
+      latest: 1,
+    });
+    testMatch.same(
+      (await vectorMigrate.check()).map((c) => [c.connection, c.unknown.map((r) => r.name)]),
+      [['main', ['products-2']]],
+    );
+    // The history of a store without markers is its record, read once its collection exists.
+    vi.spyOn(tasks, 'isTask', 'get').mockReturnValue(true);
+    vectorMigrations.define({
+      connection: 'plain',
+      version: 1,
+      name: 'plain-1',
+      up: async (db) => {
+        await db.createCollection('reviews', { dimension: 3 });
+      },
+    });
+    await vectorMigrate.migrate(['--memory', 'plain']);
+    vi.spyOn(tasks, 'isTask', 'get').mockReturnValue(false);
+    testMatch.same(
+      (await new VectorMigrateTarget(plain).applied()).map((r) => r.name),
+      ['plain-1'],
+    );
+    // Turned off, nothing is read.
+    config.$testReset();
+    config.load({
+      sources: [
+        testTool.source({ DEPLOY_ENV: 'test', VECTOR_MIGRATE_SHOULD_CHECK: 'false' }, 'env'),
+      ],
+    });
+    warn.mockClear();
+    await new VectorMigrateHost().migrate();
+    assert.equal(warn.mock.calls.length, 0);
+  });
+
   test('[vector-t217] VECTOR_MIGRATE_ON_START opens a store with migrations at start, also one left for its first call; a store without stays closed', async () => {
     config.$testReset();
     config.load({

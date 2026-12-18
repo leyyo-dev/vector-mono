@@ -269,11 +269,14 @@ vectorMigrations.define({ connection: 'main', version: 2, name: 'products-large-
 
 - A costly re-embedding runs once per deploy, not once per pod.
 - A store that cannot lock says so instead of running a step twice.
+- A pod that does not run them reads the history at start without the lock and warns when it
+  holds a step the code lacks (a pod of an older image on a newer schema; 2026-12-18,
+  `VECTOR_MIGRATE_SHOULD_CHECK`).
 
 **Why it is shaped this way.** As in the search area: a lease kept in another data source would
 tie the store to a connection the application may not have.
 
-**vector-u19** vector-t217, vector-t220
+**vector-u19** vector-t217, vector-t220, vector-t250
 
 ## Vector stores that open on their first call (2026-11-27)
 

@@ -63,6 +63,21 @@ export class VectorMigrateTarget implements MigrateTarget<VectorBase> {
   }
 
   /**
+   * The history without the lock, read from the store as it is: its marker, or on a store without
+   * markers its record of `leyyo_migrations`; an empty list while it is missing, which it never
+   * creates.
+   */
+  async applied(): Promise<readonly MigrateHistoryRow[]> {
+    if (this._store.hasMarkers) {
+      return this._rowsOf((await this._markerHistory().read()).entries);
+    }
+    if (!(await this._store.hasCollection(VECTOR_MIGRATE_COLLECTION))) {
+      return [];
+    }
+    return this._rowsOf((await this._recordHistory().read()).entries);
+  }
+
+  /**
    * Holds the lock of the store while `work` runs (none on a store without markers, which
    * runs only in a task), the history read from its marker or its record.
    * @throws {DeveloperError} `leyyo.vector.migrate.task-only` on a store without markers outside
@@ -107,6 +122,11 @@ export class VectorMigrateTarget implements MigrateTarget<VectorBase> {
   /** The history as a record of `leyyo_migrations`, made when it is missing. */
   private async _collectionHistory(): Promise<HistoryStore> {
     await this._store.createCollection(VECTOR_MIGRATE_COLLECTION, { dimension: 2 });
+    return this._recordHistory();
+  }
+
+  /** The history as the record of `leyyo_migrations`, which must exist. */
+  private _recordHistory(): HistoryStore {
     return {
       read: async () => {
         const [record] = await this._store.get(VECTOR_MIGRATE_COLLECTION, ['history']);
