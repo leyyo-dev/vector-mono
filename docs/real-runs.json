@@ -1,0 +1,68 @@
+{
+  "runs": [
+    {
+      "package": "@leyyo/vector-redis",
+      "target": "Redis 8 (redis:8)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 27
+    },
+    {
+      "package": "@leyyo/vector-postgres",
+      "target": "PostgreSQL 17 with pgvector (pgvector/pgvector:pg17)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 26
+    },
+    {
+      "package": "@leyyo/vector-chroma",
+      "target": "Chroma (chromadb/chroma:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 21
+    },
+    {
+      "package": "@leyyo/vector-qdrant",
+      "target": "Qdrant (qdrant/qdrant:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 21
+    },
+    {
+      "package": "@leyyo/vector-weaviate",
+      "target": "Weaviate (cr.weaviate.io/semitechnologies/weaviate:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 21
+    },
+    {
+      "package": "@leyyo/vector-mongo",
+      "target": "MongoDB Atlas Local 8.0 (mongodb/mongodb-atlas-local:8.0)",
+      "kind": "emulator",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 25
+    },
+    {
+      "package": "@leyyo/vector-couchbase",
+      "target": "Couchbase Server 8.0.3 (couchbase/server:8.0.3)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 25
+    },
+    {
+      "package": "@leyyo/vector-milvus",
+      "target": "Milvus (milvusdb/milvus:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 22
+    }
+  ]
+}
