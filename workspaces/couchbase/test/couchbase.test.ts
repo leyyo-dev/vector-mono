@@ -8,6 +8,7 @@ import { couchbase } from '@leyyo/document-couchbase/sdk';
 import { VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Runs against Couchbase 8 when VECTOR_COUCHBASE_URL (or DOCUMENT_COUCHBASE_URL) is set, with
 // the username and bucket of the same keys and VECTOR_COUCHBASE_PASSWORD; skipped otherwise.
@@ -39,6 +40,11 @@ const NOWHERE: DocumentCouchbaseOptions = {
 };
 
 describe.skipIf(server === undefined)('the shared suite on Couchbase', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-couchbase',
+    target: 'Couchbase Server 8.0.3 (couchbase/server:8.0.3)',
+    kind: 'container',
+  });
   // The vector stores share this attached store (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.
   let store: DocumentCouchbase | undefined;

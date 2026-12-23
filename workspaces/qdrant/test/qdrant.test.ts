@@ -20,6 +20,7 @@ import {
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_QDRANT_CONFIG, VectorQdrant, VectorQdrantConfig } from '@leyyo/vector-qdrant';
+import { vitestKit } from '@leyyo/test/vitest';
 import { uuidV5 } from '../src/uuid-v5.ts';
 
 /** The network failure of undici's fetch, as the client libraries let it through. */
@@ -36,6 +37,11 @@ const apiKey = env['apiKey'];
 const server = { url: url ?? '', ...(apiKey === undefined ? {} : { apiKey }) };
 
 describe.skipIf(url === undefined)('the shared suite on Qdrant', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-qdrant',
+    target: 'Qdrant (qdrant/qdrant:latest)',
+    kind: 'container',
+  });
   vectorSuite(2, {
     attach: (name) => VectorQdrant.create(name).configure(server).attach(),
     isNormalizing: true,

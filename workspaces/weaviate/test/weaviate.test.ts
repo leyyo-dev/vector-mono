@@ -9,6 +9,7 @@ import {
   VectorWeaviate,
   VectorWeaviateConfig,
 } from '@leyyo/vector-weaviate';
+import { vitestKit } from '@leyyo/test/vitest';
 
 /** The network failure of undici's fetch, as the client libraries let it through. */
 const fetchFailed = (): TypeError =>
@@ -28,6 +29,11 @@ const server = {
 };
 
 describe.skipIf(httpHost === undefined)('the shared suite on Weaviate', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-weaviate',
+    target: 'Weaviate (cr.weaviate.io/semitechnologies/weaviate:latest)',
+    kind: 'container',
+  });
   vectorSuite(2, {
     attach: (name) => VectorWeaviate.create(name).configure(server).attach(),
   });

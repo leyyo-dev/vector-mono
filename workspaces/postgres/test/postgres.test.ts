@@ -25,6 +25,7 @@ import {
   VectorPostgres,
   VectorPostgresConfig,
 } from '@leyyo/vector-postgres';
+import { vitestKit } from '@leyyo/test/vitest';
 import { server } from './server.ts';
 
 // Runs against a real server with pgvector when VECTOR_POSTGRES_HOST (or SQL_POSTGRES_HOST) is
@@ -41,6 +42,11 @@ const NOWHERE: SqlServerOptions = {
 };
 
 describe.skipIf(server === undefined)('the shared suite on PostgreSQL', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-postgres',
+    target: 'PostgreSQL 17 with pgvector (pgvector/pgvector:pg17)',
+    kind: 'container',
+  });
   // The vector stores share this attached connection (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.
   let sql: SqlPostgres | undefined;

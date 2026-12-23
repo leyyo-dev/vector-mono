@@ -7,6 +7,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { VectorDatabaseError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_AWS_CONFIG, VectorAws, VectorAwsConfig } from '@leyyo/vector-aws';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Runs against Amazon S3 Vectors when VECTOR_AWS_BUCKET names a vector bucket (with
 // VECTOR_AWS_REGION; credentials from the environment, as the AWS SDK reads them); skipped
@@ -20,6 +21,11 @@ const NOWHERE = { bucket: 'x', endpoint: 'http://127.0.0.1:1', region: 'us-east-
 const NOWHERE_CLIENT = { credentials: { accessKeyId: 'x', secretAccessKey: 'x' }, maxAttempts: 1 };
 
 describe.skipIf(bucket === undefined)('the shared suite on S3 Vectors', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-aws',
+    target: 'Amazon S3 Vectors',
+    kind: 'account',
+  });
   vectorSuite(2, {
     attach: (name) =>
       VectorAws.create(name)

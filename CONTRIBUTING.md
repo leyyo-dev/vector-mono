@@ -118,6 +118,11 @@ standard TC39 decorators, `@leyyo/core` imported first.
   | `VECTOR_COUCHBASE_*` (or `DOCUMENT_COUCHBASE_*`), Couchbase 8 | `ly-couchbase`        |
   | `VECTOR_PINECONE_API_KEY`                                     | none: Pinecone itself |
   | `VECTOR_AWS_BUCKET`, with AWS credentials and region          | none: S3 Vectors      |
+- A run against the real servers is recorded in `docs/real-runs.json`: every suite gated on a
+  server's keys says what it runs against (`vitestKit.useRealRun(...)` of `@leyyo/test/vitest`,
+  first in its `describe`). Record with a full run, the server keys set and `LEYYO_REAL_RUNS=1`
+  (`LEYYO_REAL_RUNS=1 npm test`), never with a filter (`-t`, one file): the line counts the tests
+  that ran. Without the switch nothing is written.
 
 ## Before committing
 

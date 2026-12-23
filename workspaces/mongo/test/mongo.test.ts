@@ -7,6 +7,7 @@ import { DocumentMongodb, type DocumentMongodbOptions } from '@leyyo/document-mo
 import { VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_MONGO_CONFIG, VectorMongo } from '@leyyo/vector-mongo';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Runs against a MongoDB with vector search (Atlas, `mongodb/mongodb-atlas-local`) when
 // VECTOR_MONGO_URL is set (mongodb://host:27017/?directConnection=true, with VECTOR_MONGO_DATABASE
@@ -24,6 +25,11 @@ const server: DocumentMongodbOptions = {
 const NOWHERE: DocumentMongodbOptions = { url: 'mongodb://127.0.0.1:1', database: 'x' };
 
 describe.skipIf(url === undefined)('the shared suite on MongoDB', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-mongo',
+    target: 'MongoDB Atlas Local 8.0 (mongodb/mongodb-atlas-local:8.0)',
+    kind: 'emulator',
+  });
   // The vector stores share this attached store (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.
   let store: DocumentMongodb | undefined;

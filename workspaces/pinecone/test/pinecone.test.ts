@@ -11,6 +11,7 @@ import {
   VectorPinecone,
   VectorPineconeConfig,
 } from '@leyyo/vector-pinecone';
+import { vitestKit } from '@leyyo/test/vitest';
 
 /** The network failure of undici's fetch, as the client libraries let it through. */
 const fetchFailed = (): TypeError =>
@@ -26,6 +27,7 @@ const apiKey = env['apiKey'];
 const url = env['controllerHostUrl'];
 
 describe.skipIf(apiKey === undefined)('the shared suite on Pinecone', () => {
+  vitestKit.useRealRun({ package: '@leyyo/vector-pinecone', target: 'Pinecone', kind: 'account' });
   vectorSuite(2, {
     attach: (name) =>
       VectorPinecone.create(name)

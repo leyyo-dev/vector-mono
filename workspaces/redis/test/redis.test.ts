@@ -15,12 +15,18 @@ import {
 } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_REDIS_CONFIG, VectorRedis, VectorRedisConfig } from '@leyyo/vector-redis';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Runs when VECTOR_REDIS_URL names a Redis 8 (or Redis Stack); skipped otherwise.
 const env = testTool.envOf('VECTOR_REDIS');
 const url = env['url'];
 
 describe.skipIf(url === undefined)('the shared suite on Redis', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-redis',
+    target: 'Redis 8 (redis:8)',
+    kind: 'container',
+  });
   vectorSuite(2, {
     attach: (name) =>
       VectorRedis.create(name)
@@ -206,6 +212,11 @@ describe('errors of node-redis', () => {
 });
 
 describe.skipIf(url === undefined)('a client that opens after the timeout', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-redis',
+    target: 'Redis 8 (redis:8)',
+    kind: 'container',
+  });
   afterEach(() => {
     vectors.$testReset();
     cache.$testReset();
@@ -233,6 +244,11 @@ describe.skipIf(url === undefined)('a client that opens after the timeout', () =
 });
 
 describe.skipIf(url === undefined)('a shared cache connection that replaces its client', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-redis',
+    target: 'Redis 8 (redis:8)',
+    kind: 'container',
+  });
   afterEach(() => {
     vectors.$testReset();
     cache.$testReset();

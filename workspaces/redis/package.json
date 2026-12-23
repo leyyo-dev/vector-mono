@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-redis",
-  "version": "2.0.22",
+  "version": "2.0.23",
   "description": "The Redis (Redis Query Engine) driver of the Leyyo vector base, on node-redis through @leyyo/cache-redis",
   "keywords": [
     "leyyo",

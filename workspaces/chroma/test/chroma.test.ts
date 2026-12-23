@@ -11,6 +11,7 @@ import {
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_CHROMA_CONFIG, VectorChroma, VectorChromaConfig } from '@leyyo/vector-chroma';
 import { chroma } from '@leyyo/vector-chroma/sdk';
+import { vitestKit } from '@leyyo/test/vitest';
 
 /** The network failure of undici's fetch, as the client libraries let it through. */
 const fetchFailed = (): TypeError =>
@@ -26,6 +27,11 @@ const port = env['port'];
 const server = { host: host ?? '', ...(port === undefined ? {} : { port: Number(port) }) };
 
 describe.skipIf(host === undefined)('the shared suite on Chroma', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-chroma',
+    target: 'Chroma (chromadb/chroma:latest)',
+    kind: 'container',
+  });
   vectorSuite(2, {
     attach: (name) => VectorChroma.create(name).configure(server).attach(),
   });

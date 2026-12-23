@@ -13,6 +13,7 @@ import {
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_MILVUS_CONFIG, VectorMilvus, VectorMilvusConfig } from '@leyyo/vector-milvus';
 import { milvus } from '@leyyo/vector-milvus/sdk';
+import { vitestKit } from '@leyyo/test/vitest';
 
 const { MilvusClient } = milvus;
 type MilvusClient = InstanceType<typeof MilvusClient>;
@@ -25,6 +26,11 @@ const token = env['token'];
 const server = { address: address ?? '', ...(token === undefined ? {} : { token }) };
 
 describe.skipIf(address === undefined)('the shared suite on Milvus', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-milvus',
+    target: 'Milvus (milvusdb/milvus:latest)',
+    kind: 'container',
+  });
   vectorSuite(2, {
     attach: (name) => VectorMilvus.create(name).configure(server).attach(),
   });
@@ -142,6 +148,11 @@ describe('config', () => {
 });
 
 describe.skipIf(address === undefined)('ids on a server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/vector-milvus',
+    target: 'Milvus (milvusdb/milvus:latest)',
+    kind: 'container',
+  });
   afterEach(() => {
     vectors.$testReset();
   });
