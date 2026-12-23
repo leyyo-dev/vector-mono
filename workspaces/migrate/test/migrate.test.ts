@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { config, connections, Logger, tasks, type DeveloperError, type HookSet } from '@leyyo/core';
+import {
+  config,
+  connections,
+  developerWarnings,
+  Logger,
+  tasks,
+  type DeveloperError,
+  type HookSet,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   VectorHost,
@@ -229,7 +237,11 @@ describe('migrations at start', () => {
     assert.equal(warn.mock.calls.length, 0);
   });
 
-  test('[vector-t217] VECTOR_MIGRATE_ON_START opens a store with migrations at start, also one left for its first call; a store without stays closed', async () => {
+  test('[vector-t217] VECTOR_MIGRATE_ON_START opens a store with migrations at start, also one left for its first call; a store without stays closed; a store attached after the pass is warned of once (record-39)', async () => {
+    developerWarnings.$testReset();
+    const warn = vi.spyOn(developerWarnings, 'warn');
+    const lateWarnings = (): unknown[] =>
+      warn.mock.calls.filter((c) => c[0] === 'leyyo.vector.migrate.late-source').map((c) => c[2]);
     config.$testReset();
     config.load({
       sources: [testTool.source({ DEPLOY_ENV: 'test', VECTOR_MIGRATE_ON_START: 'true' }, 'env')],
@@ -250,9 +262,22 @@ describe('migrations at start', () => {
       assert.equal(await store.hasCollection('products_v1'), true);
       assert.equal(other.isConnected, false);
       assert.equal(connections.find('vector', 'other')?.isIdle, true);
+      // record-39: one attached after the pass got no migrations in this start; it is said, and
+      // nothing is opened or run for it.
+      assert.equal(lateWarnings().length, 0);
+      const late = VectorMemory.create('late').configure({ eager: false }).attach();
+      testMatch.like(lateWarnings(), [
+        { connection: 'late', driver: late.tech, skipped: ['migrations'] },
+      ]);
+      assert.equal(late.isConnected, false);
+      testMatch.same(ran, ['1']);
     } finally {
       await host.close();
     }
+    // Stopped: the host ended the watch, the observer with it.
+    VectorMemory.create('after-stop').configure({ eager: false }).attach();
+    assert.equal(lateWarnings().length, 1);
+    warn.mockRestore();
   });
 
   test('[vector-t220] VECTOR_SEED_ON_START opens a store on its first use by the seeds, not at start', async () => {

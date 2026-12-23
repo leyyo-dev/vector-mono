@@ -9,10 +9,15 @@ import {
   OnShutdown,
   timeLimits,
   type HookCall,
+  OnReady,
+  OnVerify,
 } from '@leyyo/core';
 import type { VectorBase } from './base.ts';
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectors } from './pool.ts';
+
+/** The watch of the pool (`@leyyo/core`): tells of a late attach and keeps the work it began. */
+const watch = vectors.$leyyo.watch;
 
 const log = logger.named('leyyo.vector.VectorHost');
 const DEFAULT_SHUTDOWN_MS = 10_000;
@@ -24,7 +29,9 @@ const DEFAULT_SHUTDOWN_MS = 10_000;
  * `VECTOR_<DRIVER>_EAGER`, `VECTOR_EAGER`, the memory store by default) opens at bootstrap, any
  * other on its first call; all close at shutdown. Every connection gets a non-critical health
  * check, `vector-<name>`, in `healthChecks` of `@leyyo/core` (`UP` and idle until it opens), and `vectorMetrics` measures the operations; they run once the application has
- * plugged a health and metrics package into the core. Joins the application when the package is imported; never call it yourself.
+ * plugged a health and metrics package into the core. A store attached after `connect` ran
+ * (inside a bootstrap hook that runs after it, or while the application runs) joins the same way
+ * as it is attached. Joins the application when the package is imported; never call it yourself.
  */
 @Injectable()
 export class VectorHost {
@@ -38,6 +45,9 @@ export class VectorHost {
   async connect(): Promise<void> {
     vectors.$leyyo.verify();
     const list = vectors.list();
+    // From here on a store joins as it is attached (record-39).
+    watch.begin();
+    watch.watch(this._startLate);
     // Read and checked at start, also for a store that opens later.
     list.forEach((d) => d.$leyyo.options());
     const specs = list.map((d) => this._specOf(d));
@@ -47,6 +57,42 @@ export class VectorHost {
   }
 
   /**
+   * Waits for the stores attached after `connect` (inside a bootstrap or a ready hook): the
+   * config of each was read as it was attached, and an eager one opens then. A wrong config or an
+   * eager required store that cannot open stops the start here, as in `connect`. Runs at
+   * `ready` and again at `verify`, after every ready hook; one attached later still opens on its
+   * first call (an eager one at once, its failure logged as an error).
+   * @throws {ConfigLoadError} and the errors of an eager store's open.
+   */
+  @OnReady()
+  @OnVerify()
+  async connectLate(call?: HookCall): Promise<void> {
+    // The start ends at `verify` (and on a direct call): a late one logs its failure from then on.
+    await watch.settle(call?.stage !== 'ready');
+  }
+
+  /**
+   * Brings a store attached after `connect` into the lifecycle: known to `connections` at
+   * once, so its first call opens it; its config read and an eager one opened in the
+   * background, waited for by `connectLate` during the start and logged as an error after it. A
+   * field, so the same function is watched once however often `connect` runs.
+   */
+  private readonly _startLate = (connection: VectorBase): void => {
+    connections.register(this._specOf(connection, false));
+    this._registerChecks([connection]);
+    const starting = Promise.resolve().then(() => {
+      connection.$leyyo.options();
+      return connections.start(this._specOf(connection));
+    });
+    watch.late(starting, (e) => {
+      log.error('a vector store attached after the start failed', e, {
+        store: connection.name,
+        driver: connection.tech,
+      });
+    });
+  };
+
+  /**
    * Closes every connection; one that fails to close does not keep the others open, and its error
    * is logged.
    * One that does not close within half the hook's time (5 s when called outside the lifecycle) is
@@ -54,6 +100,7 @@ export class VectorHost {
    */
   @OnShutdown()
   async close(call?: HookCall): Promise<void> {
+    watch.unwatch();
     connections.stop('vector');
     // Half the hook's time per connection: a hung one is named here before the lifecycle gives up.
     const timeoutMs = Math.max(1, Math.floor((call?.timeoutMs ?? DEFAULT_SHUTDOWN_MS) / 2));
@@ -78,7 +125,7 @@ export class VectorHost {
   }
 
   /** How `connections` opens a store, and when (its direction, whether it is eager). */
-  private _specOf(store: VectorBase): ConnectionSpec {
+  private _specOf(store: VectorBase, isEager = store.$leyyo.isEager()): ConnectionSpec {
     return {
       area: 'vector',
       name: store.name,
@@ -87,13 +134,13 @@ export class VectorHost {
       unavailable: () =>
         new VectorUnavailableError({ connection: store.name, driver: store.tech, op: 'down' }),
       direction: store.direction,
-      isEager: store.$leyyo.isEager(),
+      isEager,
     };
   }
 
   /** A non-critical check per connection, registered once per process. */
-  private _registerChecks(): void {
-    for (const connection of vectors.list()) {
+  private _registerChecks(list: readonly VectorBase[] = vectors.list()): void {
+    for (const connection of list) {
       const name = `vector-${connection.name}`;
       if (!healthChecks.has(name)) {
         healthChecks.register({

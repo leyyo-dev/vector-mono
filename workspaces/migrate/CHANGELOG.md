@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.20 (2026-12-23)
+
+a source attached after the start is opened, health-checked and closed (record-39)
+
 ## 2.0.19 (2026-12-18)
 
 vector-migrate: check the history at start where migrations don't run (migrate-43)
