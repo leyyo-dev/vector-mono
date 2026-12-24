@@ -14,6 +14,7 @@ import { vitestKit } from '@leyyo/test/vitest';
 // or DOCUMENT_MONGODB_DATABASE); skipped otherwise.
 const env = testTool.envOf('VECTOR_MONGO');
 const url = env['url'];
+const IS_LOCAL = /localhost|127\.0\.0\.1/.test(url ?? '');
 
 /** The server of the tests; the URL is a secret of the config, so it has no fallback. */
 const server: DocumentMongodbOptions = {
@@ -27,8 +28,10 @@ const NOWHERE: DocumentMongodbOptions = { url: 'mongodb://127.0.0.1:1', database
 describe.skipIf(url === undefined)('the shared suite on MongoDB', () => {
   vitestKit.useRealRun({
     package: '@leyyo/vector-mongo',
-    target: 'MongoDB Atlas Local 8.0 (mongodb/mongodb-atlas-local:8.0)',
-    kind: 'emulator',
+    target: IS_LOCAL
+      ? 'MongoDB Atlas Local 8.0 (mongodb/mongodb-atlas-local:8.0)'
+      : 'MongoDB Atlas',
+    kind: IS_LOCAL ? 'emulator' : 'account',
   });
   // The vector stores share this attached store (dsr.5.5); attached when the suite runs, so a
   // skipped suite leaves the pool empty.

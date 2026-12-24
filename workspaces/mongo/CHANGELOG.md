@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.25 (2026-12-24)
+
+tests: a recorded run on an account is written as an account, not as the emulator (site-33)
+
 ## 2.0.24 (2026-12-23)
 
 tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
