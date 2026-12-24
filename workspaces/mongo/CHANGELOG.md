@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.26 (2026-12-24)
+
+READMEs: the lists of environment keys, errors, codes and literals written by leyyo-build lists and checked with the others (broker-11)
+
 ## 2.0.25 (2026-12-24)
 
 tests: a recorded run on an account is written as an account, not as the emulator (site-33)

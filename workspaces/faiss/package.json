@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-faiss",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "description": "The Faiss driver of the Leyyo vector base, in process, on faiss-node",
   "keywords": [
     "leyyo",

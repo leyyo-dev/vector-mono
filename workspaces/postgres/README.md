@@ -95,22 +95,25 @@ only one writes.
 
 ## Environment variables
 
-| Key                                    | Type                 | Default                                              | Secret | Aliases      |
-| -------------------------------------- | -------------------- | ---------------------------------------------------- | ------ | ------------ |
-| `VECTOR_POSTGRES_HOST`                 | text                 | (required), else `SQL_POSTGRES_HOST`                 |        | `PGHOST`     |
-| `VECTOR_POSTGRES_PORT`                 | integer \| undefined | (optional), else `SQL_POSTGRES_PORT`                 |        | `PGPORT`     |
-| `VECTOR_POSTGRES_DATABASE`             | text                 | (required), else `SQL_POSTGRES_DATABASE`             |        | `PGDATABASE` |
-| `VECTOR_POSTGRES_USER`                 | text                 | (required), else `SQL_POSTGRES_USER`                 |        | `PGUSER`     |
-| `VECTOR_POSTGRES_PASSWORD`             | text \| undefined    | (optional)                                           | secret |              |
-| `VECTOR_POSTGRES_POOL_MIN`             | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_MIN`             |        |              |
-| `VECTOR_POSTGRES_POOL_MAX`             | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_MAX`             |        |              |
-| `VECTOR_POSTGRES_POOL_IDLE_TIMEOUT_MS` | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_IDLE_TIMEOUT_MS` |        |              |
-| `VECTOR_POSTGRES_CONNECT_TIMEOUT_MS`   | integer \| undefined | (optional), else `SQL_POSTGRES_CONNECT_TIMEOUT_MS`   |        |              |
-| `VECTOR_POSTGRES_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional), else `SQL_POSTGRES_STATEMENT_TIMEOUT_MS` |        |              |
-| `VECTOR_POSTGRES_SSL`                  | boolean \| undefined | (optional), else `SQL_POSTGRES_SSL`                  |        |              |
-| `VECTOR_POSTGRES_SCHEMA`               | text \| undefined    | (optional)                                           |        |              |
-| `VECTOR_POSTGRES_TIMEOUT_MS`           | integer \| undefined | (optional)                                           |        |              |
-| `VECTOR_POSTGRES_EAGER`                | boolean \| undefined | (optional), else `SQL_POSTGRES_EAGER`                |        |              |
+| Key                                       | Type                 | Default                                              | Secret | Aliases      |
+| ----------------------------------------- | -------------------- | ---------------------------------------------------- | ------ | ------------ |
+| `VECTOR_POSTGRES_HOST`                    | text                 | (required), else `SQL_POSTGRES_HOST`                 |        | `PGHOST`     |
+| `VECTOR_POSTGRES_PORT`                    | integer \| undefined | (optional), else `SQL_POSTGRES_PORT`                 |        | `PGPORT`     |
+| `VECTOR_POSTGRES_DATABASE`                | text                 | (required), else `SQL_POSTGRES_DATABASE`             |        | `PGDATABASE` |
+| `VECTOR_POSTGRES_USER`                    | text                 | (required), else `SQL_POSTGRES_USER`                 |        | `PGUSER`     |
+| `VECTOR_POSTGRES_PASSWORD`                | text \| undefined    | (optional)                                           | secret |              |
+| `VECTOR_POSTGRES_POOL_MIN`                | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_MIN`             |        |              |
+| `VECTOR_POSTGRES_POOL_MAX`                | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_MAX`             |        |              |
+| `VECTOR_POSTGRES_POOL_IDLE_TIMEOUT_MS`    | integer \| undefined | (optional), else `SQL_POSTGRES_POOL_IDLE_TIMEOUT_MS` |        |              |
+| `VECTOR_POSTGRES_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `10000`, else `SQL_POSTGRES_POOL_ACQUIRE_TIMEOUT_MS` |        |              |
+| `VECTOR_POSTGRES_CONNECT_TIMEOUT_MS`      | integer              | `10000`, else `SQL_POSTGRES_CONNECT_TIMEOUT_MS`      |        |              |
+| `VECTOR_POSTGRES_STATEMENT_TIMEOUT_MS`    | integer              | `300000`, else `SQL_POSTGRES_STATEMENT_TIMEOUT_MS`   |        |              |
+| `VECTOR_POSTGRES_STREAM_IDLE_TIMEOUT_MS`  | integer              | `60000`, else `SQL_POSTGRES_STREAM_IDLE_TIMEOUT_MS`  |        |              |
+| `VECTOR_POSTGRES_SSL`                     | boolean \| undefined | (optional), else `SQL_POSTGRES_SSL`                  |        |              |
+| `VECTOR_POSTGRES_INSECURE_REASON`         | text \| undefined    | (optional), else `SQL_POSTGRES_INSECURE_REASON`      |        |              |
+| `VECTOR_POSTGRES_SCHEMA`                  | text \| undefined    | (optional), else `SQL_POSTGRES_SCHEMA`               |        |              |
+| `VECTOR_POSTGRES_TIMEOUT_MS`              | integer \| undefined | (optional), else `SQL_POSTGRES_TIMEOUT_MS`           |        |              |
+| `VECTOR_POSTGRES_EAGER`                   | boolean \| undefined | (optional), else `SQL_POSTGRES_EAGER`                |        |              |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 
@@ -120,7 +123,11 @@ The package defines no error classes.
 
 ## Developer error codes
 
-The package defines no developer error codes.
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                              | Message                                           |
+| --------------------------------- | ------------------------------------------------- |
+| `leyyo.vector.postgres.dimension` | pgvector indexes vectors of up to 2000 dimensions |
 
 ## Literals
 

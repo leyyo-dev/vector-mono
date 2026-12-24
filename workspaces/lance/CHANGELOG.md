@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.21 (2026-12-24)
+
+READMEs: the lists of environment keys, errors, codes and literals written by leyyo-build lists and checked with the others (broker-11)
+
 ## 2.0.20 (2026-12-16)
 
 Errors about a connection carry connection, driver and op (dsr.10.4)

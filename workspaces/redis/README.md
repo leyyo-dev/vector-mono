@@ -97,13 +97,15 @@ processes, not vector records; no vector index (`ON HASH`) takes them in. A crea
 
 ## Environment variables
 
-| Key                       | Type                 | Default                               | Secret | Aliases |
-| ------------------------- | -------------------- | ------------------------------------- | ------ | ------- |
-| `VECTOR_REDIS_URL`        | text                 | (required)                            | secret |         |
-| `VECTOR_REDIS_PREFIX`     | text \| undefined    | (optional), else `CACHE_REDIS_PREFIX` |        |         |
-| `VECTOR_REDIS_KEY_PREFIX` | text \| undefined    | (optional)                            |        |         |
-| `VECTOR_REDIS_TIMEOUT_MS` | integer \| undefined | (optional)                            |        |         |
-| `VECTOR_REDIS_EAGER`      | boolean \| undefined | (optional), else `CACHE_REDIS_EAGER`  |        |         |
+| Key                               | Type                 | Default                                        | Secret | Aliases |
+| --------------------------------- | -------------------- | ---------------------------------------------- | ------ | ------- |
+| `VECTOR_REDIS_URL`                | text                 | (required)                                     | secret |         |
+| `VECTOR_REDIS_PREFIX`             | text \| undefined    | (optional), else `CACHE_REDIS_PREFIX`          |        |         |
+| `VECTOR_REDIS_COMMAND_TIMEOUT_MS` | integer              | `2000`, else `CACHE_REDIS_COMMAND_TIMEOUT_MS`  |        |         |
+| `VECTOR_REDIS_INSECURE_REASON`    | text \| undefined    | (optional), else `CACHE_REDIS_INSECURE_REASON` |        |         |
+| `VECTOR_REDIS_KEY_PREFIX`         | text \| undefined    | (optional), else `CACHE_REDIS_KEY_PREFIX`      |        |         |
+| `VECTOR_REDIS_TIMEOUT_MS`         | integer \| undefined | (optional), else `CACHE_REDIS_TIMEOUT_MS`      |        |         |
+| `VECTOR_REDIS_EAGER`              | boolean \| undefined | (optional), else `CACHE_REDIS_EAGER`           |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

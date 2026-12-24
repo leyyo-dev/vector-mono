@@ -122,7 +122,11 @@ The package defines no error classes.
 
 ## Developer error codes
 
-The package defines no developer error codes.
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                               | Message                                           |
+| ---------------------------------- | ------------------------------------------------- |
+| `leyyo.vector.weaviate.not-loaded` | The Weaviate library is loaded when a store opens |
 
 ## Literals
 

@@ -83,10 +83,19 @@ came in between.
 
 ## Environment variables
 
-| Key                           | Type                 | Default                                     | Secret | Aliases |
-| ----------------------------- | -------------------- | ------------------------------------------- | ------ | ------- |
-| `VECTOR_COUCHBASE_TIMEOUT_MS` | integer \| undefined | (optional)                                  |        |         |
-| `VECTOR_COUCHBASE_EAGER`      | boolean \| undefined | (optional), else `DOCUMENT_COUCHBASE_EAGER` |        |         |
+| Key                                 | Type                 | Default                                               | Secret | Aliases |
+| ----------------------------------- | -------------------- | ----------------------------------------------------- | ------ | ------- |
+| `VECTOR_COUCHBASE_URL`              | text                 | (required), else `DOCUMENT_COUCHBASE_URL`             |        |         |
+| `VECTOR_COUCHBASE_USERNAME`         | text                 | (required), else `DOCUMENT_COUCHBASE_USERNAME`        |        |         |
+| `VECTOR_COUCHBASE_PASSWORD`         | text \| undefined    | (optional)                                            | secret |         |
+| `VECTOR_COUCHBASE_BUCKET`           | text                 | (required), else `DOCUMENT_COUCHBASE_BUCKET`          |        |         |
+| `VECTOR_COUCHBASE_SCOPE`            | text                 | `_default`, else `DOCUMENT_COUCHBASE_SCOPE`           |        |         |
+| `VECTOR_COUCHBASE_SCAN_LIMIT`       | integer \| undefined | (optional), else `DOCUMENT_COUCHBASE_SCAN_LIMIT`      |        |         |
+| `VECTOR_COUCHBASE_KV_TIMEOUT_MS`    | integer              | `10000`, else `DOCUMENT_COUCHBASE_KV_TIMEOUT_MS`      |        |         |
+| `VECTOR_COUCHBASE_QUERY_TIMEOUT_MS` | integer              | `300000`, else `DOCUMENT_COUCHBASE_QUERY_TIMEOUT_MS`  |        |         |
+| `VECTOR_COUCHBASE_INSECURE_REASON`  | text \| undefined    | (optional), else `DOCUMENT_COUCHBASE_INSECURE_REASON` |        |         |
+| `VECTOR_COUCHBASE_TIMEOUT_MS`       | integer \| undefined | (optional), else `DOCUMENT_COUCHBASE_TIMEOUT_MS`      |        |         |
+| `VECTOR_COUCHBASE_EAGER`            | boolean \| undefined | (optional), else `DOCUMENT_COUCHBASE_EAGER`           |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

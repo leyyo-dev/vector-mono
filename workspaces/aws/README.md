@@ -81,16 +81,16 @@ The main entry exports no library: a project that has `import { s3vectors } from
 
 | Key                                  | Type                 | Default    | Secret | Aliases                                          |
 | ------------------------------------ | -------------------- | ---------- | ------ | ------------------------------------------------ |
-| `VECTOR_AWS_BUCKET`                  | text                 | (required) |        |                                                  |
 | `VECTOR_AWS_REGION`                  | text \| undefined    | (optional) |        | `AWS_REGION`                                     |
-| `VECTOR_AWS_ACCESS_KEY_ID`           | text \| undefined    | (optional) | yes    |                                                  |
-| `VECTOR_AWS_SECRET_ACCESS_KEY`       | text \| undefined    | (optional) | yes    |                                                  |
-| `VECTOR_AWS_SESSION_TOKEN`           | text \| undefined    | (optional) | yes    |                                                  |
+| `VECTOR_AWS_ACCESS_KEY_ID`           | text \| undefined    | (optional) | secret |                                                  |
+| `VECTOR_AWS_SECRET_ACCESS_KEY`       | text \| undefined    | (optional) | secret |                                                  |
+| `VECTOR_AWS_SESSION_TOKEN`           | text \| undefined    | (optional) | secret |                                                  |
 | `VECTOR_AWS_PROFILE`                 | text \| undefined    | (optional) |        |                                                  |
 | `VECTOR_AWS_ROLE_ARN`                | text \| undefined    | (optional) |        |                                                  |
 | `VECTOR_AWS_ROLE_SESSION_NAME`       | text \| undefined    | (optional) |        |                                                  |
 | `VECTOR_AWS_EXTERNAL_ID`             | text \| undefined    | (optional) |        |                                                  |
 | `VECTOR_AWS_WEB_IDENTITY_TOKEN_FILE` | text \| undefined    | (optional) |        |                                                  |
+| `VECTOR_AWS_BUCKET`                  | text                 | (required) |        |                                                  |
 | `VECTOR_AWS_ENDPOINT`                | text \| undefined    | (optional) |        | `AWS_ENDPOINT_URL_S3VECTORS`, `AWS_ENDPOINT_URL` |
 | `VECTOR_AWS_TIMEOUT_MS`              | integer \| undefined | (optional) |        |                                                  |
 | `VECTOR_AWS_EAGER`                   | boolean \| undefined | (optional) |        |                                                  |
@@ -103,7 +103,11 @@ The package defines no error classes.
 
 ## Developer error codes
 
-The package defines no developer error codes.
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                          | Message                                             |
+| ----------------------------- | --------------------------------------------------- |
+| `leyyo.vector.aws.not-loaded` | The S3 Vectors library is loaded when a store opens |
 
 ## Literals
 

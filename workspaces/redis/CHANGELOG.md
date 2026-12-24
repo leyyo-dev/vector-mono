@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.25 (2026-12-24)
+
+READMEs: the lists of environment keys, errors, codes and literals written by leyyo-build lists and checked with the others (broker-11)
+
 ## 2.0.24 (2026-12-24)
 
 redis: a connection of its own takes insecure.reason; the URL of a sentinel is refused with the way out (cache-224)

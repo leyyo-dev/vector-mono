@@ -95,7 +95,11 @@ The package defines no error classes.
 
 ## Developer error codes
 
-The package defines no developer error codes.
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                            | Message                                        |
+| ------------------------------- | ---------------------------------------------- |
+| `leyyo.vector.faiss.not-loaded` | The Faiss library is loaded when a store opens |
 
 ## Literals
 
