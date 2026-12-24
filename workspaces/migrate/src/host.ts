@@ -13,7 +13,7 @@ const log = logger.named('leyyo.vector-migrate.VectorLateSources');
  * Says which connections missed a pass of the start: the migrations and the seeds run once each, at
  * bootstrap, over the connections attached by then, and one attached after a pass (inside a later
  * hook, or while the application runs) gets none of it. Nothing runs for it here; it is warned of,
- * once per connection (`leyyo.vector.migrate.late-source`, record-39).
+ * once per connection (`leyyo.vector.migrate.late.source`, record-39).
  */
 class VectorLateSources {
   /** Whether the migrate pass of this start ran. */
@@ -58,7 +58,7 @@ class VectorLateSources {
       return;
     }
     developerWarnings.warn(
-      'leyyo.vector.migrate.late-source',
+      'leyyo.vector.migrate.late.source',
       `The vector store ${connection.name} (${connection.tech}) was attached after the start ran its ${skipped.join(' and ')}: they did not run for it`,
       {
         connection: connection.name,
@@ -88,7 +88,7 @@ export class VectorMigrateHost {
   /**
    * Applies the pending migrations of every attached connection, when asked to; checks them
    * against the history otherwise. One pass: a connection attached after it gets no migrations in
-   * this start, and a developer warning says so (`leyyo.vector.migrate.late-source`).
+   * this start, and a developer warning says so (`leyyo.vector.migrate.late.source`).
    */
   @OnBootstrap({ after: [VectorHost], timeoutMs: MAX_TIMER_MS })
   async migrate(): Promise<void> {

@@ -3,6 +3,9 @@ import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   config,
+  OnReady,
+  Injectable,
+  logger,
   connections,
   developerWarnings,
   Logger,
@@ -241,7 +244,7 @@ describe('migrations at start', () => {
     developerWarnings.$testReset();
     const warn = vi.spyOn(developerWarnings, 'warn');
     const lateWarnings = (): unknown[] =>
-      warn.mock.calls.filter((c) => c[0] === 'leyyo.vector.migrate.late-source').map((c) => c[2]);
+      warn.mock.calls.filter((c) => c[0] === 'leyyo.vector.migrate.late.source').map((c) => c[2]);
     config.$testReset();
     config.load({
       sources: [testTool.source({ DEPLOY_ENV: 'test', VECTOR_MIGRATE_ON_START: 'true' }, 'env')],
@@ -314,6 +317,47 @@ describe('migrations at start', () => {
       assert.equal(main.isConnected, false);
     } finally {
       await host.close();
+    }
+  });
+
+  test('[vector-t254] the warning of a vector store attached after the steps is really logged by the core, under a key it takes, and the start goes on', async () => {
+    @Injectable()
+    class LateSetup {
+      /** Attaches after the passes of the start, while it still goes on. */
+      @OnReady()
+      attach(): void {
+        VectorMemory.create('late').configure({ eager: false }).attach();
+      }
+    }
+    config.$testReset();
+    config.load({
+      sources: [testTool.source({ DEPLOY_ENV: 'test', VECTOR_MIGRATE_ON_START: 'true' }, 'env')],
+    });
+    VectorMemory.create().configure({ eager: false }).attach();
+    developerWarnings.$testReset();
+    const records = logger.$testCapture();
+    const lines = (): typeof records =>
+      records.filter((r) => r.message === 'developer warning' || r.level === 'error');
+    const lifecycle = testTool.lifecycle([
+      VectorSeedHost,
+      LateSetup,
+      VectorMigrateHost,
+      VectorHost,
+    ]);
+    await lifecycle.start();
+    try {
+      // No spy: the core checked the key and wrote the line (a key it refuses comes out as an error).
+      testMatch.like(lines(), [
+        {
+          level: 'warn',
+          message: 'developer warning',
+          error: { code: 'leyyo.vector.migrate.late.source', params: { connection: 'late' } },
+        },
+      ]);
+    } finally {
+      await lifecycle.stop();
+      connections.$testReset();
+      developerWarnings.$testReset();
     }
   });
 });

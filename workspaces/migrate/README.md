@@ -105,7 +105,7 @@ history marker, before the first step), as on any first use, and a store without
 The migrations and the seeds run once each at start, over the connections attached by then. A
 connection attached after a pass (inside a later hook of the application, or while it runs) gets
 none of that pass, and a developer warning says so once per connection:
-`leyyo.vector.migrate.late-source`, with `skipped` (`migrations`, `seeds`), a `hint` and a `fix`;
+`leyyo.vector.migrate.late.source`, with `skipped` (`migrations`, `seeds`), a `hint` and a `fix`;
 nothing is opened or run for it. Call `vectorMigrate.migrate(['--<tech>', name])` (and
 `vectorMigrate.seed`) after the attach, or attach it before the start runs the steps
 (`@OnBootstrap({ before: [VectorHost] })`).
