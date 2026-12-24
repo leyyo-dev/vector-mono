@@ -9,7 +9,7 @@ interface InjectVectorOptions {
 }
 
 const injectVectorDef = builtin('leyyo.vector.InjectVector', () =>
-  registry.define<InjectVectorOptions>({
+  registry.define<InjectVectorOptions, 'accessor'>({
     fqn: 'leyyo.vector.InjectVector',
     targets: ['accessor'],
     category: 'di',
