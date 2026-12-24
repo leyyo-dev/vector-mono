@@ -22,6 +22,7 @@ import {
   type VectorHook,
   type VectorMemoryOptions,
   type VectorSettings,
+  VectorUnavailableError,
 } from '@leyyo/vector';
 import { VectorMemory, VectorMemorySetup } from '@leyyo/vector/testing';
 import { locks } from '@leyyo/lock';
@@ -175,6 +176,35 @@ describe('a store without markers', () => {
     assert.ok(steps.includes('"migration:1"'));
   });
 });
+
+/** A memory store that cannot open while its name is in `FlakyMemory.down`: a server that is down. */
+class FlakyMemory extends VectorMemory {
+  static readonly down = new Set<string>();
+
+  static override create(name?: string): VectorMemorySetup {
+    return new VectorMemorySetup(
+      name,
+      (settings, n, _library, hooks) => new FlakyMemory(n, settings, hooks),
+      undefined,
+    );
+  }
+
+  protected constructor(
+    name: string,
+    settings: VectorSettings<VectorMemoryOptions, VectorMemoryOptions>,
+    hooks: HookSet<VectorHook> | undefined,
+  ) {
+    super(name, settings, hooks);
+  }
+
+  protected override open(): ReturnType<VectorMemory['open']> {
+    return FlakyMemory.down.has(this.name)
+      ? Promise.reject(
+          new VectorUnavailableError({ connection: this.name, driver: this.tech, op: 'connect' }),
+        )
+      : super.open();
+  }
+}
 
 describe('migrations at start', () => {
   test('[vector-t250] without VECTOR_MIGRATE_ON_START the host reads the history without the lock and warns of steps the code lacks; a missing history stays missing', async () => {
@@ -503,6 +533,61 @@ describe('migrations at start', () => {
       await lifecycle.stop();
       connections.$testReset();
       developerWarnings.$testReset();
+    }
+  });
+
+  test('[vector-t258] an optional vector store that is down at start stops nothing: the others are migrated and seeded, its own steps run when it is back, migrations before seeds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const ran: string[] = [];
+    loadOnStart();
+    lateSteps('main', ran);
+    lateSteps('reports', ran);
+    FlakyMemory.down.add('reports');
+    FlakyMemory.create('reports').configure({}).optional().attach();
+    VectorMemory.create().configure({}).attach();
+    const lifecycle = testTool.lifecycle([VectorSeedHost, VectorMigrateHost, VectorHost]);
+    await lifecycle.start();
+    try {
+      testMatch.same(ran, ['main migrated', 'main seeded']);
+      const reports = connections.find('vector', 'reports');
+      assert.equal(reports?.isUp, false);
+      FlakyMemory.down.clear();
+      await vi.advanceTimersByTimeAsync(1000);
+      assert.equal(reports.isUp, true);
+      testMatch.same(ran.slice(2), ['reports migrated', 'reports seeded']);
+      // Done once: a later return runs nothing again.
+      reports.report(new VectorUnavailableError({ connection: 'reports', op: 'test' }));
+      reports.report();
+      await vi.advanceTimersByTimeAsync(1000);
+      assert.equal(ran.length, 4);
+    } finally {
+      FlakyMemory.down.clear();
+      vi.useRealTimers();
+      await lifecycle.stop();
+      connections.$testReset();
+    }
+  });
+
+  test('[vector-t259] a required vector store that is down for its steps stops the start, also next to an optional one that is down', async () => {
+    const ran: string[] = [];
+    loadOnStart();
+    lateSteps('main', ran);
+    lateSteps('reports', ran);
+    ['main', 'reports'].forEach((name) => FlakyMemory.down.add(name));
+    FlakyMemory.create('reports').configure({ eager: false }).optional().attach();
+    FlakyMemory.create().configure({ eager: false }).attach();
+    const lifecycle = testTool.lifecycle([VectorSeedHost, VectorMigrateHost, VectorHost]);
+    try {
+      const error = (await testTool.rejectionOf(lifecycle.start())) as DeveloperError;
+      testMatch.like(error.params, { target: 'VectorMigrateHost', member: 'migrate' });
+      const [cause] = error.$causes;
+      assert.ok(cause instanceof VectorUnavailableError);
+      assert.equal(cause.params['connection'], 'main');
+      assert.equal(lifecycle.state, 'failed');
+      testMatch.same(ran, []);
+    } finally {
+      FlakyMemory.down.clear();
+      connections.$testReset();
     }
   });
 });

@@ -107,6 +107,10 @@ attached inside a bootstrap hook is migrated (or checked) and seeded at the end 
 the ready stage; one attached inside a ready hook at `verify`, before the application counts as
 running; its migrations always before its seeds, and a failing step stops the start (vector-t256).
 
+An optional store (`.optional()`) that is down at start stops nothing: the other stores get their
+steps, a warning is logged, and its own run when it is back, the migrations before the seeds,
+retried until they succeed (vector-t258). A required one that is down stops the start (vector-t259).
+
 A store attached while the application runs gets nothing by itself, since no start is left to fail,
 and a developer warning says so once per store: `leyyo.vector.migrate.late.source`, with `skipped`
 (`migrations`, `seeds`), a `hint` and a `fix`; nothing is opened or run for it. Call

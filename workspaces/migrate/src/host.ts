@@ -37,8 +37,8 @@ export class VectorMigrateHost {
   /**
    * Applies the pending migrations of every attached store, when asked to; checks them against the
    * history otherwise.
-   * @throws {BaseError} the error of a store that cannot open, or of a failing step, which stops
-   * the start.
+   * @throws {BaseError} the error of a required store that cannot open, or of a failing step, which
+   * stops the start.
    */
   @OnBootstrap({ after: [VectorHost], timeoutMs: MAX_TIMER_MS })
   async migrate(): Promise<void> {
@@ -69,8 +69,8 @@ export class VectorSeedHost {
   /**
    * Applies the pending migrations of the stores attached since `VectorMigrateHost` ran, then the
    * pending seeds of every attached store, when asked to; the stores with steps open for it.
-   * @throws {BaseError} the error of a store that cannot open, or of a failing step, which stops
-   * the start.
+   * @throws {BaseError} the error of a required store that cannot open, or of a failing step, which
+   * stops the start.
    */
   @OnBootstrap(migrateHooks.seedHook(() => VectorSeedHost, MAX_TIMER_MS))
   async seed(): Promise<void> {
