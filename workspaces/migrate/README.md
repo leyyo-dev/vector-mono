@@ -102,13 +102,16 @@ ready stage. `VECTOR_SEED_ON_START` opens nothing at start, unlike `VECTOR_MIGRA
 seeds run at the end of bootstrap, a store that has seeds opens on the run's first call on it (its
 history marker, before the first step), as on any first use, and a store without seeds stays idle.
 
-The migrations and the seeds run once each at start, over the connections attached by then. A
-connection attached after a pass (inside a later hook of the application, or while it runs) gets
-none of that pass, and a developer warning says so once per connection:
-`leyyo.vector.migrate.late.source`, with `skipped` (`migrations`, `seeds`), a `hint` and a `fix`;
-nothing is opened or run for it. Call `vectorMigrate.migrate(['--<tech>', name])` (and
-`vectorMigrate.seed`) after the attach, or attach it before the start runs the steps
-(`@OnBootstrap({ before: [VectorHost] })`).
+A store attached after the migrations of the start ran gets its steps in the same start: one
+attached inside a bootstrap hook is migrated (or checked) and seeded at the end of bootstrap, before
+the ready stage; one attached inside a ready hook at `verify`, before the application counts as
+running; its migrations always before its seeds, and a failing step stops the start (vector-t256).
+
+A store attached while the application runs gets nothing by itself, since no start is left to fail,
+and a developer warning says so once per store: `leyyo.vector.migrate.late.source`, with `skipped`
+(`migrations`, `seeds`), a `hint` and a `fix`; nothing is opened or run for it. Call
+`await vectorMigrate.migrate(['--<tech>', name])` (and `vectorMigrate.seed(...)`) after the attach
+(vector-t257).
 
 Where the migrations do not run at start (`VECTOR_MIGRATE_ON_START` off, and not a task),
 `VectorMigrateHost` checks them instead (`VECTOR_MIGRATE_SHOULD_CHECK`, on by default;

@@ -245,3 +245,18 @@ start failed`) and the call fails with it; the next one tries again. The shutdow
   that stays open in record-39. `VectorHost`'s `unwatch()` at shutdown ends the observer. No test id
   was reserved for it: it is asserted inside an existing test of
   `workspaces/migrate/test/migrate.test.ts`.
+  Changed the next day (below): only one attached while the application runs is still warned of.
+- A store attached after `VectorMigrateHost.migrate` ran gets its steps in the same start (decided
+  by proposal (2026-12-24); record-39 of leyyo/common-mono). Before, one attached in a later
+  bootstrap hook still got its seeds, on a schema that was never migrated. `createStartRuns` of
+  `@leyyo/migrate` remembers which stores had their steps, and the hosts only call it:
+  `VectorMigrateHost.migrate` runs the first pass, `VectorSeedHost.seed` (end of bootstrap) first
+  migrates (or checks) what was attached since, whether the seeds are on or not, and
+  `VectorMigrateHost.finish` (`@OnVerify`) does both for what a ready hook attached, before the
+  application counts as running. The lock, the history, `VECTOR_MIGRATE_SHOULD_CHECK` and a failing
+  step (it stops the start) are those of an early store, since every pass goes through
+  `migrateRunner`. Without a late store a later pass reads the list and nothing else. In a task all
+  three do nothing: the task runs after the bootstrap stage, over everything attached by then. While
+  the application runs nothing runs by itself, since no start is left to fail; the warning
+  `leyyo.vector.migrate.late.source` stays for it. The logic is in `@leyyo/migrate` and not here,
+  one copy for the areas (vector-t256, vector-t257).

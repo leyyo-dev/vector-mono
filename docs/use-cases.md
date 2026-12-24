@@ -272,11 +272,13 @@ vectorMigrations.define({ connection: 'main', version: 2, name: 'products-large-
 - A pod that does not run them reads the history at start without the lock and warns when it
   holds a step the code lacks (a pod of an older image on a newer schema; 2026-12-18,
   `VECTOR_MIGRATE_SHOULD_CHECK`).
+- A store attached in a later hook of the start is migrated before it is seeded, before the
+  application counts as running; one attached while it runs is warned of (2026-12-24).
 
 **Why it is shaped this way.** As in the search area: a lease kept in another data source would
 tie the store to a connection the application may not have.
 
-**vector-u19** vector-t217, vector-t220, vector-t250
+**vector-u19** vector-t217, vector-t220, vector-t250, vector-t256, vector-t257
 
 ## Vector stores that open on their first call (2026-11-27)
 
