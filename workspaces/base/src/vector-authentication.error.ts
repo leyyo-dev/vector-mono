@@ -1,5 +1,6 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
 import { FQN } from './namespace.ts';
+import { VECTOR_INTERNAL_PARAMS } from './internal-params.ts';
 
 /**
  * The store refused the credentials, or they have no right to what was asked: a problem of the
@@ -7,5 +8,6 @@ import { FQN } from './namespace.ts';
  */
 @ErrorDef(FQN, {
   message: 'Vector store {{connection}} refused the credentials or a grant ({{op}})',
+  internalParams: VECTOR_INTERNAL_PARAMS,
 })
 export class VectorAuthenticationError extends BaseError {}

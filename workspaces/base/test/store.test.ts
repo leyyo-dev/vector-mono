@@ -1,9 +1,10 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, Injectable, logger } from '@leyyo/core';
+import { DeveloperError, errorTexts, Injectable, logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   InjectVector,
+  VectorAuthenticationError,
   type VectorBase,
   VectorDatabaseError,
   VectorHost,
@@ -224,6 +225,46 @@ describe('calls and errors', () => {
     assert.equal(store.mapError(own), own);
     const developer = new DeveloperError('x.y', 'z');
     assert.equal(store.mapError(developer), developer);
+  });
+
+  test('[vector-t260] a refused call answers a caller with no connection, driver or collection, while the service reads them all', async () => {
+    const store = await opened();
+    store.native.next = fakeLibraryError('quota', 'too many requests');
+    const error = await testTool.rejectionOf(store.count('items'));
+    assert.ok(error instanceof VectorQuotaError);
+    testMatch.like(error.params, { connection: 'main', driver: 'fake', op: 'count' });
+    assert.ok(error.message.includes('main'));
+    const json = error.toPublicJSON();
+    assert.deepEqual(json.params, { op: 'count' });
+    assert.equal(json.message, 'Vector store refused the call: a limit was reached (count)');
+    assert.equal(errorTexts.localize(error), json.message);
+  });
+
+  test('[vector-t261] every error class of the package keeps the same params out of an answer', () => {
+    const params = {
+      connection: 'main',
+      driver: 'fake',
+      collection: 'items',
+      op: 'query',
+      field: 'color',
+      reason: 'no-collection',
+    };
+    for (const cls of [
+      VectorAuthenticationError,
+      VectorDatabaseError,
+      VectorQueryError,
+      VectorQuotaError,
+      VectorTimeoutError,
+      VectorUnavailableError,
+    ]) {
+      const error = new cls(params);
+      assert.deepEqual(
+        error.toPublicJSON().params,
+        { op: 'query', field: 'color', reason: 'no-collection' },
+        cls.name,
+      );
+      assert.equal(error.params['collection'], 'items', cls.name);
+    }
   });
 
   test('[vector-t77] a call longer than timeoutMs is VectorTimeoutError', async () => {
