@@ -156,10 +156,12 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
    * set up with `.cluster()` or `.proxy()`, or the server is a cluster node or a proxy.
    */
   protected async open(): Promise<RedisVectorClient> {
-    const { url, prefix } = this.resolved();
+    const { url, prefix, insecure } = this.resolved();
     const user = { area: 'vector', name: this.name };
     // Its own connection asks the server what it is before it opens (`@leyyo/cache-redis`).
-    const setup = CacheRedis.create(this.name).configure({ url, prefix }).singleServer(user);
+    const setup = CacheRedis.create(this.name)
+      .configure({ url, prefix, insecure })
+      .singleServer(user);
     const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
     const attached = cache.list().filter((c): c is CacheRedis => c instanceof CacheRedis);
     const shared = this.shareOf(own, attached, 'cache');
