@@ -34,6 +34,7 @@ vectorSuite(2, {
     '3.3': 'Faiss has no filters',
     '3.4': 'Faiss has no filters',
     '3.5': 'Faiss has no filters',
+    '3.6': 'Faiss has no filters',
   },
 });
 
@@ -46,6 +47,30 @@ describe('Faiss', () => {
 
   afterAll(() => {
     folder.remove();
+  });
+
+  test('[vector-t280] a connect during a close opens what the close wrote, and a second close waits for the first', async () => {
+    const own = testKit.tempFolder();
+    onTestFinished(() => {
+      own.remove();
+    });
+    const store = VectorFaiss.create('reopened')
+      .configure({ folder: own.path, saveIntervalMs: 60_000 })
+      .attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert(
+      'docs',
+      Array.from({ length: 500 }, (_, index) => ({ id: `d${String(index)}`, vector: [1, index] })),
+    );
+    const closing = store.close();
+    await store.connect();
+    await closing;
+    assert.equal((await store.get('docs', ['d1'])).length, 1);
+    void store.close();
+    await store.close();
+    const file = readdirSync(own.path).filter((f) => f.startsWith('docs'));
+    testMatch.same(file, ['docs.json']);
   });
 
   test('[vector-t108] refuses filters', async () => {
@@ -80,24 +105,153 @@ describe('Faiss', () => {
     await store.close();
   });
 
-  test('[vector-t110] a broken collection file is left out; the others open', async () => {
+  test('[vector-t110] a broken collection file is refused and kept; the others open', async () => {
     const own = vitestKit.tempFolder({
       'broken.json': '{"shape":{"dimension":2',
+      'cut_off.json':
+        '{"shape":{"dimension":2,"metric":"cosine","fields":{}},"records":[\n{"id":"a","vector":[1,0]},',
+      'uneven.json':
+        '{"shape":{"dimension":2,"metric":"cosine","fields":{}},"records":[{"id":"a","vector":[1]}]}',
       'wrong.json': '[1, 2]',
     });
+    const kept = readFileSync(own.pathOf('broken.json'), 'utf8');
     const store = VectorFaiss.create('broken').configure({ folder: own.path }).attach();
     await store.connect();
     await store.createCollection('docs', { dimension: 2 });
     await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
-    assert.equal(await store.hasCollection('broken'), false);
+    for (const name of ['broken', 'cut_off', 'uneven']) {
+      for (const call of [
+        () => store.hasCollection(name),
+        () => store.createCollection(name, { dimension: 2 }),
+        () => store.dropCollection(name),
+        () => store.count(name),
+      ]) {
+        await assert.rejects(
+          call(),
+          (e: unknown) => e instanceof VectorDatabaseError && e.params['reason'] === 'broken-file',
+        );
+      }
+    }
     await store.close();
+    assert.equal(readFileSync(own.pathOf('broken.json'), 'utf8'), kept);
     // Written through a temporary file, which is gone afterwards.
-    testMatch.same(readdirSync(own.path).sort(), ['broken.json', 'docs.json', 'wrong.json']);
+    testMatch.same(readdirSync(own.path).sort(), [
+      'broken.json',
+      'cut_off.json',
+      'docs.json',
+      'uneven.json',
+      'wrong.json',
+    ]);
     testMatch.like(JSON.parse(readFileSync(own.pathOf('docs.json'), 'utf8')), {
       records: [{ id: 'a' }],
     });
     await store.connect();
     assert.equal(await store.count('docs'), 1);
+    await store.close();
+  });
+
+  test('[vector-t273] a file is written a record per line and read back, also one of an earlier version', async () => {
+    const own = vitestKit.tempFolder({
+      'old.json':
+        '{"shape":{"dimension":2,"metric":"cosine","fields":{}},"records":[{"id":"o","vector":[1,0],"metadata":{}}]}',
+    });
+    const store = VectorFaiss.create('lines').configure({ folder: own.path }).attach();
+    await store.connect();
+    assert.equal(await store.count('old'), 1);
+    await store.createCollection('docs', { dimension: 2 });
+    const text = 'a\nb\u2028c\u2029d],[';
+    // More than one piece of the file (1 MB).
+    const records = Array.from({ length: 3000 }, (_, index) => ({
+      id: `r${String(index)}`,
+      vector: [index, 1],
+      metadata: { text: `${text}${'x'.repeat(500)}` },
+    }));
+    await store.upsert('docs', records);
+    await store.createCollection('none', { dimension: 2 });
+    await store.close();
+    assert.equal(readFileSync(own.pathOf('docs.json'), 'utf8').split('\n').length, 3003);
+    await store.connect();
+    assert.equal(await store.count('docs'), 3000);
+    assert.equal(await store.count('none'), 0);
+    testMatch.same(await store.get('docs', ['r2999']), [records[2999]]);
+    await store.close();
+  });
+
+  test('[vector-t274] a collection that cannot be made into text never stops the others from being written', async () => {
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('unwritable')
+      .configure({ folder: own.path, saveIntervalMs: 20 })
+      .attach();
+    await store.connect();
+    await store.createCollection('huge', { dimension: 2 });
+    await store.createCollection('small', { dimension: 2 });
+    await store.upsert('small', [{ id: 'a', vector: [1, 0] }]);
+    const metadata = {
+      toJSON: () => {
+        throw new RangeError('Invalid string length');
+      },
+    };
+    store.native.get('huge')?.records.set('h', { id: 'h', vector: [1, 0], metadata } as never);
+    const lines = logger.$testCapture();
+    try {
+      await vi.waitFor(() => {
+        assert.equal(existsSync(own.pathOf('small.json')), true);
+      });
+      // Tried again without another change.
+      await vi.waitFor(() => {
+        assert.ok(lines.filter((l) => l.level === 'error').length > 1);
+      });
+      store.native.get('huge')?.records.delete('h');
+      await vi.waitFor(() => {
+        assert.equal(existsSync(own.pathOf('huge.json')), true);
+      });
+    } finally {
+      logger.$testReset();
+      await store.close();
+    }
+  });
+
+  test('[vector-t275] with a folder the markers outlive the process, written after the collections before them', async () => {
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('first').configure({ folder: own.path }).attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    await store.upsert('docs', [{ id: 'a', vector: [1, 0] }]);
+    assert.equal(await store.setMarkerIf('history', undefined, 'v1'), true);
+    assert.equal(await store.setMarkerIf('history', undefined, 'v2'), false);
+    // Never closed, as after a crash: the marker is there, and so are the records before it.
+    const next = VectorFaiss.create('next').configure({ folder: own.path }).attach();
+    await next.connect();
+    assert.equal(await next.getMarker('history'), 'v1');
+    assert.equal(await next.count('docs'), 1);
+    assert.equal(await next.hasCollection('docs'), true);
+    assert.equal(await next.setMarkerIf('history', 'v1', undefined), true);
+    await next.close();
+    await next.connect();
+    assert.equal(await next.getMarker('history'), undefined);
+    await next.close();
+    writeFileSync(own.pathOf('leyyo-markers.json'), '{"history":');
+    // Without its history every migration would run again: the store does not open.
+    await assert.rejects(
+      next.connect(),
+      (e: unknown) => e instanceof VectorDatabaseError && e.params['reason'] === 'broken-file',
+    );
+  });
+
+  test('[vector-t276] a marker is not set when the collections before it, or the marker, cannot be written', async () => {
+    const own = vitestKit.tempFolder({});
+    const store = VectorFaiss.create('refusing')
+      .configure({ folder: own.path, saveIntervalMs: 0 })
+      .attach();
+    await store.connect();
+    await store.createCollection('docs', { dimension: 2 });
+    for (const blocked of ['docs.json.tmp', 'leyyo-markers.json.tmp']) {
+      mkdirSync(own.pathOf(blocked));
+      await assert.rejects(store.setMarkerIf('history', undefined, 'v1'), VectorDatabaseError);
+      assert.equal(await store.getMarker('history'), undefined);
+      rmSync(own.pathOf(blocked), { recursive: true });
+    }
+    assert.equal(await store.setMarkerIf('history', undefined, 'v1'), true);
     await store.close();
   });
 

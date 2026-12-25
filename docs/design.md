@@ -86,7 +86,8 @@ const matches = await docs.query('articles', {
   them up front and filter on them only; the memory store and Redis refuse a filter on another
   field (`VectorQueryError`), as the strictest stores do.
 - **Filters** are a list of conditions joined with AND, with the operators of the leyyo list
-  filters: `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte` (numbers), `in`, `not-in`. Records without the
+  filters: `eq`, `not-eq`, `gt`, `gte`, `lt`, `lte` (numbers), `in`, `not-in`. Texts are compared
+  whole and in their case in every store (vector-t262). Records without the
   field match `not-eq` and `not-in` in some stores and not in others.
 - **Metrics.** A driver lists the ones it has in `metrics`; another is
   `leyyo.vector.unsupported-metric`.
@@ -115,7 +116,8 @@ const matches = await docs.query('articles', {
 | `VectorDatabaseError`       | `BaseError`               | anything else                                               |
 
 Mistakes in the code are `DeveloperError`s with a key: `leyyo.vector.invalid-name`,
-`invalid-collection`, `invalid-spec`, `invalid-record`, `invalid-id`, `invalid-query`,
+`invalid-collection`, `reserved-collection` (`leyyo_vector_*`, the stores' own names),
+`invalid-spec`, `invalid-record`, `invalid-id`, `invalid-query`,
 `no-filter`, and the pool's `not-found`, `wrong-class`, `duplicate-name`.
 
 ## 6. Lifecycle and health
@@ -145,22 +147,22 @@ three metrics and their distances, errors and the connection. A target may decla
 filters), `settleMs` for stores that index in the background (Pinecone, MongoDB) and
 `isNormalizing` (Qdrant keeps cosine vectors at unit length).
 
-| Driver    | Shared suite                                                           |
-| --------- | ---------------------------------------------------------------------- |
-| memory    | passes, always                                                         |
-| lance     | passes, always                                                         |
-| faiss     | passes, always (filters are gaps)                                      |
-| sqlite    | passes, always (no `dot`)                                              |
-| qdrant    | passes on `qdrant/qdrant:v1.15.5`                                      |
-| chroma    | passes on `chromadb/chroma:1.3.0`                                      |
-| postgres  | passes on `pgvector/pgvector:pg17`                                     |
-| weaviate  | passed on Weaviate 1.33; not run since the `dsr` migration (`todo.md`) |
-| redis     | passes on `redis:8`                                                    |
-| mongo     | passes on `mongodb/mongodb-atlas-local:8.0`                            |
-| milvus    | passes on `milvusdb/milvus` (2026-11-08)                               |
-| couchbase | passes on Couchbase 8 (2026-11-08)                                     |
-| aws       | not run yet (`todo.md`)                                                |
-| pinecone  | not run yet (`todo.md`)                                                |
+| Driver    | Shared suite                                |
+| --------- | ------------------------------------------- |
+| memory    | passes, always                              |
+| lance     | passes, always                              |
+| faiss     | passes, always (filters are gaps)           |
+| sqlite    | passes, always (no `dot`)                   |
+| qdrant    | passes on `qdrant/qdrant:v1.15.5`           |
+| chroma    | passes on `chromadb/chroma:1.3.0`           |
+| postgres  | passes on `pgvector/pgvector:pg17`          |
+| weaviate  | passes on Weaviate 1.41 (2026-12-24)        |
+| redis     | passes on `redis:8`                         |
+| mongo     | passes on `mongodb/mongodb-atlas-local:8.0` |
+| milvus    | passes on `milvusdb/milvus` (2026-11-08)    |
+| couchbase | passes on Couchbase 8 (2026-11-08)          |
+| aws       | not run yet (`todo.md`)                     |
+| pinecone  | not run yet (`todo.md`)                     |
 
 ## 9. Decisions
 

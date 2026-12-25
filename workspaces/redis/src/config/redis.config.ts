@@ -30,7 +30,7 @@ export class VectorRedisConfig extends CacheRedisConfig implements VectorRedisOp
   @Field('leyyo.core.PlainText | undefined')
   @Sealed()
   keyPrefix: string | undefined;
-  /** `VECTOR_REDIS_TIMEOUT_MS`: how long a call may take; 5 minutes when missing, `0` for no limit. */
+  /** `VECTOR_REDIS_TIMEOUT_MS`: how long a call may take; 30 s when missing, `0` for no limit. */
   @Field('leyyo.core.Integer | undefined')
   timeoutMs: number | undefined;
   /**

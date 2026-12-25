@@ -146,6 +146,51 @@ describe('host', () => {
     });
   });
 
+  test('[vector-t266] an open its caller aborts fails at once, so the next connect opens again; the late client is closed', async () => {
+    const db = FakeStore.create('aborted').configure({}).attach();
+    let release = (): void => undefined;
+    db.openGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const controller = new AbortController();
+    const connecting = db.connect(controller.signal);
+    // The open is on its way.
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    controller.abort();
+    const error = await testTool.rejectionOf(connecting);
+    assert.ok(error instanceof VectorUnavailableError);
+    testMatch.like(error.params, { connection: 'aborted', op: 'connect' });
+    db.openGate = undefined;
+    // Aborted before it begins: nothing is opened.
+    await assert.rejects(db.connect(controller.signal), VectorUnavailableError);
+    assert.equal(db.opened.length, 0);
+    await db.connect();
+    const live = db.native;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(db.opened.length, 2);
+    assert.equal(db.native, live);
+    assert.equal(live.isClosed, false);
+    testMatch.same(
+      db.opened.map((c) => c.isClosed),
+      [false, true],
+    );
+    await db.close();
+  });
+
+  test('[vector-t267] a name of the stores own tables is refused before any call', async () => {
+    const store = await opened();
+    const native = store.native;
+    for (const call of [
+      () => store.dropCollection('leyyo_vector_markers'),
+      () => store.hasCollection('leyyo_vector_collections'),
+      () => store.createCollection('leyyo_vector_x', { dimension: 2 }),
+    ]) {
+      await assert.rejects(call(), testMatch.error({ code: 'leyyo.vector.reserved-collection' }));
+    }
+    testMatch.same(native.calls, []);
+  });
+
   test('[vector-t70] a second connect shares the open in flight; close waits for it and closes its client', async () => {
     const db = FakeStore.create('slow').configure({}).attach();
     let release = (): void => undefined;

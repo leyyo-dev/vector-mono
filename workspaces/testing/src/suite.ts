@@ -115,7 +115,13 @@ export function vectorSuite(_file: number, target: VectorSuiteTarget): void {
 
   afterAll(async () => {
     if (store.isConnected) {
-      for (const name of [collection, dropped, `${collection}_e`, `${collection}_d`]) {
+      for (const name of [
+        collection,
+        dropped,
+        `${collection}_e`,
+        `${collection}_d`,
+        `${collection}_t`,
+      ]) {
         await store.dropCollection(name);
       }
       await store.close();
@@ -273,6 +279,45 @@ export function vectorSuite(_file: number, target: VectorSuiteTarget): void {
       });
       testMatch.same(idsOf(both), ['d']);
     });
+
+    test('3.6')(
+      `[vector-t262] compares texts whole: neither a word of the text nor another case matches`,
+      async () => {
+        const name = `${collection}_t`;
+        const texts = ['acme', 'Acme', 'acme-eu', 'eu.acme.com', 'acme corp', 'a'];
+        await store.createCollection(name, { dimension: 4, fields: FIELDS });
+        await store.upsert(
+          name,
+          texts.map((lang, index) => ({
+            id: `t${String(index)}`,
+            vector: [1, index, 0, 0],
+            metadata: { lang },
+          })),
+        );
+        const query = async (
+          op: 'eq' | 'not-eq' | 'in' | 'not-in',
+          values: string[],
+        ): Promise<unknown[]> => {
+          const found = await store.query(name, {
+            vector: PROBE,
+            limit: 10,
+            filter: [{ name: 'lang', op, values }],
+          });
+          return found.map((m) => m.metadata['lang']);
+        };
+        await settled(async () => {
+          assert.equal(await store.count(name), texts.length);
+          for (const text of texts) {
+            const others = texts.filter((other) => other !== text);
+            testMatch.same(await query('eq', [text]), [text]);
+            testMatch.same(await query('not-eq', [text]), others);
+          }
+          testMatch.same(await query('in', ['acme', 'a']), ['acme', 'a']);
+          testMatch.same(await query('not-in', ['acme', 'a']), texts.slice(1, -1));
+        });
+        await store.dropCollection(name);
+      },
+    );
   });
 
   describe(`metrics`, () => {
@@ -311,6 +356,21 @@ export function vectorSuite(_file: number, target: VectorSuiteTarget): void {
       );
       await assert.rejects(store.query(collection, { vector: [1, 0], limit: 1 }), VectorQueryError);
     });
+
+    test('5.4')(
+      `[vector-t277] an empty collection refuses a vector of another dimension, and then takes the right one`,
+      async () => {
+        const name = `${collection}_first`;
+        await store.createCollection(name, { dimension: 4, fields: FIELDS });
+        try {
+          await assert.rejects(store.upsert(name, [{ id: 'x', vector: [1, 0] }]), VectorQueryError);
+          await store.upsert(name, [{ id: 'x', vector: PROBE }]);
+          assert.equal((await store.get(name, ['x'])).length, 1);
+        } finally {
+          await store.dropCollection(name);
+        }
+      },
+    );
 
     test('5.3')(`[vector-t48] the error names the store and the operation`, async () => {
       const error = await store.query(`${collection}_missing`, { vector: PROBE, limit: 1 }).then(

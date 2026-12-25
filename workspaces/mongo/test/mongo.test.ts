@@ -4,7 +4,7 @@ import { config, envSource } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentMongodb, type DocumentMongodbOptions } from '@leyyo/document-mongodb';
-import { VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorQueryError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_MONGO_CONFIG, VectorMongo } from '@leyyo/vector-mongo';
 import { vitestKit } from '@leyyo/test/vitest';
@@ -49,6 +49,43 @@ describe.skipIf(url === undefined)('the shared suite on MongoDB', () => {
     attach: (name) => VectorMongo.create(name).configure(server).attach(),
     settleMs: 20_000,
   });
+
+  test('[vector-t270] a collection of the application is no vector collection: never taken over or dropped', async () => {
+    const vector = VectorMongo.create('foreign').configure(server).attach();
+    await vector.connect();
+    const name = `leyyo_orders_${String(process.pid)}`;
+    const orders = vector.native.collection<{ _id: string }>(name);
+    await orders.insertOne({ _id: 'o1' });
+    try {
+      assert.equal(await vector.hasCollection(name), false);
+      await vector.dropCollection(name);
+      await assert.rejects(
+        vector.createCollection(name, { dimension: 2 }),
+        (e: unknown) => e instanceof VectorQueryError && e.params['reason'] === 'not-a-collection',
+      );
+      assert.equal(await orders.countDocuments(), 1);
+    } finally {
+      await orders.drop();
+      await vector.close();
+    }
+  });
+
+  test('[vector-t271] a create that broke off before its index is finished by the next one', async () => {
+    const vector = VectorMongo.create('half').configure(server).attach();
+    await vector.connect();
+    const name = `leyyo_half_${String(process.pid)}`;
+    await vector.native.createCollection(name);
+    try {
+      assert.equal(await vector.hasCollection(name), false);
+      await vector.createCollection(name, { dimension: 2 });
+      assert.equal(await vector.hasCollection(name), true);
+      await vector.upsert(name, [{ id: 'a', vector: [1, 0] }]);
+      assert.equal(await vector.count(name), 1);
+    } finally {
+      await vector.dropCollection(name);
+      await vector.close();
+    }
+  }, 60_000);
 });
 
 describe('MongoDB', () => {
@@ -132,7 +169,9 @@ describe('server limits', () => {
         cursor([
           {
             latestDefinition: {
-              fields: [{ type: 'vector', numDimensions: 2, similarity: 'cosine' }],
+              fields: [
+                { type: 'vector', path: 'embedding', numDimensions: 2, similarity: 'cosine' },
+              ],
             },
           },
         ]),

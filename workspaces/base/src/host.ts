@@ -129,7 +129,7 @@ export class VectorHost {
     return {
       area: 'vector',
       name: store.name,
-      open: () => store.connect(),
+      open: (signal?: AbortSignal) => store.connect(signal),
       probe: () => connections.probe(store),
       unavailable: () =>
         new VectorUnavailableError({ connection: store.name, driver: store.tech, op: 'down' }),

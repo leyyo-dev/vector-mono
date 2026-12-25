@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.22 (2026-12-25)
+
+vector: opening waits for a running close; time limits of the drivers
+
 ## 2.0.21 (2026-12-24)
 
 READMEs: the lists of environment keys, errors, codes and literals written by leyyo-build lists and checked with the others (broker-11)

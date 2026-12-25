@@ -81,6 +81,43 @@ describe.skipIf(server === undefined)('the shared suite on PostgreSQL', () => {
     await store.close();
     assert.equal(sql?.isConnected, true);
   });
+
+  test('[vector-t269] a table of the application is no collection: never read, changed, taken over or dropped', async () => {
+    const store = VectorPostgres.create('foreign')
+      .configure(server ?? NOWHERE)
+      .attach();
+    await store.connect();
+    const table = `leyyo_orders_${String(process.pid)}`;
+    const taken = `leyyo_taken_${String(process.pid)}`;
+    await sql?.execute(`CREATE TABLE ${table} (id text)`);
+    await sql?.execute(`INSERT INTO ${table} (id) VALUES ('o1')`);
+    await sql?.execute(`CREATE TABLE ${taken}_embedding (id text)`);
+    try {
+      assert.equal(await store.hasCollection(table), false);
+      await store.dropCollection(table);
+      const refused = (reason: string) => (e: unknown) =>
+        e instanceof VectorQueryError && e.params['reason'] === reason;
+      await assert.rejects(store.delete(table, ['o1']), refused('not-a-collection'));
+      await assert.rejects(store.count(table), refused('not-a-collection'));
+      await assert.rejects(store.get(table, ['o1']), refused('not-a-collection'));
+      await assert.rejects(
+        store.createCollection(table, { dimension: 2 }),
+        refused('not-a-collection'),
+      );
+      // A table that has the name of the collection's index: no collection without its index.
+      await assert.rejects(
+        store.createCollection(taken, { dimension: 2 }),
+        refused('index-name-taken'),
+      );
+      assert.equal(await store.hasCollection(taken), false);
+      const kept = await sql?.execute(`SELECT id FROM ${table}`);
+      testMatch.like(kept?.rows, [{ id: 'o1' }]);
+    } finally {
+      await sql?.execute(`DROP TABLE ${table}`);
+      await sql?.execute(`DROP TABLE ${taken}_embedding`);
+      await store.close();
+    }
+  });
 });
 
 describe('PostgreSQL', () => {
@@ -216,10 +253,15 @@ class FakePool {
   released = 0;
   version = '0.8.0';
 
-  query(sql: string): Promise<{ rows: unknown[] }> {
+  query(sql: string): Promise<{ rows: unknown[]; rowCount?: number }> {
     this.statements.push(sql);
-    if (sql.startsWith('SELECT obj_description')) {
-      return Promise.resolve({ rows: [{ comment: '{"leyyo":"vector","metric":"cosine"}' }] });
+    if (sql.includes('obj_description')) {
+      return Promise.resolve({
+        rows: [{ isFound: true, comment: '{"leyyo":"vector","metric":"cosine"}' }],
+      });
+    }
+    if (sql.includes('pg_index')) {
+      return Promise.resolve({ rows: [{}], rowCount: 1 });
     }
     if (sql.includes('pg_extension')) {
       return Promise.resolve({ rows: [{ version: this.version }] });
@@ -327,7 +369,8 @@ describe('PostgreSQL statements', () => {
       .attach();
     const pool = new FakePool();
     await count(short, pool);
-    testMatch.same(pool.statements.slice(0, 2), ['BEGIN', 'SET LOCAL statement_timeout = 2000']);
+    // The first statement asks once whether the table is a collection.
+    testMatch.same(pool.statements.slice(1, 3), ['BEGIN', 'SET LOCAL statement_timeout = 2000']);
     assert.equal(pool.statements.at(-1), 'COMMIT');
     const search = { vector: [1, 0], limit: 5, filter: [], includeVectors: false };
     pool.statements.length = 0;
@@ -337,8 +380,8 @@ describe('PostgreSQL statements', () => {
     const plain = VectorPostgres.create('plain').configure(NOWHERE).attach();
     const other = new FakePool();
     await count(plain, other);
-    assert.equal(other.statements.length, 1);
-    assert.ok(other.statements[0]?.startsWith('SELECT count(*)'));
+    assert.equal(other.statements.length, 2);
+    assert.ok(other.statements[1]?.startsWith('SELECT count(*)'));
   });
 });
 

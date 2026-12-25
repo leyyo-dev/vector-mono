@@ -87,6 +87,64 @@ describe('Redis', () => {
     },
   );
 
+  test.skipIf(url === undefined)(
+    '[vector-t264] metadata named as a field of the driver breaks no record, and is refused as a filter field',
+    async () => {
+      const store = VectorRedis.create('own')
+        .configure({ url: url ?? '', keyPrefix: `vo${String(process.pid)}:` })
+        .attach();
+      await store.connect();
+      await store.createCollection('docs', { dimension: 2 });
+      const metadata = { id: 'x', embedding: 'y', metadata: 'z' };
+      await store.upsert('docs', [{ id: 'a', vector: [1, 0], metadata }]);
+      const [found] = await store.query('docs', { vector: [1, 0], limit: 5 });
+      testMatch.like(found, { id: 'a', metadata });
+      testMatch.same(await store.get('docs', ['a']), [{ id: 'a', vector: [1, 0], metadata }]);
+      await store.dropCollection('docs');
+      await assert.rejects(
+        store.createCollection('others', { dimension: 2, fields: { id: 'string' } }),
+        testMatch.error({ code: 'leyyo.vector.redis.reserved-field' }),
+      );
+      await store.close();
+    },
+  );
+
+  test.skipIf(url === undefined)(
+    '[vector-t265] a collection of an older driver refuses a filter on a text: its index ignores the case',
+    async () => {
+      const keyPrefix = `vi${String(process.pid)}:`;
+      const make = (name: string): VectorRedis =>
+        VectorRedis.create(name)
+          .configure({ url: url ?? '', keyPrefix })
+          .attach();
+      const store = make('newer');
+      await store.connect();
+      const fields = { lang: 'string', year: 'number' } as const;
+      await store.createCollection('docs', { dimension: 2, fields });
+      // What the older driver left: no mark in the hash of the collection.
+      const keys = await store.native.keys(`${keyPrefix}*`);
+      assert.equal(keys.length, 1);
+      await store.native.hDel(keys[0] ?? '', 'exact');
+      const older = make('older');
+      await older.connect();
+      const query = (name: string, value: string | number): Promise<unknown> =>
+        older.query('docs', {
+          vector: [1, 0],
+          limit: 5,
+          filter: [{ name, op: 'eq', values: [value] }],
+        });
+      await assert.rejects(query('lang', 'en'), (e: unknown) => {
+        assert.ok(e instanceof VectorQueryError);
+        testMatch.like(e.params, { field: 'lang', reason: 'inexact-field' });
+        return true;
+      });
+      testMatch.same(await query('year', 2020), []);
+      await store.dropCollection('docs');
+      await older.close();
+      await store.close();
+    },
+  );
+
   test('[vector-t187] shares an attached cache connection with the same url and prefix', async () => {
     const root = CacheRedis.create('app').configure({ url: 'redis://127.0.0.1:1' }).attach();
     const opened = vi.spyOn(root, 'connect').mockResolvedValue();

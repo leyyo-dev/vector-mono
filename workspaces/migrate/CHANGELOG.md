@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.24 (2026-12-25)
+
+vector: opening waits for a running close; time limits of the drivers
+
 ## 2.0.23 (2026-12-24)
 
 migrate: an optional source that is down at start stops nothing, its steps run on its return

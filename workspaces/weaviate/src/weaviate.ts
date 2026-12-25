@@ -65,6 +65,8 @@ const log = logger.named('leyyo.vector.VectorWeaviate');
 const ID_KEY = '_leyyoId';
 
 /** The most ids one delete filter takes; far below the server's QUERY_MAXIMUM_RESULTS. */
+/** What the description of a collection holds, with its dimension after it. */
+const DIMENSION_TEXT = 'leyyo:dimension=';
 const DELETE_CHUNK = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,6 +79,12 @@ const DISTANCES: Readonly<Record<VectorMetric, WeaviateDistance>> = {
   euclidean: 'l2-squared',
   dot: 'dot',
 };
+
+/**
+ * How Weaviate indexes the texts: whole and in their case. Its default, `word`, takes a text apart
+ * and lowers it, so `eq 'acme'` finds `Acme` and `acme-eu` too.
+ */
+const EXACT = 'field' as const;
 
 const DATA_TYPES = { string: 'text', number: 'number', boolean: 'boolean' } as const;
 
@@ -247,19 +255,50 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     const { default: weaviate } = weaviateLibrary.module();
     await native.collections.create({
       name: this._classOf(collection),
+      description: `${DIMENSION_TEXT}${String(shape.dimension)}`,
       vectorizers: weaviate.configure.vectors.selfProvided({
         vectorIndexConfig: weaviate.configure.vectorIndex.hnsw({
           distanceMetric: DISTANCES[shape.metric],
         }),
       }),
       properties: [
-        { name: ID_KEY, dataType: 'text' },
+        { name: ID_KEY, dataType: 'text', tokenization: EXACT },
         ...Object.entries(shape.fields).map(([name, type]) => ({
           name,
           dataType: DATA_TYPES[type],
+          ...(type === 'string' ? { tokenization: EXACT } : {}),
         })),
       ],
     });
+  }
+
+  /** The dimension the description of a collection gives; `undefined` for one made without it. */
+  private _dimensionOf(description: string | undefined): number | undefined {
+    const digits = description?.startsWith(DIMENSION_TEXT)
+      ? Number(description.slice(DIMENSION_TEXT.length))
+      : Number.NaN;
+    return Number.isInteger(digits) ? digits : undefined;
+  }
+
+  /**
+   * Refuses a vector of another dimension than the collection was made for: Weaviate takes the
+   * dimension of the first vector it stores. A collection made before the driver wrote its dimension
+   * is left to the server.
+   * @throws {VectorQueryError} with the reason `wrong-dimension`.
+   */
+  private _assertDimension(
+    collection: string,
+    op: string,
+    expected: number | undefined,
+    vectors: readonly (readonly number[])[],
+  ): void {
+    const wrong = vectors.find((v) => expected !== undefined && v.length !== expected);
+    if (wrong !== undefined) {
+      throw this.queryError(collection, op, 'wrong-dimension', {
+        dimension: wrong.length,
+        expected,
+      });
+    }
   }
 
   protected async removeCollection(native: WeaviateClient, collection: string): Promise<void> {
@@ -272,6 +311,13 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
     records: readonly VectorRecord[],
   ): Promise<void> {
     const target = await this._collectionOf(native, collection, 'upsert');
+    const { description } = await target.config.get();
+    this._assertDimension(
+      collection,
+      'upsert',
+      this._dimensionOf(description),
+      records.map((r) => r.vector),
+    );
     // A batch replaces an object of the same UUID.
     const result = await target.data.insertMany(
       records.map((r) => ({
@@ -341,6 +387,10 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
   ): Promise<VectorMatch[]> {
     const target = await this._collectionOf(native, collection, 'query');
     const config = await target.config.get();
+    this._assertExact(collection, config.properties, search.filter);
+    this._assertDimension(collection, 'query', this._dimensionOf(config.description), [
+      search.vector,
+    ]);
     const index = config.vectorizers['default']?.indexConfig as
       { distance?: WeaviateDistance } | undefined;
     const distance = index?.distance ?? 'cosine';
@@ -353,7 +403,7 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
         ? {}
         : { filters: weaviateLibrary.module().Filters.and(...filters) }),
     });
-    return (result.objects as WeaviateObject[]).map((o) => {
+    const matches = (result.objects as WeaviateObject[]).map((o) => {
       const { id, metadata } = this._recordOf(o.properties);
       return {
         id,
@@ -362,6 +412,14 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
         ...(search.includeVectors ? { vector: this._vectorOf(o) } : {}),
       };
     });
+    // Weaviate trims a text before it indexes it, so `acme` finds ` acme` too: those go here.
+    const equals = search.filter.filter((c) => c.op === 'eq' || c.op === 'in');
+    return matches.filter((m) =>
+      equals.every((c) => {
+        const value = m.metadata[c.name];
+        return typeof value !== 'string' || c.values.includes(value);
+      }),
+    );
   }
 
   protected async countRecords(native: WeaviateClient, collection: string): Promise<number> {
@@ -421,6 +479,29 @@ export class VectorWeaviate extends VectorBase<WeaviateClient, VectorWeaviateOpt
       });
     }
     return native.collections.use(name);
+  }
+
+  /**
+   * Every text a filter compares is indexed whole. A field of a collection made before the driver
+   * asked for it, or one Weaviate added on its own for undeclared metadata, is indexed by word: a
+   * filter on it would answer with the records of others, so it is refused.
+   * @throws {VectorQueryError} with the reason `inexact-field`.
+   */
+  private _assertExact(
+    collection: string,
+    properties: readonly { readonly name: string; readonly tokenization: string }[],
+    filter: readonly VectorCondition[],
+  ): void {
+    for (const { name, values } of filter) {
+      const property = properties.find((p) => p.name === name);
+      if (
+        property !== undefined &&
+        property.tokenization !== EXACT &&
+        values.some((v) => typeof v === 'string')
+      ) {
+        throw this.queryError(collection, 'query', 'inexact-field', { field: name });
+      }
+    }
   }
 
   /** One condition in Weaviate's form. */

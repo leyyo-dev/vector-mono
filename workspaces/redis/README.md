@@ -74,6 +74,22 @@ set up with `.singleServer(...)` of `@leyyo/cache-redis`, which asks the server 
 a shared cache connection set up as one server has asked its own server the same way, and gives
 `leyyo.cache.redis.wrong-topology` when it is wrong.
 
+**Behaviour change (2026-12-25):** a call takes at most `timeoutMs`, 30 s by default (it was 5
+minutes): a single Redis answers one command at a time, so a longer call has lost its connection.
+The client is then replaced (`commandTimeoutMs` bounds the ping that finds out), so the next call
+works (vector-t279). A write that ran out of time may still be applied when the server comes back;
+writing the same id again is safe.
+
+**Behaviour change (2026-12-24):** text fields are compared in their case. Before, `eq 'acme'`
+found `Acme` too (vector-t262, vector-t265). A collection made before cannot be changed in place,
+so a filter on a text of it is refused with `VectorQueryError` (`reason: 'inexact-field'`) instead
+of answering with the records of others; filters on numbers and booleans go on. Fix: create the
+collection again (under a new name, to go on reading the old one meanwhile) and write its records
+again.
+
+The names `id`, `embedding` and `metadata` are the driver's own: a filter field cannot take one
+(`leyyo.vector.redis.reserved-field`); metadata may (vector-t264).
+
 **Redis Sentinel is not supported.** The driver runs on node-redis, through `@leyyo/cache-redis`,
 which does not follow a failover: a connection to the primary stays on the old server when the
 sentinels promote another one. A `CacheIoredis`, which follows one, cannot be shared here: the driver
@@ -115,7 +131,11 @@ The package defines no error classes.
 
 ## Developer error codes
 
-The package defines no developer error codes.
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                                | Message                                   |
+| ----------------------------------- | ----------------------------------------- |
+| `leyyo.vector.redis.reserved-field` | The field \<reserved> is the driver's own |
 
 ## Literals
 

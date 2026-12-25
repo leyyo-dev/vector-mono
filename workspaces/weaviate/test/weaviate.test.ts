@@ -2,7 +2,12 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, ConfigLoadError, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { VectorDatabaseError, vectors, VectorUnavailableError } from '@leyyo/vector';
+import {
+  VectorDatabaseError,
+  VectorQueryError,
+  vectors,
+  VectorUnavailableError,
+} from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import {
   VECTOR_WEAVIATE_CONFIG,
@@ -43,6 +48,34 @@ describe('Weaviate', () => {
   afterEach(() => {
     vectors.$testReset();
   });
+
+  test.skipIf(httpHost === undefined)(
+    '[vector-t263] a text field indexed by word refuses a filter, and spaces around a text count',
+    async () => {
+      const store = VectorWeaviate.create('exact').configure(server).attach();
+      await store.connect();
+      const name = `exact_${String(process.pid)}`;
+      await store.createCollection(name, { dimension: 2, fields: { tenant: 'string' } });
+      await store.upsert(name, [
+        { id: 'a', vector: [1, 0], metadata: { tenant: 'acme', loose: 'x' } },
+        { id: 'b', vector: [1, 0], metadata: { tenant: ' acme', loose: 'x' } },
+      ]);
+      const query = async (field: string, value: string): Promise<string[]> => {
+        const filter = [{ name: field, op: 'eq', values: [value] }] as const;
+        return (await store.query(name, { vector: [1, 0], limit: 5, filter })).map((m) => m.id);
+      };
+      testMatch.same(await query('tenant', 'acme'), ['a']);
+      testMatch.same(await query('tenant', ' acme'), ['b']);
+      // Weaviate added the undeclared field on its own, indexed by word.
+      await assert.rejects(query('loose', 'x'), (e: unknown) => {
+        assert.ok(e instanceof VectorQueryError);
+        testMatch.like(e.params, { field: 'loose', reason: 'inexact-field' });
+        return true;
+      });
+      await store.dropCollection(name);
+      await store.close();
+    },
+  );
 
   test('[vector-t206] a server that cannot be reached stops connect', async () => {
     const store = VectorWeaviate.create('missing')

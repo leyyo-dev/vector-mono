@@ -64,9 +64,25 @@ a temporary file renamed over the old one, so a crash never leaves half a file (
 waits on `backgroundWork` of `@leyyo/core` (it never keeps the process alive) and runs as deferred
 work, so the stop of the application waits for a write still going (vector-t233,
 vector-t248). A write that fails
-is logged as an error, never stops the other files, and is tried again after the next interval (vector-t113). A
-file that cannot be read at connect is logged as an error and its collection left out; the store
-opens with the others.
+is logged as an error, never stops the other files, and is tried again after the next interval
+(vector-t113, vector-t274). A file is one JSON document with a record per line, so a collection may
+be larger than the longest text of Node.js (about 512 MB); files of earlier versions are read as they
+are (vector-t273).
+
+A file that cannot be read at connect (cut off, no JSON, a vector of another length) is logged as an
+error and stays as it is; the store opens with the others, and every call on that collection fails
+with `VectorDatabaseError` (`reason: 'broken-file'`), also `hasCollection` and `createCollection`, so
+no empty collection is written over it (vector-t110). Repair the file or move it away, then start
+again.
+
+The markers (`getMarker`, `setMarkerIf`), with them the history of `@leyyo/vector-migrate`, are kept
+in the process and, with a folder, in its file `leyyo-markers.json`. It is written at once, after the
+collections changed before it, so a crash never leaves a migration in the history whose records are
+lost (vector-t275, vector-t276). When that file cannot be read the store does not open: without the
+history every migration would run again.
+
+**Behaviour change (2026-12-24):** with a folder, migrations and seeds run once, no longer at every
+start; a collection with a broken file is refused instead of missing.
 
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_FAISS_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at

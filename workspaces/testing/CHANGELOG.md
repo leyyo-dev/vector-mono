@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.6 (2026-12-25)
+
+vector: opening waits for a running close; time limits of the drivers
+
 ## 2.0.5 (2026-12-16)
 
 Errors about a connection carry connection, driver and op (dsr.10.4)

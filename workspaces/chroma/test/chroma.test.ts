@@ -35,6 +35,30 @@ describe.skipIf(host === undefined)('the shared suite on Chroma', () => {
   vectorSuite(2, {
     attach: (name) => VectorChroma.create(name).configure(server).attach(),
   });
+
+  test('[vector-t268] a record that loses metadata keys never leaves the server, and loses them', async () => {
+    const store = VectorChroma.create('losing').configure(server).attach();
+    await store.connect();
+    const collection = `leyyo_losing_${String(process.pid)}`;
+    await store.createCollection(collection, { dimension: 2 });
+    try {
+      await store.upsert(collection, [
+        { id: 'a', vector: [1, 0], metadata: { keep: 'x', drop: 1 } },
+        { id: 'b', vector: [0, 1], metadata: { only: true } },
+      ]);
+      await store.upsert(collection, [
+        { id: 'a', vector: [0, 1], metadata: { keep: 'y' } },
+        { id: 'b', vector: [1, 0] },
+      ]);
+      testMatch.same(await store.get(collection, ['a', 'b']), [
+        { id: 'a', vector: [0, 1], metadata: { keep: 'y' } },
+        { id: 'b', vector: [1, 0], metadata: {} },
+      ]);
+    } finally {
+      await store.dropCollection(collection);
+      await store.close();
+    }
+  });
 });
 
 describe('Chroma', () => {
@@ -101,7 +125,7 @@ describe('Chroma', () => {
     ]);
   });
 
-  test('[vector-t226] a known record that loses metadata keys is deleted, then written by the one upsert', async () => {
+  test('[vector-t226] the keys a known record loses are removed by the one upsert; nothing is deleted', async () => {
     const { calls, native } = fakeCollection({
       a: { kind: 'old', stale: 1 },
       b: { kind: 'old' },
@@ -112,22 +136,20 @@ describe('Chroma', () => {
       { id: 'b', vector: [3, 4], metadata: { kind: 'new' } },
       { id: 'c', vector: [5, 6] },
     ]);
-    testMatch.same(calls, [
-      ['get', ['a', 'b', 'c']],
-      ['delete', ['a', 'c']],
-      [
-        'upsert',
-        {
-          ids: ['a', 'b', 'c'],
-          embeddings: [
-            [1, 2],
-            [3, 4],
-            [5, 6],
-          ],
-          metadatas: [{ kind: 'new' }, { kind: 'new' }, null],
-        },
+    testMatch.same(
+      calls.map(([name]) => name),
+      ['get', 'upsert'],
+    );
+    // As the server gets it: `null` removes a key.
+    testMatch.same(JSON.parse(JSON.stringify(calls[1]?.[1])), {
+      ids: ['a', 'b', 'c'],
+      embeddings: [
+        [1, 2],
+        [3, 4],
+        [5, 6],
       ],
-    ]);
+      metadatas: [{ kind: 'new', stale: null }, { kind: 'new' }, { kind: null }],
+    });
   });
 });
 

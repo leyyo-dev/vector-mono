@@ -56,7 +56,10 @@ VectorCouchbase.create('docs')
 
 A collection is a Couchbase collection of the store's scope with a primary index; a record is the
 document `{ embedding, metadata }` under its id, and `leyyo_vector_collections` (made when the store
-connects) keeps the dimension and metric of every collection. Queries are exact, with
+connects) keeps the dimension and metric of every collection. A collection of the scope without an
+entry there is the application's: `createCollection` refuses its name with `VectorQueryError`
+(`reason: 'not-a-collection'`), so it is never taken over and dropped later (vector-t272; before
+2026-12-24 it was). A create that broke off is finished by the next one. Queries are exact, with
 `request_plus` consistency. `VECTOR_COUCHBASE_*` (`VectorCouchbaseConfig`) is the config of
 `@leyyo/document-couchbase` under its own prefix: a key that is not set falls back to
 `DOCUMENT_COUCHBASE_*`, except the password. When it opens, the store shares an attached

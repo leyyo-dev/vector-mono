@@ -1,8 +1,9 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { backgroundWork, BaseError, logger, type HookSet, type StopWork } from '@leyyo/core';
 import type faiss from 'faiss-node';
 import {
+  VectorDatabaseError,
   VectorQueryError,
   VectorSetup,
   VectorBase,
@@ -46,6 +47,13 @@ export type FaissData = Map<string, FaissCollection>;
 
 const log = logger.named('leyyo.vector.VectorFaiss');
 
+/** The file of the markers in the folder; no collection name has a dash. */
+const MARKERS_FILE = 'leyyo-markers.json';
+/** The size of the pieces a file is written in. */
+const PIECE_LENGTH = 1_048_576;
+/** How the first line of a collection file ends; its records follow, one per line. */
+const RECORDS_START = '"records":[';
+
 /** What the file of a collection holds. */
 interface CollectionFile {
   readonly shape: VectorCollectionShape;
@@ -61,17 +69,21 @@ interface CollectionFile {
  * collections are read at connect, written `saveIntervalMs` (a minute by default) after a change,
  * so a crash loses at most the writes of that time, and written at close. Each file is written
  * beside its place and renamed over it, so a crash never leaves half a file; a write that fails is
- * logged and tried again after the next interval.
+ * logged and tried again after the next interval. A collection whose file cannot be read refuses
+ * every call, so its file is never written over. The markers are written with the folder too, at
+ * once and after the collections changed before them, so a migration in the history is never one
+ * whose records a crash lost.
  */
 export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
   override readonly hasFilter: boolean = false;
-  /** Keeps its markers in the process, like its collections. */
-  protected override readonly keepsMarkersInProcess: boolean = true;
+  /** The markers, by key; with a folder also in its file. */
+  private readonly _markers = new Map<string, string>();
+  /** The collections whose file could not be read at connect. */
+  private readonly _broken = new Set<string>();
   /** The collections of the open store, for the writes after a change. */
   private _data: FaissData | undefined;
   /** The collections changed since they were last written. */
   private readonly _dirty = new Set<string>();
-  /** The write after a change, while it waits. */
   /** Cancels the planned write; `undefined` when none waits. */
   private _cancelFlush: StopWork | undefined;
   /** The writes running, one after the other. */
@@ -104,6 +116,8 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
       return data;
     }
     await mkdir(folder, { recursive: true });
+    this._broken.clear();
+    await this._readMarkers(folder);
     for (const file of await readdir(folder)) {
       if (file.endsWith('.json.tmp')) {
         // Half a file of a write a crash cut off; its collection file is the last whole one.
@@ -115,11 +129,13 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
         });
         continue;
       }
-      if (file.endsWith('.json')) {
-        const saved = this._parseFile(await readFile(join(folder, file), 'utf8'));
+      if (file.endsWith('.json') && file !== MARKERS_FILE) {
+        const saved = await this._readFile(join(folder, file));
         if (saved === undefined) {
-          // One broken file never keeps the store from opening; it stays for a developer to see.
-          log.error('A collection file of Faiss cannot be read; the collection is left out', {
+          // One broken file never keeps the store from opening; it stays for a developer to see,
+          // and its collection is refused, so no new one is written over it.
+          this._broken.add(file.slice(0, -5));
+          log.error('A collection file of Faiss cannot be read; its collection is refused', {
             store: this.name,
             file: join(folder, file),
           });
@@ -181,13 +197,16 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     });
   }
 
-  /** Writes the changed collections, after the writes that run; never rejects. */
-  private _flush(): Promise<void> {
+  /**
+   * Writes the changed collections, after the writes that run; never rejects.
+   * @returns The names of those that failed.
+   */
+  private _flush(): Promise<string[]> {
     const run = this._saving.then(async () => {
       const data = this._data;
       const folder = this._folderOf();
       if (data === undefined || folder === undefined) {
-        return;
+        return [];
       }
       const names = [...this._dirty].filter((n) => data.has(n));
       this._dirty.clear();
@@ -199,14 +218,16 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
         }
       }
       this._schedule();
+      return failed;
     });
     // The writes log their own failures; this only keeps a mistake from rejecting the chain.
     const settled = run.catch((e: unknown) => {
       log.error('The collections of Faiss could not be written', BaseError.cast(e), {
         store: this.name,
       });
+      return [];
     });
-    this._saving = settled;
+    this._saving = settled.then(() => undefined);
     return settled;
   }
 
@@ -221,27 +242,20 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     names: readonly string[],
   ): Promise<string[]> {
     // The content is taken at once: a change while the files are written waits for the next one.
-    const texts = names.flatMap((name): [string, string][] => {
+    const taken = names.flatMap((name): [string, CollectionFile][] => {
       const collection = data.get(name);
-      if (collection === undefined) {
-        return [];
-      }
-      const saved: CollectionFile = {
-        shape: collection.shape,
-        records: [...collection.records.values()],
-      };
-      return [[name, JSON.stringify(saved)]];
+      return collection === undefined
+        ? []
+        : [[name, { shape: collection.shape, records: [...collection.records.values()] }]];
     });
     const results = await Promise.allSettled(
-      texts.map(async ([name, text]) => {
-        const target = join(folder, `${name}.json`);
-        await writeFile(`${target}.tmp`, text);
-        await rename(`${target}.tmp`, target);
-      }),
+      taken.map(([name, saved]) =>
+        this._replaceFile(join(folder, `${name}.json`), this._piecesOf(saved)),
+      ),
     );
     const failed: string[] = [];
     results.forEach((result, index) => {
-      const name = texts[index]?.[0] ?? '';
+      const name = taken[index]?.[0] ?? '';
       if (result.status === 'rejected') {
         failed.push(name);
         log.error(
@@ -258,14 +272,95 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     return failed;
   }
 
-  /** The content of a collection file, `undefined` when it is no JSON or not of that shape. */
-  private _parseFile(text: string): CollectionFile | undefined {
-    let saved: unknown;
+  /** Writes a file in pieces beside its place, then renames it over the old one. */
+  private async _replaceFile(target: string, pieces: Iterable<string>): Promise<void> {
+    const file = await open(`${target}.tmp`, 'w');
     try {
-      saved = JSON.parse(text);
+      for (const piece of pieces) {
+        await file.write(piece);
+      }
+      // On the disk before the rename: a power cut never leaves an empty file in the old one's place.
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(`${target}.tmp`, target);
+  }
+
+  /**
+   * The text of a collection file, in pieces: one JSON document, with every record on a line of its
+   * own. A large collection is longer than the longest text Node.js holds (about 512 MB), so the
+   * file is never made, nor read, as one.
+   * @yields {string} the next piece of the text.
+   */
+  private *_piecesOf(saved: CollectionFile): Generator<string> {
+    let piece = `{"shape":${JSON.stringify(saved.shape)},${RECORDS_START}`;
+    let separator = '\n';
+    for (const record of saved.records) {
+      // Node.js ends a line at U+2028 and U+2029 too, which JSON leaves as they are.
+      piece +=
+        separator +
+        JSON.stringify(record).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
+      separator = ',\n';
+      if (piece.length >= PIECE_LENGTH) {
+        yield piece;
+        piece = '';
+      }
+    }
+    yield `${piece}\n]}\n`;
+  }
+
+  /**
+   * The content of a collection file, read line by line (or as one text, as an earlier version wrote
+   * it); `undefined` when it is cut off, no JSON or not of that shape.
+   */
+  private async _readFile(path: string): Promise<CollectionFile | undefined> {
+    const file = await open(path);
+    try {
+      let head: string | undefined;
+      let isWhole = false;
+      const records: unknown[] = [];
+      for await (const line of file.readLines()) {
+        if (head === undefined) {
+          head = line;
+          if (!head.endsWith(RECORDS_START)) {
+            return this._parseFile(await readFile(path, 'utf8'));
+          }
+        } else if (line === ']}') {
+          isWhole = true;
+        } else {
+          records.push(JSON.parse(line.endsWith(',') ? line.slice(0, -1) : line));
+        }
+      }
+      if (head === undefined || !isWhole) {
+        return undefined;
+      }
+      const { shape } = JSON.parse(`${head}]}`) as { shape: unknown };
+      return this._checkedFile({ shape, records });
+    } catch (e) {
+      if (e instanceof SyntaxError) {
+        return undefined;
+      }
+      throw e;
+    } finally {
+      await file.close();
+    }
+  }
+
+  /** The content of a collection file in one text, `undefined` when it is no JSON or not of that shape. */
+  private _parseFile(text: string): CollectionFile | undefined {
+    try {
+      return this._checkedFile(JSON.parse(text));
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * The content when it has the shape of a collection file and every vector the collection's
+   * dimension: one of another length would shift every vector after it in the index.
+   */
+  private _checkedFile(saved: unknown): CollectionFile | undefined {
     if (
       typeof saved !== 'object' ||
       saved === null ||
@@ -277,14 +372,115 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     ) {
       return undefined;
     }
-    return saved as CollectionFile;
+    const { shape, records } = saved as CollectionFile;
+    const isRecord = (r: Partial<VectorRecord> | null): boolean =>
+      typeof r?.id === 'string' &&
+      Array.isArray(r.vector) &&
+      r.vector.length === shape.dimension &&
+      r.vector.every((v) => typeof v === 'number');
+    return records.every(isRecord) ? { shape, records } : undefined;
+  }
+
+  /**
+   * Reads the markers of the folder.
+   * @throws {VectorDatabaseError} when their file cannot be read: without the history, every
+   * migration would run again.
+   */
+  private async _readMarkers(folder: string): Promise<void> {
+    const path = join(folder, MARKERS_FILE);
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch (e) {
+      if ((e as { code?: unknown }).code === 'ENOENT') {
+        this._markers.clear();
+        return;
+      }
+      throw e;
+    }
+    let saved: unknown;
+    try {
+      saved = JSON.parse(text);
+    } catch {
+      saved = undefined;
+    }
+    if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) {
+      throw new VectorDatabaseError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'connect',
+        reason: 'broken-file',
+        file: path,
+      });
+    }
+    this._markers.clear();
+    for (const [key, value] of Object.entries(saved)) {
+      this._markers.set(key, String(value));
+    }
+  }
+
+  protected override readMarker(_native: FaissData, key: string): Promise<string | undefined> {
+    return Promise.resolve(this._markers.get(key));
+  }
+
+  /**
+   * Compares and sets in the process, which no other one shares. With a folder the collections
+   * changed so far are written first, then the markers; a marker that cannot be written is not set.
+   */
+  protected override async writeMarkerIf(
+    _native: FaissData,
+    key: string,
+    expected: string | undefined,
+    next: string | undefined,
+  ): Promise<boolean> {
+    if (this._markers.get(key) !== expected) {
+      return false;
+    }
+    const set = (value: string | undefined): void => {
+      if (value === undefined) {
+        this._markers.delete(key);
+      } else {
+        this._markers.set(key, value);
+      }
+    };
+    // Set at once, so a call at the same time sees it; taken back when it cannot be written.
+    set(next);
+    const folder = this._folderOf();
+    if (folder === undefined) {
+      return true;
+    }
+    try {
+      const failed = await this._flush();
+      if (failed.length > 0) {
+        throw new VectorDatabaseError({
+          connection: this.name,
+          driver: this.tech,
+          op: 'set-marker',
+          reason: 'collections-not-written',
+          collections: failed,
+        });
+      }
+      const saving = this._saving.then(() =>
+        this._replaceFile(join(folder, MARKERS_FILE), [
+          JSON.stringify(Object.fromEntries(this._markers)),
+        ]),
+      );
+      this._saving = saving.catch(() => undefined);
+      await saving;
+    } catch (e) {
+      set(expected);
+      throw e;
+    }
+    return true;
   }
 
   protected check(): Promise<void> {
     return Promise.resolve();
   }
 
+  /** @throws {VectorDatabaseError} when the file of the collection could not be read at connect. */
   protected existsCollection(native: FaissData, collection: string): Promise<boolean> {
+    this._refuseBroken(collection, 'has-collection');
     return Promise.resolve(native.has(collection));
   }
 
@@ -418,11 +614,25 @@ export class VectorFaiss extends VectorBase<FaissData, VectorFaissOptions> {
     return folder === undefined || folder === '' ? undefined : folder;
   }
 
+  /** @throws {VectorDatabaseError} when the file of the collection could not be read at connect. */
+  private _refuseBroken(collection: string, op: string): void {
+    if (this._broken.has(collection)) {
+      throw new VectorDatabaseError({
+        connection: this.name,
+        driver: this.tech,
+        op,
+        collection,
+        reason: 'broken-file',
+      });
+    }
+  }
+
   /**
    * The collection of the name.
    * @throws {VectorQueryError} when it does not exist.
    */
   private _collectionOf(native: FaissData, collection: string, op: string): FaissCollection {
+    this._refuseBroken(collection, op);
     const found = native.get(collection);
     if (found === undefined) {
       throw new VectorQueryError({

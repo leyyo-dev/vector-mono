@@ -281,27 +281,28 @@ The error classes the package defines.
 
 The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
 
-| Code                              | Message                                                                            |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| `leyyo.vector.ambiguous-share`    | Several connections have the parameters of this vector store                       |
-| `leyyo.vector.duplicate-name`     | A vector store of this name is already attached                                    |
-| `leyyo.vector.eager-request`      | \<driver> (\<name>) opens a client per request and cannot open at start (\<given>) |
-| `leyyo.vector.invalid-collection` | A collection name is snake_case, 3 to 45 characters                                |
-| `leyyo.vector.invalid-id`         | An id is a text of 1 to 200 characters                                             |
-| `leyyo.vector.invalid-marker-key` | Invalid marker key: \<key>                                                         |
-| `leyyo.vector.invalid-name`       | A vector store name is kebab-case                                                  |
-| `leyyo.vector.invalid-option`     | A limit of a vector store is a whole number from 0 to its maximum                  |
-| `leyyo.vector.invalid-query`      | Invalid query: \<reason>. \<advice>                                                |
-| `leyyo.vector.invalid-record`     | A record id is given twice / Invalid record: \<reason>                             |
-| `leyyo.vector.invalid-spec`       | Invalid collection spec: \<reason>. \<advice>                                      |
-| `leyyo.vector.missing-options`    | A vector setup needs .configure(...) before .attach()                              |
-| `leyyo.vector.no-compare-and-set` | \<tech> (\<name>) cannot write a marker atomically                                 |
-| `leyyo.vector.no-filter`          | This vector store cannot filter                                                    |
-| `leyyo.vector.not-found`          | No vector store of this name                                                       |
-| `leyyo.vector.not-open`           | The native client exists once the connection is open                               |
-| `leyyo.vector.unsupported-metric` | This vector store has no collections of this metric                                |
-| `leyyo.vector.unsupported-scope`  | \<driver> (\<name>) does not run with the connection scope \<scope>                |
-| `leyyo.vector.wrong-class`        | The vector store of this name is of another class                                  |
+| Code                               | Message                                                                            |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `leyyo.vector.ambiguous-share`     | Several connections have the parameters of this vector store                       |
+| `leyyo.vector.duplicate-name`      | A vector store of this name is already attached                                    |
+| `leyyo.vector.eager-request`       | \<driver> (\<name>) opens a client per request and cannot open at start (\<given>) |
+| `leyyo.vector.invalid-collection`  | A collection name is snake_case, 3 to 45 characters                                |
+| `leyyo.vector.invalid-id`          | An id is a text of 1 to 200 characters                                             |
+| `leyyo.vector.invalid-marker-key`  | Invalid marker key: \<key>                                                         |
+| `leyyo.vector.invalid-name`        | A vector store name is kebab-case                                                  |
+| `leyyo.vector.invalid-option`      | A limit of a vector store is a whole number from 0 to its maximum                  |
+| `leyyo.vector.invalid-query`       | Invalid query: \<reason>. \<advice>                                                |
+| `leyyo.vector.invalid-record`      | A record id is given twice / Invalid record: \<reason>                             |
+| `leyyo.vector.invalid-spec`        | Invalid collection spec: \<reason>. \<advice>                                      |
+| `leyyo.vector.missing-options`     | A vector setup needs .configure(...) before .attach()                              |
+| `leyyo.vector.no-compare-and-set`  | \<tech> (\<name>) cannot write a marker atomically                                 |
+| `leyyo.vector.no-filter`           | This vector store cannot filter                                                    |
+| `leyyo.vector.not-found`           | No vector store of this name                                                       |
+| `leyyo.vector.not-open`            | The native client exists once the connection is open                               |
+| `leyyo.vector.reserved-collection` | A collection name does not start with leyyo_vector_                                |
+| `leyyo.vector.unsupported-metric`  | This vector store has no collections of this metric                                |
+| `leyyo.vector.unsupported-scope`   | \<driver> (\<name>) does not run with the connection scope \<scope>                |
+| `leyyo.vector.wrong-class`         | The vector store of this name is of another class                                  |
 
 ## Literals
 

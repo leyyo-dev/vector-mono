@@ -88,6 +88,16 @@ A collection is a Weaviate collection with a self-provided vector; its name star
 letter there (`articles` is `Articles`). An id that is not a UUID becomes a UUID v5 of it, kept in
 the property `_leyyoId`.
 
+**Behaviour change (2026-12-24):** text fields are compared whole and in their case. Before,
+Weaviate indexed them by word, and `eq 'acme'` found `Acme` and `acme-eu` too (vector-t262). A
+collection made before cannot be changed in place, so a filter on a text of it is refused with
+`VectorQueryError` (`reason: 'inexact-field'`) instead of answering with the records of others;
+filters on numbers and booleans go on. Fix: create the collection again (under a new name, to go
+on reading the old one meanwhile) and write its records again. The same holds for metadata that
+`fields` does not declare: Weaviate indexes its texts by word (vector-t263). Weaviate trims a text
+before it compares it; `eq` and `in` leave out what differs in the spaces around it (so fewer than
+`limit` may come back), `not-eq` and `not-in` leave out both.
+
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_WEAVIATE_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
 bootstrap. Its config is read and checked at bootstrap either way, and `.native` exists once it
@@ -95,6 +105,12 @@ is open (after its first call or `await store.connect()`).
 
 The main entry exports no library: a project that has `import { weaviate } from
 '@leyyo/vector-weaviate'` changes it to `import { weaviate } from '@leyyo/vector-weaviate/sdk'`.
+
+**Behaviour change (2026-12-25):** the dimension given to `createCollection` is kept in the collection's
+description (`leyyo:dimension=...`), and `upsert` and `query` refuse a vector of another one (`VectorQueryError`,
+`reason: 'wrong-dimension'`; vector-t277). Weaviate itself takes the dimension of the first vector it stores, so
+one wrong record locked an empty collection until it was made again. A collection made before is left to
+the server.
 
 <!-- lists:start -->
 

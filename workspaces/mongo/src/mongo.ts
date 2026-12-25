@@ -188,8 +188,38 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
   }
 
   protected async existsCollection(native: mongodb.Db, collection: string): Promise<boolean> {
+    // A collection with the store's own index: the database may hold collections of the application,
+    // which a vector collection of the same name must never drop.
+    return (
+      (await this._hasName(native, collection)) &&
+      (await this._readShape(native, collection)) !== undefined
+    );
+  }
+
+  /** Whether the database has a collection of the name, whoever made it. */
+  private async _hasName(native: mongodb.Db, collection: string): Promise<boolean> {
     const found = await native.listCollections({ name: collection }, { nameOnly: true }).toArray();
     return found.length > 0;
+  }
+
+  /** The dimension and similarity from the collection's search index; `undefined` without one. */
+  private async _readShape(
+    native: mongodb.Db,
+    collection: string,
+  ): Promise<IndexShape | undefined> {
+    const indexes: mongodb.Document[] = await native
+      .collection(collection)
+      .listSearchIndexes(INDEX)
+      .toArray();
+    const fields = (indexes[0]?.['latestDefinition'] as { fields?: mongodb.Document[] } | undefined)
+      ?.fields;
+    const vector = fields?.find((f) => f['type'] === 'vector' && f['path'] === 'embedding');
+    return vector === undefined
+      ? undefined
+      : {
+          dimension: Number(vector['numDimensions']),
+          similarity: vector['similarity'] as MongoSimilarity,
+        };
   }
 
   protected async makeCollection(
@@ -197,7 +227,16 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
-    const target = await native.createCollection(collection);
+    let target = native.collection(collection);
+    if (await this._hasName(native, collection)) {
+      // Without the store's index. An empty one is what a create that broke off leaves, so it gets
+      // its index; one with documents is the application's and is never taken over.
+      if ((await target.findOne({}, { projection: { _id: 1 }, ...this._serverLimit() })) !== null) {
+        throw this.queryError(collection, 'create-collection', 'not-a-collection');
+      }
+    } else {
+      target = await native.createCollection(collection);
+    }
     await target.createSearchIndex({
       name: INDEX,
       type: 'vectorSearch',
@@ -425,23 +464,13 @@ export class VectorMongo extends VectorBase<mongodb.Db, VectorMongoOptions> {
     if (known !== undefined) {
       return known;
     }
-    if (!(await this.existsCollection(native, collection))) {
+    if (!(await this._hasName(native, collection))) {
       throw this.queryError(collection, op, 'no-collection');
     }
-    const indexes: mongodb.Document[] = await native
-      .collection(collection)
-      .listSearchIndexes(INDEX)
-      .toArray();
-    const fields = (indexes[0]?.['latestDefinition'] as { fields?: mongodb.Document[] } | undefined)
-      ?.fields;
-    const vector = fields?.find((f) => f['type'] === 'vector');
-    if (vector === undefined) {
+    const shape = await this._readShape(native, collection);
+    if (shape === undefined) {
       throw this.queryError(collection, op, 'no-index');
     }
-    const shape: IndexShape = {
-      dimension: Number(vector['numDimensions']),
-      similarity: vector['similarity'] as MongoSimilarity,
-    };
     this._shapes.set(collection, shape);
     return shape;
   }

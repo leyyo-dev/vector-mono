@@ -57,7 +57,16 @@ VectorMongo.create('docs')
 
 A record is the document `{ _id, embedding, metadata }`; the collection has the search index
 `vector`, with the declared fields as filters, and creating it waits until it is queryable
-(`indexWaitMs`, 60 s by default). Search indexes catch up in the background. `VECTOR_MONGO_*`
+(`indexWaitMs`, 60 s by default). Search indexes catch up in the background.
+
+Only a collection with that index (a vector on `embedding`) is a vector collection, so a collection
+of the application in the same database is safe: `hasCollection` is false, `dropCollection` does
+nothing, and `createCollection` on its name fails with `VectorQueryError` (`reason:
+'not-a-collection'`; vector-t270). An empty collection without the index is what a create that broke
+off leaves; `createCollection` gives it its index (vector-t271). **Behaviour change (2026-12-24):**
+before, any collection of the name counted and could be dropped.
+
+`VECTOR_MONGO_*`
 (`VectorMongoConfig`) is the config of `@leyyo/document-mongodb` under its own prefix: a key that is
 not set falls back to `DOCUMENT_MONGODB_*`, except its secrets (`VECTOR_MONGO_URL` is set on its
 own). When it opens, the store shares an attached `DocumentMongodb` with the same parameters (and no

@@ -84,15 +84,10 @@ cancelled: the Chroma client takes neither an abort signal nor a fetch of its ow
 (`fetchOptions` is fixed when the client is made), so the request runs on until Chroma answers.
 
 A collection is a Chroma collection without an embedding function. An upsert replaces a known
-record with its vector and metadata. Chroma merges the metadata of a known record, and the Chroma
-client (chromadb 3.5) drops a `null` value before it sends it, so no call can remove a single key.
-The driver therefore reads the stored metadata first:
-
-- A known record that loses metadata keys is deleted, then written again by the upsert with its
-  own metadata. Between the two calls a failure loses these records (the call fails; an upsert
-  again writes them).
-- Every other record (a new one, or one that keeps every stored key) is written by the one upsert,
-  all of them or none, so a failed write never loses the stored record (vector-t97, vector-t226).
+record with its vector and metadata. Chroma merges the metadata of a known record, so the driver
+reads the stored metadata first and sends the keys a record loses as removed. Everything is written
+by one upsert, every record or none: a failed write never loses the stored record (vector-t97,
+vector-t226, vector-t268). A key another process adds between the read and the upsert stays.
 
 A store opens on its first call (an upsert, a query, a ping), and the driver loads its library
 then; `eager` (`VECTOR_CHROMA_EAGER`, or `VECTOR_EAGER` for every store, which wins) opens it at
@@ -101,6 +96,12 @@ is open (after its first call or `await store.connect()`).
 
 The main entry exports no library: a project that has `import { chroma } from
 '@leyyo/vector-chroma'` changes it to `import { chroma } from '@leyyo/vector-chroma/sdk'`.
+
+**Behaviour change (2026-12-25):** the dimension given to `createCollection` is kept in the collection's
+metadata (`leyyo:dimension`), and `upsert` and `query` refuse a vector of another one (`VectorQueryError`,
+`reason: 'wrong-dimension'`; vector-t277). Chroma itself takes the dimension of the first vector it stores, so
+one wrong record locked an empty collection until it was made again. A collection made before is left to
+the server.
 
 <!-- lists:start -->
 

@@ -35,6 +35,9 @@ export type RedisClientOptions = Parameters<CacheRedisSetup['native']>[0];
 /** The node-redis client of a Redis vector store. */
 export type RedisVectorClient = RedisClient;
 
+/** The default of `timeoutMs`. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
 /**
  * The setup of `VectorRedis`: `.configure(...)`, `.native(...)` with the options of node-redis for
  * a connection of its own, `.attach()`.
@@ -68,7 +71,12 @@ interface CollectionMeta {
   readonly dimension: number;
   readonly metric: VectorMetric;
   readonly fields: Readonly<Record<string, string>>;
+  /** Whether its texts are indexed in their case; not so in a collection of an older driver. */
+  readonly isExact: boolean;
 }
+
+/** The fields of the hash of a record that the driver writes itself. */
+const OWN_FIELDS: readonly string[] = ['id', 'embedding', 'metadata'];
 
 const METRICS: Readonly<Record<VectorMetric, string>> = {
   cosine: 'COSINE',
@@ -156,11 +164,11 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
    * set up with `.cluster()` or `.proxy()`, or the server is a cluster node or a proxy.
    */
   protected async open(): Promise<RedisVectorClient> {
-    const { url, prefix, insecure } = this.resolved();
+    const { url, prefix, insecure, commandTimeoutMs } = this.resolved();
     const user = { area: 'vector', name: this.name };
     // Its own connection asks the server what it is before it opens (`@leyyo/cache-redis`).
     const setup = CacheRedis.create(this.name)
-      .configure({ url, prefix, insecure })
+      .configure({ url, prefix, insecure, commandTimeoutMs })
       .singleServer(user);
     const own = (this._library === undefined ? setup : setup.native(this._library)).$leyyo.build();
     const attached = cache.list().filter((c): c is CacheRedis => c instanceof CacheRedis);
@@ -188,6 +196,23 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     const native = connection.native as RedisClient;
     this._opened.set(native, { connection, isOwned: shared === undefined });
     return native;
+  }
+
+  /** A single Redis answers one command at a time: a longer call has lost its connection. */
+  protected override get callTimeoutMs(): number | undefined {
+    const timeoutMs = this.resolved().timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    return timeoutMs > 0 ? timeoutMs : undefined;
+  }
+
+  /**
+   * node-redis waits for the answer of a sent command for good, and the time limit of
+   * `@leyyo/cache-redis` holds for its own commands only: a ping of it that gets no answer either
+   * makes it replace the client.
+   */
+  protected override callTimedOut(op: string): void {
+    if (op !== 'connect') {
+      void this.connection?.ping().catch(() => undefined);
+    }
   }
 
   protected async shut(native: RedisVectorClient): Promise<void> {
@@ -244,10 +269,28 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
     collection: string,
     shape: VectorCollectionShape,
   ): Promise<void> {
+    const reserved = Object.keys(shape.fields).find((name) => OWN_FIELDS.includes(name));
+    if (reserved !== undefined) {
+      throw new DeveloperError(
+        'leyyo.vector.redis.reserved-field',
+        `The field ${reserved} is the driver's own`,
+        {
+          connection: this.name,
+          driver: this.tech,
+          collection,
+          field: reserved,
+          hint: 'A record is one Redis hash: the driver keeps its id, vector and metadata in the fields id, embedding and metadata, so a filter field cannot take one of these names.',
+          fix: 'Give the filter field another name, such as doc_id for id. Metadata that no filter uses may keep the name.',
+        },
+      );
+    }
     const index = this._indexOf(collection);
-    // A TAG keeps a text whole: the unit separator never shows in metadata.
+    // A TAG keeps a text whole: the unit separator never shows in metadata. Without CASESENSITIVE
+    // Redis lowers it, and `eq 'acme'` finds `Acme` too.
     const fields = Object.entries(shape.fields).flatMap(([name, type]) =>
-      FIELD_TYPES[type] === 'TAG' ? [name, 'TAG', 'SEPARATOR', '\u001f'] : [name, 'NUMERIC'],
+      FIELD_TYPES[type] === 'TAG'
+        ? [name, 'TAG', 'SEPARATOR', '\u001f', 'CASESENSITIVE']
+        : [name, 'NUMERIC'],
     );
     await native.sendCommand([
       'FT.CREATE',
@@ -257,9 +300,13 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
       'PREFIX',
       '1',
       `${index}:`,
+      // A new collection has no records. The scan for them runs in the background, and a record
+      // written meanwhile is indexed twice and is missing from the searches in between.
+      'SKIPINITIALSCAN',
       'SCHEMA',
       'id',
       'TAG',
+      'CASESENSITIVE',
       'embedding',
       'VECTOR',
       'HNSW',
@@ -276,11 +323,13 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
       dimension: String(shape.dimension),
       metric: shape.metric,
       fields: JSON.stringify(shape.fields),
+      exact: '1',
     });
     this._metas.set(collection, {
       dimension: shape.dimension,
       metric: shape.metric,
       fields: shape.fields,
+      isExact: true,
     });
   }
 
@@ -309,10 +358,11 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
       const metadata = record.metadata ?? {};
       multi.del(key);
       multi.hSet(key, {
+        ...Object.fromEntries(Object.entries(metadata).map(([k, v]) => [k, String(v)])),
+        // The driver's own fields last: metadata named as one of them stays in `metadata` only.
         id: record.id,
         embedding: Buffer.from(new Float32Array(record.vector).buffer),
         metadata: JSON.stringify(metadata),
-        ...Object.fromEntries(Object.entries(metadata).map(([k, v]) => [k, String(v)])),
       });
     }
     await multi.exec();
@@ -371,6 +421,13 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
         field: undeclared.name,
         reason: 'undeclared-field',
       });
+    }
+    // An index of an older driver lowers its texts: a filter on one would find the records of others.
+    const inexact = meta.isExact
+      ? undefined
+      : search.filter.find((c) => c.values.some((v) => typeof v === 'string'));
+    if (inexact !== undefined) {
+      throw this.queryError(collection, 'query', 'inexact-field', { field: inexact.name });
     }
     const where =
       search.filter.length === 0 ? '*' : search.filter.map((c) => this._conditionOf(c)).join(' ');
@@ -520,6 +577,7 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
       dimension,
       metric,
       fields: JSON.parse(values['fields'] ?? '{}') as Record<string, string>,
+      isExact: values['exact'] === '1',
     };
     this._metas.set(collection, meta);
     return meta;

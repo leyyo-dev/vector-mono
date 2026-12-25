@@ -213,6 +213,8 @@ const plain = (value: unknown): unknown => {
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const COLLECTION = /^[a-z][a-z0-9_]{2,44}$/;
+/** The start of the names the stores keep for their own tables and collections. */
+const OWN_PREFIX = 'leyyo_vector_';
 const MAX_ID = 200;
 const MAX_LIMIT = 1000;
 /** The signal and the deadline of the call running now (`callSignal`, `callTimeLeftMs`). */
@@ -300,6 +302,8 @@ export abstract class VectorBase<
   private readonly _processMarkers = new Map<string, string>();
   /** The open in flight, so a second `connect` shares it and `close` waits for it. */
   private _connecting: Promise<void> | undefined;
+  /** The close in flight; an open waits for it, so a store that writes at its close reads it back. */
+  private _shutting: Promise<void> | undefined;
   private _vectorOpenedAt = 0;
   private _vectorShared: { readonly area: string; readonly name: string } | undefined;
   private readonly _vectorSettings: VectorSettings<O, C>;
@@ -485,6 +489,12 @@ export abstract class VectorBase<
   }
 
   /**
+   * Told when a call ran out of `timeoutMs`, before its caller gets the error; a driver whose
+   * library never gives up on a lost connection replaces it here. Nothing by default.
+   */
+  protected callTimedOut?(op: string): void;
+
+  /**
    * The abort signal of the call running now, aborted (with its `VectorTimeoutError`) when the call
    * runs out of `timeoutMs`; `undefined` outside a call or when `0` turns the limit off. A driver
    * passes it to its library wherever that takes one, so a request the caller gave up on ends on
@@ -630,8 +640,11 @@ export abstract class VectorBase<
    * Does nothing when it is open; a call while an open is in flight waits for that one, so two
    * clients are never opened at once. Once open, the hooks of the pool's `hook(...)` are told (`opened`).
    * @throws {VectorUnavailableError} and the other error classes, mapped from the library's error.
+   * @param signal aborts the open (the deadline of a shared first open, `CONNECTIONS_OPEN_TIMEOUT_MS`
+   * of `@leyyo/core`): it fails at once, so the next call opens again, and a client that opens
+   * anyway is closed.
    */
-  async connect(): Promise<void> {
+  async connect(signal?: AbortSignal): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
@@ -640,7 +653,7 @@ export abstract class VectorBase<
     }
     // A missing or wrong config is the config's error, never one of the store.
     this.resolved();
-    const connecting = this._open();
+    const connecting = this._open(signal);
     this._connecting = connecting;
     try {
       await connecting;
@@ -652,14 +665,15 @@ export abstract class VectorBase<
   }
 
   /** Opens the client, then reports it to the hooks; `connect` keeps it in flight. */
-  private async _open(): Promise<void> {
+  private async _open(signal: AbortSignal | undefined): Promise<void> {
     await this._measureOperation('connect', async () => {
       try {
         // A client that opens after the timeout is closed when it arrives, never left open.
         this._native = await this._withTimeout(
           'connect',
-          () => this.open(),
+          () => this._openAfterClose(),
           (late) => this.shut(late),
+          signal,
         );
       } catch (e) {
         throw this.mapError(e, 'connect');
@@ -679,10 +693,22 @@ export abstract class VectorBase<
     });
   }
 
+  /** `shut` as a promise also when it throws in the call itself. */
+  private async _shut(native: N): Promise<void> {
+    await this.shut(native);
+  }
+
+  /** `open` once a close that runs has ended, however it ended. */
+  private async _openAfterClose(): Promise<N> {
+    await this._shutting?.catch(() => undefined);
+    return this.open();
+  }
+
   /**
    * Closes the connection; the lifecycle calls it at shutdown. Does nothing when it is closed. The
    * hooks are told (`closed`), also when the library fails to close it. An open still in flight is
-   * waited for and its client closed, so none is left behind.
+   * waited for and its client closed, so none is left behind. A `connect` during the close opens
+   * after it; a second close meanwhile waits for the first.
    * @throws {VectorDatabaseError} and the other error classes, mapped from the library's error.
    */
   async close(): Promise<void> {
@@ -692,14 +718,21 @@ export abstract class VectorBase<
     }
     const native = this._native;
     if (native === undefined) {
+      // Its failure belongs to the caller of the first close.
+      await this._shutting?.catch(() => undefined);
       return;
     }
     this._native = undefined;
+    const shutting = this._shut(native);
+    this._shutting = shutting;
     try {
-      await this.shut(native);
+      await shutting;
     } catch (e) {
       throw this.mapError(e, 'close');
     } finally {
+      if (this._shutting === shutting) {
+        this._shutting = undefined;
+      }
       sourceHookTool.closed(vectorHooks, {
         area: 'vector',
         tech: this.tech,
@@ -1151,35 +1184,57 @@ export abstract class VectorBase<
    * Runs a call, failing when it takes longer than the timeout: opening the connection with
    * `VectorUnavailableError` (there is no connection yet), any other call with `VectorTimeoutError`,
    * which leaves the connection up. A value the call still gives after the timeout goes to `late`
-   * (a client to close), if given; a failure there is logged.
+   * (a client to close), if given; a failure there is logged. An abort of `outer` ends the call
+   * the same way, before its own timeout.
    */
   private async _withTimeout<T>(
     op: string,
     call: () => Promise<T>,
     late?: (value: T) => Promise<void>,
+    outer?: AbortSignal,
   ): Promise<T> {
+    if (outer?.aborted === true) {
+      // Aborted before it began: nothing is opened.
+      throw new VectorUnavailableError({
+        connection: this.name,
+        driver: this.tech,
+        op,
+        reason: 'aborted',
+      });
+    }
     const timeoutMs = this.callTimeoutMs;
     const controller = new AbortController();
     // The call runs in its scope (its signal and deadline, `callSignal`); a synchronous throw of
     // the driver is a rejection of the call, never an exception that leaves the timer behind.
     const run = (deadline: number | undefined): Promise<T> =>
       callScope.run({ signal: controller.signal, deadline }, async () => call());
-    if (timeoutMs === undefined) {
+    if (timeoutMs === undefined && outer === undefined) {
       return run(undefined);
     }
     let timer: NodeJS.Timeout | undefined;
     const state = { isExpired: false };
+    let onAbort = (): void => undefined;
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
+      const giveUp = (params: Readonly<Record<string, unknown>>): void => {
         state.isExpired = true;
         const cls = op === 'connect' ? VectorUnavailableError : VectorTimeoutError;
-        const error = new cls({ connection: this.name, driver: this.tech, op, timeoutMs });
+        const error = new cls({ connection: this.name, driver: this.tech, op, ...params });
         reject(error);
         // The work the caller gave up ends too, where the library takes the signal.
         controller.abort(error);
-      }, timeoutMs);
+      };
+      if (timeoutMs !== undefined) {
+        timer = setTimeout(() => {
+          this.callTimedOut?.(op);
+          giveUp({ timeoutMs });
+        }, timeoutMs);
+      }
+      onAbort = (): void => {
+        giveUp({ reason: 'aborted' });
+      };
+      outer?.addEventListener('abort', onAbort, { once: true });
     });
-    const pending = run(Date.now() + timeoutMs);
+    const pending = run(timeoutMs === undefined ? undefined : Date.now() + timeoutMs);
     try {
       return await Promise.race([pending, expired]);
     } catch (e) {
@@ -1202,10 +1257,14 @@ export abstract class VectorBase<
       throw e;
     } finally {
       clearTimeout(timer);
+      outer?.removeEventListener('abort', onAbort);
     }
   }
 
-  /** @throws {DeveloperError} `leyyo.vector.invalid-collection`. */
+  /**
+   * @throws {DeveloperError} `leyyo.vector.invalid-collection`,
+   * `leyyo.vector.reserved-collection`.
+   */
   private _assertCollection(collection: string): void {
     if (!COLLECTION.test(collection)) {
       throw new DeveloperError(
@@ -1217,6 +1276,19 @@ export abstract class VectorBase<
           collection,
           hint: 'A collection name becomes a table, index or collection of every store; snake_case of 3 to 45 characters fits all of them.',
           fix: "Name the collection in lowercase snake_case, a letter first, 3 to 45 characters: createCollection('product_docs', { dimension: 768 }).",
+        },
+      );
+    }
+    if (collection.startsWith(OWN_PREFIX)) {
+      throw new DeveloperError(
+        'leyyo.vector.reserved-collection',
+        `A collection name does not start with ${OWN_PREFIX}`,
+        {
+          connection: this.name,
+          driver: this.tech,
+          collection,
+          hint: `The stores keep their own data (the markers, the list of collections) under ${OWN_PREFIX}*; a call on such a name would read or drop it.`,
+          fix: "Give the collection a name of its own: createCollection('product_docs', { dimension: 768 }).",
         },
       );
     }

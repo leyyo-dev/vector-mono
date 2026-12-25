@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-migrate",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "description": "Migrations and seeds of the vector stores of @leyyo/vector: steps in code under the lock of @leyyo/lock, or from one task where the store has no markers",
   "keywords": [
     "leyyo",
@@ -62,7 +62,7 @@
     "@leyyo/core": "^2.0.270",
     "@leyyo/lock": "^2.0.0",
     "@leyyo/migrate": "^2.0.32",
-    "@leyyo/vector": "^2.0.0"
+    "@leyyo/vector": "^2.0.46"
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.270",

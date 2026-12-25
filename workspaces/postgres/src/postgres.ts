@@ -192,11 +192,22 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   }
 
   protected async existsCollection(native: PgPool, collection: string): Promise<boolean> {
-    const result = await native.query<{ isFound: boolean }>(
-      'SELECT to_regclass($1) IS NOT NULL AS "isFound"',
-      [this._table(collection)],
+    // Only a table with the store's own comment: the schema may hold tables of the application,
+    // which a collection of the same name must never read, change or drop.
+    return (await this._relationOf(native, collection)).metric !== undefined;
+  }
+
+  /** Whether a relation of the name exists, and the metric its comment keeps when it is a collection. */
+  private async _relationOf(
+    native: Pick<PgPool, 'query'>,
+    collection: string,
+  ): Promise<{ readonly isFound: boolean; readonly metric: VectorMetric | undefined }> {
+    const result = await native.query<{ isFound: boolean; comment: string | null }>(
+      'SELECT to_regclass($1) IS NOT NULL AS "isFound", obj_description(to_regclass($1), $2) AS comment',
+      [this._table(collection), 'pg_class'],
     );
-    return result.rows[0]?.isFound === true;
+    const row = result.rows[0];
+    return { isFound: row?.isFound === true, metric: this._parseMetric(row?.comment) };
   }
 
   protected async makeCollection(
@@ -219,16 +230,30 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
       );
     }
     const table = this._table(collection);
+    const index = `${collection}_embedding`;
     const comment: TableComment = { leyyo: 'vector', metric: shape.metric };
     // All or nothing: a table is never left without its index or its comment.
     await this._inTransaction(native, async (client) => {
+      const found = await this._relationOf(client, collection);
+      if (found.isFound && found.metric === undefined) {
+        // A table (or an index, a view) of the application: never taken over.
+        throw this.queryError(collection, 'create-collection', 'not-a-collection');
+      }
       await client.query('CREATE EXTENSION IF NOT EXISTS vector');
       await client.query(
         `CREATE TABLE IF NOT EXISTS ${table} (id text PRIMARY KEY, embedding vector(${String(shape.dimension)}) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}')`,
       );
       await client.query(
-        `CREATE INDEX IF NOT EXISTS ${vectorDriverTool.quote(`${collection}_embedding`)} ON ${table} USING hnsw (embedding ${METRICS[shape.metric].ops})`,
+        `CREATE INDEX IF NOT EXISTS ${vectorDriverTool.quote(index)} ON ${table} USING hnsw (embedding ${METRICS[shape.metric].ops})`,
       );
+      // A relation of the application that has the index's name makes `IF NOT EXISTS` skip it.
+      const indexed = await client.query(
+        'SELECT 1 FROM pg_index WHERE indexrelid = to_regclass($1) AND indrelid = to_regclass($2)',
+        [this._table(index), table],
+      );
+      if (indexed.rowCount !== 1) {
+        throw this.queryError(collection, 'create-collection', 'index-name-taken', { index });
+      }
       await client.query(
         `COMMENT ON TABLE ${table} IS '${JSON.stringify(comment).replaceAll("'", "''")}'`,
       );
@@ -246,6 +271,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     records: readonly VectorRecord[],
   ): Promise<void> {
+    await this._metricOf(native, collection, 'upsert');
     const values: unknown[] = [];
     const tuples = records.map((r) => {
       values.push(r.id, vectorText(r.vector), JSON.stringify(r.metadata ?? {}));
@@ -265,6 +291,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<VectorRecord[]> {
+    await this._metricOf(native, collection, 'get');
     const result = await this._limited(native, (q) =>
       q.query<Row>(
         `SELECT id, embedding::text AS embedding, metadata FROM ${this._table(collection)} WHERE id = ANY($1::text[])`,
@@ -283,6 +310,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     ids: readonly string[],
   ): Promise<void> {
+    await this._metricOf(native, collection, 'delete');
     await this._limited(native, (q) =>
       q.query(`DELETE FROM ${this._table(collection)} WHERE id = ANY($1::text[])`, [[...ids]]),
     );
@@ -293,7 +321,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
     collection: string,
     search: VectorSearch,
   ): Promise<VectorMatch[]> {
-    const metric = await this._metricOf(native, collection);
+    const metric = await this._metricOf(native, collection, 'query');
     const values: unknown[] = [vectorText(search.vector)];
     const where = search.filter.map((c) => this._conditionOf(c, values));
     values.push(search.limit);
@@ -387,6 +415,7 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
   }
 
   protected async countRecords(native: PgPool, collection: string): Promise<number> {
+    await this._metricOf(native, collection, 'count');
     const result = await this._limited(native, (q) =>
       q.query<{ count: number }>(`SELECT count(*)::int AS count FROM ${this._table(collection)}`),
     );
@@ -480,25 +509,14 @@ export class VectorPostgres extends VectorBase<PgPool, VectorPostgresOptions> {
    * The metric of a collection, from the comment of its table.
    * @throws {VectorQueryError} when the table is missing or was not made by a vector store.
    */
-  private async _metricOf(native: PgPool, collection: string): Promise<VectorMetric> {
+  private async _metricOf(native: PgPool, collection: string, op: string): Promise<VectorMetric> {
     const known = this._metrics.get(collection);
     if (known !== undefined) {
       return known;
     }
-    const result = await native.query<{ comment: string | null }>(
-      'SELECT obj_description(to_regclass($1), $2) AS comment',
-      [this._table(collection), 'pg_class'],
-    );
-    const comment = result.rows[0]?.comment;
-    const metric = this._parseMetric(comment);
+    const { isFound, metric } = await this._relationOf(native, collection);
     if (metric === undefined) {
-      throw new VectorQueryError({
-        connection: this.name,
-        driver: this.tech,
-        op: 'query',
-        collection,
-        reason: comment === undefined || comment === null ? 'no-collection' : 'not-a-collection',
-      });
+      throw this.queryError(collection, op, isFound ? 'not-a-collection' : 'no-collection');
     }
     this._metrics.set(collection, metric);
     return metric;

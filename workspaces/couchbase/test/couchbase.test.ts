@@ -5,7 +5,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { documents } from '@leyyo/document';
 import { DocumentCouchbase, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
 import { couchbase } from '@leyyo/document-couchbase/sdk';
-import { VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
+import { VectorQueryError, VectorQuotaError, VectorUnavailableError, vectors } from '@leyyo/vector';
 import { vectorSuite } from '@leyyo/vector-testing';
 import { VECTOR_COUCHBASE_CONFIG, VectorCouchbase } from '@leyyo/vector-couchbase';
 import { vitestKit } from '@leyyo/test/vitest';
@@ -65,6 +65,44 @@ describe.skipIf(server === undefined)('the shared suite on Couchbase', () => {
         .configure(server ?? NOWHERE)
         .attach(),
   });
+
+  test('[vector-t272] a collection of the application is never taken over or dropped; a create that broke off is finished', async () => {
+    const vector = VectorCouchbase.create('foreign')
+      .configure(server ?? NOWHERE)
+      .attach();
+    await vector.connect();
+    const { bucket, scope } = vector.native;
+    const name = `leyyo_orders_${String(process.pid)}`;
+    const names = async (): Promise<string[]> =>
+      (await bucket.collections().getAllScopes())
+        .filter((s) => s.name === scope.name)
+        .flatMap((s) => s.collections.map((c) => c.name));
+    await bucket.collections().createCollection(name, scope.name);
+    try {
+      await vi.waitFor(async () => {
+        assert.ok((await names()).includes(name));
+      }, 10_000);
+      await assert.rejects(
+        vector.createCollection(name, { dimension: 2 }),
+        (e: unknown) => e instanceof VectorQueryError && e.params['reason'] === 'not-a-collection',
+      );
+      await vector.dropCollection(name);
+      assert.ok((await names()).includes(name));
+      // What a create that broke off leaves: the entry, marked, and maybe the collection.
+      const list = scope.collection('leyyo_vector_collections');
+      await list.upsert(name, { dimension: 2, metric: 'cosine', isMaking: true });
+      assert.equal(await vector.hasCollection(name), false);
+      await vector.createCollection(name, { dimension: 2 });
+      assert.equal(await vector.hasCollection(name), true);
+      await vector.dropCollection(name);
+      assert.ok(!(await names()).includes(name));
+    } finally {
+      if ((await names()).includes(name)) {
+        await bucket.collections().dropCollection(name, scope.name);
+      }
+      await vector.close();
+    }
+  }, 60_000);
 });
 
 describe('Couchbase', () => {

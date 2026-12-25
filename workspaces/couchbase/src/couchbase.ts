@@ -249,12 +249,29 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
     shape: VectorCollectionShape,
   ): Promise<void> {
     await this._ensureCollection(native, COLLECTIONS);
+    const metas = native.scope.collection(COLLECTIONS);
+    // The list says whose a collection is: one of the application is never taken over, so the entry
+    // is written before the collection is made. The collection is looked up first: one that another
+    // process makes meanwhile has its entry already.
+    if (await this._hasName(native, collection)) {
+      const { exists } = await metas.exists(collection);
+      if (!exists) {
+        throw this.queryError(collection, 'create-collection', 'not-a-collection');
+      }
+    }
+    const meta: CollectionMeta = { dimension: shape.dimension, metric: shape.metric };
+    try {
+      await metas.insert(collection, { ...meta, isMaking: true });
+    } catch (e) {
+      if (!(e instanceof couchbase.DocumentExistsError)) {
+        throw e;
+      }
+    }
     await this._ensureCollection(native, collection);
     await this._untilReady(() =>
       native.scope.query(`CREATE PRIMARY INDEX IF NOT EXISTS ON ${quote(collection)}`),
     );
-    const meta: CollectionMeta = { dimension: shape.dimension, metric: shape.metric };
-    await native.scope.collection(COLLECTIONS).upsert(collection, meta);
+    await metas.upsert(collection, meta);
     this._metas.set(collection, meta);
   }
 
@@ -444,6 +461,15 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
     return e instanceof Error ? ERRORS[e.constructor.name] : undefined;
   }
 
+  /** Whether the scope has a collection of the name, whoever made it. */
+  private async _hasName(native: VectorCouchbaseConnection, name: string): Promise<boolean> {
+    const scopes = await native.bucket.collections().getAllScopes();
+    return (
+      scopes.find((s) => s.name === native.scope.name)?.collections.some((c) => c.name === name) ===
+      true
+    );
+  }
+
   /** Creates a collection of the scope; nothing when it exists. */
   private async _ensureCollection(native: VectorCouchbaseConnection, name: string): Promise<void> {
     try {
@@ -488,8 +514,12 @@ export class VectorCouchbase extends VectorBase<VectorCouchbaseConnection, Vecto
     }
     try {
       const { content } = (await native.scope.collection(COLLECTIONS).get(collection)) as {
-        content: CollectionMeta;
+        content: CollectionMeta & { readonly isMaking?: true };
       };
+      if (content.isMaking === true) {
+        // Its create runs, or broke off: createCollection makes it to its end.
+        return undefined;
+      }
       this._metas.set(collection, content);
       return content;
     } catch (e) {

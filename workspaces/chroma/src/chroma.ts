@@ -46,6 +46,14 @@ export class VectorChromaSetup extends VectorSetup<
   VectorChromaNative
 > {}
 
+/**
+ * The value of a metadata key to remove. The server removes a key sent as `null`, but the client
+ * (chromadb 3.5) leaves every `null` out of the request; `NaN` passes it and is `null` in JSON.
+ */
+const REMOVED = Number.NaN;
+/** The key of the dimension in the metadata of a collection. */
+const DIMENSION_KEY = 'leyyo:dimension';
+
 const log = logger.named('leyyo.vector.VectorChroma');
 
 /** The distance spaces of Chroma. */
@@ -225,7 +233,29 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
       name: collection,
       embeddingFunction: null,
       configuration: { hnsw: { space: SPACES[shape.metric] } },
+      metadata: { [DIMENSION_KEY]: shape.dimension },
     });
+  }
+
+  /**
+   * Refuses a vector of another dimension than the collection was made for. Chroma takes the
+   * dimension of the first vector it stores, and keeps it when that record is deleted. A collection
+   * made before the driver wrote its dimension is left to the server.
+   * @throws {VectorQueryError} with the reason `wrong-dimension`.
+   */
+  private _assertDimension(
+    target: Collection,
+    op: string,
+    vectors: readonly (readonly number[])[],
+  ): void {
+    const dimension = target.metadata?.[DIMENSION_KEY];
+    const wrong = vectors.find((v) => typeof dimension === 'number' && v.length !== dimension);
+    if (wrong !== undefined) {
+      throw this.queryError(target.name, op, 'wrong-dimension', {
+        dimension: wrong.length,
+        expected: dimension,
+      });
+    }
   }
 
   protected async removeCollection(native: ChromaClient, collection: string): Promise<void> {
@@ -238,37 +268,39 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
     records: readonly VectorRecord[],
   ): Promise<void> {
     const target = await native.getCollection({ name: collection });
+    this._assertDimension(
+      target,
+      'upsert',
+      records.map((r) => r.vector),
+    );
     const ids = records.map((r) => r.id);
-    // Chroma merges the metadata of a known id, and the server removes a key sent as `null`, but the
-    // client (chromadb 3.5) drops every `null` value before it sends the metadata, so no call of the
-    // library can remove one key. A known record that loses keys is deleted first; the one upsert
-    // then writes it again with its own metadata. Only these records have a window in which a
-    // failure loses them (the call fails, and an upsert again writes them); the others are written
-    // by the one upsert, every record or none.
+    // Chroma merges the metadata of a known id; the server removes a key sent as `null`. So the keys
+    // a known record loses are sent with the upsert, which writes every record or none: the stored
+    // record is never deleted on the way.
     const known = await target.get({ ids, include: ['metadatas'] });
     const before = new Map(known.ids.map((id, index) => [id, known.metadatas[index] ?? {}]));
-    const losing = records
-      .filter((r) => this._losesKeys(before.get(r.id), r.metadata))
-      .map((r) => r.id);
-    if (losing.length > 0) {
-      await target.delete({ ids: losing });
-    }
     await target.upsert({
       ids,
       embeddings: records.map((r) => [...r.vector]),
-      // `null` for a record without metadata: Chroma refuses an empty one.
-      metadatas: records.map((r) =>
-        r.metadata === undefined || Object.keys(r.metadata).length === 0 ? null : { ...r.metadata },
-      ) as Metadata[],
+      metadatas: records.map((r) => this._metadataOf(before.get(r.id), r.metadata)) as Metadata[],
     });
   }
 
-  /** Whether the stored metadata `before` has a key that `after` lacks. */
-  private _losesKeys(
+  /**
+   * The metadata of a record as the server takes it: its own keys, and `REMOVED` for those of the
+   * stored record it lacks. `null` for a record with neither: Chroma refuses an empty object.
+   */
+  private _metadataOf(
     before: Readonly<Record<string, unknown>> | undefined,
     after: VectorMetadata | undefined,
-  ): boolean {
-    return Object.keys(before ?? {}).some((key) => after?.[key] === undefined);
+  ): Record<string, unknown> | null {
+    const metadata: Record<string, unknown> = { ...after };
+    for (const key of Object.keys(before ?? {})) {
+      if (after?.[key] === undefined) {
+        metadata[key] = REMOVED;
+      }
+    }
+    return Object.keys(metadata).length === 0 ? null : metadata;
   }
 
   protected async fetchRecords(
@@ -300,6 +332,7 @@ export class VectorChroma extends VectorBase<ChromaClient, VectorChromaOptions> 
     search: VectorSearch,
   ): Promise<VectorMatch[]> {
     const target = await native.getCollection({ name: collection });
+    this._assertDimension(target, 'query', [search.vector]);
     const result = await target.query({
       queryEmbeddings: [[...search.vector]],
       nResults: search.limit,
