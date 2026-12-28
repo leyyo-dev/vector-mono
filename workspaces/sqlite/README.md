@@ -89,14 +89,16 @@ markers with no other process.
 
 ## Environment variables
 
-| Key                                    | Type                 | Default                                           | Secret | Aliases |
-| -------------------------------------- | -------------------- | ------------------------------------------------- | ------ | ------- |
-| `VECTOR_SQLITE_FILE`                   | text                 | (required), else `SQL_SQLITE_FILE`                |        |         |
-| `VECTOR_SQLITE_IS_READ_ONLY`           | boolean              | `false`, else `SQL_SQLITE_IS_READ_ONLY`           |        |         |
-| `VECTOR_SQLITE_ACQUIRE_TIMEOUT_MS`     | integer              | `60000`, else `SQL_SQLITE_ACQUIRE_TIMEOUT_MS`     |        |         |
-| `VECTOR_SQLITE_STREAM_IDLE_TIMEOUT_MS` | integer              | `60000`, else `SQL_SQLITE_STREAM_IDLE_TIMEOUT_MS` |        |         |
-| `VECTOR_SQLITE_TIMEOUT_MS`             | integer \| undefined | (optional), else `SQL_SQLITE_TIMEOUT_MS`          |        |         |
-| `VECTOR_SQLITE_EAGER`                  | boolean \| undefined | (optional), else `SQL_SQLITE_EAGER`               |        |         |
+| Key                                    | Type                 | Default                                             | Secret | Aliases |
+| -------------------------------------- | -------------------- | --------------------------------------------------- | ------ | ------- |
+| `VECTOR_SQLITE_FILE`                   | text                 | (required), else `SQL_SQLITE_FILE`                  |        |         |
+| `VECTOR_SQLITE_IS_READ_ONLY`           | boolean              | `false`, else `SQL_SQLITE_IS_READ_ONLY`             |        |         |
+| `VECTOR_SQLITE_ACQUIRE_TIMEOUT_MS`     | integer              | `60000`, else `SQL_SQLITE_ACQUIRE_TIMEOUT_MS`       |        |         |
+| `VECTOR_SQLITE_BUSY_TIMEOUT_MS`        | integer              | `5000`, else `SQL_SQLITE_BUSY_TIMEOUT_MS`           |        |         |
+| `VECTOR_SQLITE_SECOND_LIBRARY_REASON`  | text \| undefined    | (optional), else `SQL_SQLITE_SECOND_LIBRARY_REASON` |        |         |
+| `VECTOR_SQLITE_STREAM_IDLE_TIMEOUT_MS` | integer              | `60000`, else `SQL_SQLITE_STREAM_IDLE_TIMEOUT_MS`   |        |         |
+| `VECTOR_SQLITE_TIMEOUT_MS`             | integer \| undefined | (optional), else `SQL_SQLITE_TIMEOUT_MS`            |        |         |
+| `VECTOR_SQLITE_EAGER`                  | boolean \| undefined | (optional), else `SQL_SQLITE_EAGER`                 |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

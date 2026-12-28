@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-mongo",
-  "version": "2.0.28",
+  "version": "2.0.29",
   "description": "The MongoDB (Atlas Vector Search) driver of the Leyyo vector base, on mongodb through @leyyo/document-mongodb",
   "keywords": [
     "leyyo",
@@ -43,7 +43,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "build": "leyyo build",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -59,15 +59,15 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/core": "^2.0.322",
     "@leyyo/vector": "^2.0.46",
-    "@leyyo/document": "^2.0.24",
-    "@leyyo/document-mongodb": "^2.0.12"
+    "@leyyo/document": "^2.0.59",
+    "@leyyo/document-mongodb": "^2.0.40"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.317",
-    "@leyyo/document": "^2.0.24",
-    "@leyyo/document-mongodb": "^2.0.12",
+    "@leyyo/core": "^2.0.322",
+    "@leyyo/document": "^2.0.59",
+    "@leyyo/document-mongodb": "^2.0.40",
     "@leyyo/vector": "*",
     "@leyyo/vector-testing": "*"
   }

@@ -1,5 +1,5 @@
 import { DeveloperError, type HookSet } from '@leyyo/core';
-import { cache } from '@leyyo/cache';
+import { cache, CacheQuotaError, CacheServerError, CacheUnavailableError } from '@leyyo/cache';
 import {
   CacheRedis,
   redisSingleServer,
@@ -523,14 +523,21 @@ export class VectorRedis extends VectorBase<RedisVectorClient, VectorRedisOption
   }
 
   protected errorClassOf(e: unknown): VectorErrorClass | undefined {
+    // The connection is one of `@leyyo/cache-redis`, whose connect fails with an error of the
+    // cache; the error of node-redis below it says what happened.
+    const isCache =
+      e instanceof CacheUnavailableError ||
+      e instanceof CacheServerError ||
+      e instanceof CacheQuotaError;
     // One classification of node-redis's failures for every driver on Redis (@leyyo/util-redis).
-    return redisErrors.classOf<VectorErrorClass>(e, {
+    const cls = redisErrors.classOf<VectorErrorClass>(isCache ? (e.$causes[0] ?? e) : e, {
       authentication: VectorAuthenticationError,
       quota: VectorQuotaError,
       query: VectorQueryError,
       timeout: VectorTimeoutError,
       unavailable: VectorUnavailableError,
     });
+    return cls ?? (isCache ? VectorUnavailableError : undefined);
   }
 
   /** The index of a collection, also the key of its meta hash. */

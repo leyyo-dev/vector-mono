@@ -1,6 +1,6 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, errorTexts, Injectable, logger } from '@leyyo/core';
+import { DeveloperError, errorI18n, Injectable, logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   InjectVector,
@@ -282,7 +282,7 @@ describe('calls and errors', () => {
     const json = error.toPublicJSON();
     assert.deepEqual(json.params, { op: 'count' });
     assert.equal(json.message, 'Vector store refused the call: a limit was reached (count)');
-    assert.equal(errorTexts.localize(error), json.message);
+    assert.equal(errorI18n.localize(error), json.message);
   });
 
   test('[vector-t261] every error class of the package keeps the same params out of an answer', () => {

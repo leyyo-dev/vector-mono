@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-postgres",
-  "version": "2.0.28",
+  "version": "2.0.29",
   "description": "The PostgreSQL (pgvector) driver of the Leyyo vector base, on pg through @leyyo/sql-postgres",
   "keywords": [
     "leyyo",
@@ -42,7 +42,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "build": "leyyo build",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -58,15 +58,15 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/core": "^2.0.322",
     "@leyyo/vector": "^2.0.46",
-    "@leyyo/sql": "^2.0.0",
-    "@leyyo/sql-postgres": "^2.0.25"
+    "@leyyo/sql": "^2.0.62",
+    "@leyyo/sql-postgres": "^2.0.44"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.317",
-    "@leyyo/sql": "^2.0.0",
-    "@leyyo/sql-postgres": "^2.0.25",
+    "@leyyo/core": "^2.0.322",
+    "@leyyo/sql": "^2.0.62",
+    "@leyyo/sql-postgres": "^2.0.44",
     "@leyyo/vector": "*",
     "@leyyo/vector-testing": "*"
   }

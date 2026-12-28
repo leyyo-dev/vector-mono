@@ -91,20 +91,23 @@ each is atomic on its document.
 
 ## Environment variables
 
-| Key                               | Type                 | Default                                              | Secret | Aliases |
-| --------------------------------- | -------------------- | ---------------------------------------------------- | ------ | ------- |
-| `VECTOR_MONGO_URL`                | text                 | (required)                                           | secret |         |
-| `VECTOR_MONGO_DATABASE`           | text                 | (required), else `DOCUMENT_MONGODB_DATABASE`         |        |         |
-| `VECTOR_MONGO_USERNAME`           | text \| undefined    | (optional), else `DOCUMENT_MONGODB_USERNAME`         |        |         |
-| `VECTOR_MONGO_PASSWORD`           | text \| undefined    | (optional)                                           | secret |         |
-| `VECTOR_MONGO_SCAN_LIMIT`         | integer \| undefined | (optional), else `DOCUMENT_MONGODB_SCAN_LIMIT`       |        |         |
-| `VECTOR_MONGO_SOCKET_TIMEOUT_MS`  | integer              | `300000`, else `DOCUMENT_MONGODB_SOCKET_TIMEOUT_MS`  |        |         |
-| `VECTOR_MONGO_ACQUIRE_TIMEOUT_MS` | integer              | `10000`, else `DOCUMENT_MONGODB_ACQUIRE_TIMEOUT_MS`  |        |         |
-| `VECTOR_MONGO_QUERY_TIMEOUT_MS`   | integer \| undefined | (optional), else `DOCUMENT_MONGODB_QUERY_TIMEOUT_MS` |        |         |
-| `VECTOR_MONGO_INSECURE_REASON`    | text \| undefined    | (optional), else `DOCUMENT_MONGODB_INSECURE_REASON`  |        |         |
-| `VECTOR_MONGO_INDEX_WAIT_MS`      | integer \| undefined | (optional), else `DOCUMENT_MONGODB_INDEX_WAIT_MS`    |        |         |
-| `VECTOR_MONGO_TIMEOUT_MS`         | integer \| undefined | (optional), else `DOCUMENT_MONGODB_TIMEOUT_MS`       |        |         |
-| `VECTOR_MONGO_EAGER`              | boolean \| undefined | (optional), else `DOCUMENT_MONGODB_EAGER`            |        |         |
+| Key                                        | Type                 | Default                                                         | Secret | Aliases |
+| ------------------------------------------ | -------------------- | --------------------------------------------------------------- | ------ | ------- |
+| `VECTOR_MONGO_URL`                         | text                 | (required)                                                      | secret |         |
+| `VECTOR_MONGO_DATABASE`                    | text                 | (required), else `DOCUMENT_MONGODB_DATABASE`                    |        |         |
+| `VECTOR_MONGO_USERNAME`                    | text \| undefined    | (optional), else `DOCUMENT_MONGODB_USERNAME`                    |        |         |
+| `VECTOR_MONGO_PASSWORD`                    | text \| undefined    | (optional)                                                      | secret |         |
+| `VECTOR_MONGO_SCAN_LIMIT`                  | integer \| undefined | (optional), else `DOCUMENT_MONGODB_SCAN_LIMIT`                  |        |         |
+| `VECTOR_MONGO_SOCKET_TIMEOUT_MS`           | integer \| undefined | (optional), else `DOCUMENT_MONGODB_SOCKET_TIMEOUT_MS`           |        |         |
+| `VECTOR_MONGO_ACQUIRE_TIMEOUT_MS`          | integer \| undefined | (optional), else `DOCUMENT_MONGODB_ACQUIRE_TIMEOUT_MS`          |        |         |
+| `VECTOR_MONGO_QUERY_TIMEOUT_MS`            | integer \| undefined | (optional), else `DOCUMENT_MONGODB_QUERY_TIMEOUT_MS`            |        |         |
+| `VECTOR_MONGO_WRITE_TIMEOUT_MS`            | integer              | `30000`, else `DOCUMENT_MONGODB_WRITE_TIMEOUT_MS`               |        |         |
+| `VECTOR_MONGO_CONNECT_TIMEOUT_MS`          | integer \| undefined | (optional), else `DOCUMENT_MONGODB_CONNECT_TIMEOUT_MS`          |        |         |
+| `VECTOR_MONGO_SERVER_SELECTION_TIMEOUT_MS` | integer \| undefined | (optional), else `DOCUMENT_MONGODB_SERVER_SELECTION_TIMEOUT_MS` |        |         |
+| `VECTOR_MONGO_INSECURE_REASON`             | text \| undefined    | (optional), else `DOCUMENT_MONGODB_INSECURE_REASON`             |        |         |
+| `VECTOR_MONGO_INDEX_WAIT_MS`               | integer \| undefined | (optional), else `DOCUMENT_MONGODB_INDEX_WAIT_MS`               |        |         |
+| `VECTOR_MONGO_TIMEOUT_MS`                  | integer \| undefined | (optional), else `DOCUMENT_MONGODB_TIMEOUT_MS`                  |        |         |
+| `VECTOR_MONGO_EAGER`                       | boolean \| undefined | (optional), else `DOCUMENT_MONGODB_EAGER`                       |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 
