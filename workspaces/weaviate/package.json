@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/vector-weaviate",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "description": "The Weaviate driver of the Leyyo vector base, on weaviate-client",
   "keywords": [
     "leyyo",
@@ -62,11 +62,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.144",
+    "@leyyo/core": "^2.0.317",
     "@leyyo/vector": "^2.0.46"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.144",
+    "@leyyo/core": "^2.0.317",
     "@leyyo/vector": "*",
     "@leyyo/vector-testing": "*"
   },

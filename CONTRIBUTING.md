@@ -81,7 +81,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `$testReset()` in their cleanup.
   A driver built on another repo's driver passes the root's area to `shareOf(own, attached, area)`
   (`sql` for postgres, `document` for couchbase and mongo, `cache` for redis; sqlite opens a connection of its own and shares none); the shared connection goes out as `sharedWith`.
-- Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
+- Every package registers itself with `packageGuard` in `src/leyyo/guard.ts`, the first import of its
   `index.ts`.
 - Error and literal texts live in `src/assets/i18n/en.json` (the leyyo `txt` rule); a test checks
   them.

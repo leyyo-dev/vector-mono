@@ -7,9 +7,10 @@ import {
   type TransportInsecure,
 } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorMilvusConfig`, its token in `.configure(...)`. */
-export const VECTOR_MILVUS_CONFIG = 'leyyo.vector.milvus.VectorMilvusConfig';
+export const VECTOR_MILVUS_CONFIG = FQN.of('VectorMilvusConfig');
 
 /**
  * The options of a Milvus store (Zilliz Cloud too). The other options of the client (TLS files,

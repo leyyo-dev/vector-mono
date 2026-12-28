@@ -1,3 +1,3 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export { LangChainVectorStore, type LangChainVectorOptions } from './langchain.ts';

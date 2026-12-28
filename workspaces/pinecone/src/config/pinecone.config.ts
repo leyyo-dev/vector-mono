@@ -1,8 +1,9 @@
 import { Alias, Config, Field, Sealed, Secret } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorPineconeConfig`, its token in `.configure(...)`. */
-export const VECTOR_PINECONE_CONFIG = 'leyyo.vector.pinecone.VectorPineconeConfig';
+export const VECTOR_PINECONE_CONFIG = FQN.of('VectorPineconeConfig');
 
 /**
  * The options of a Pinecone store: the API key, the control plane and where new indexes run. The

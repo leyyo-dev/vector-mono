@@ -27,6 +27,7 @@ import { vectorMetrics, type VectorOperation } from './metrics.ts';
 import { VectorMetricItems, type VectorMetric } from './vector-metric.ts';
 import { vectorDriverTool } from './driver-tool.ts';
 import { VectorConfig } from './config/vector.config.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** One of the error classes of the package; a driver maps the errors of its library to them. */
 export type VectorErrorClass =
@@ -187,7 +188,7 @@ export interface VectorBaseLeyyo<O> {
   isEager(): boolean;
 }
 
-const log = logger.named('leyyo.vector.VectorBase');
+const log = logger.named(FQN.of('VectorBase'));
 
 /**
  * The values of options as plain data, to compare them: no class, no `undefined` field and no

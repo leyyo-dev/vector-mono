@@ -7,9 +7,10 @@ import {
   type TransportInsecure,
 } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorQdrantConfig`, its token in `.configure(...)`. */
-export const VECTOR_QDRANT_CONFIG = 'leyyo.vector.qdrant.VectorQdrantConfig';
+export const VECTOR_QDRANT_CONFIG = FQN.of('VectorQdrantConfig');
 
 /**
  * The options of a Qdrant store. The other options of the client (its own request timeout,

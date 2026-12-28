@@ -1,9 +1,10 @@
 import { Config, Field, Sealed } from '@leyyo/core';
 import { CacheRedisConfig, type CacheRedisOptions } from '@leyyo/cache-redis';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorRedisConfig`, its token in `.configure(...)`. */
-export const VECTOR_REDIS_CONFIG = 'leyyo.vector.redis.VectorRedisConfig';
+export const VECTOR_REDIS_CONFIG = FQN.of('VectorRedisConfig');
 
 /**
  * The options of a Redis vector store: those of the connection of `@leyyo/cache-redis` it runs on

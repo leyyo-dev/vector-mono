@@ -1,9 +1,10 @@
 import { Alias, Config, Field, Sealed } from '@leyyo/core';
 import { awsCredentials, type AwsCredentialsOptions } from '@leyyo/cloud-aws';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorAwsConfig`, its token in `.configure(...)`. */
-export const VECTOR_AWS_CONFIG = 'leyyo.vector.aws.VectorAwsConfig';
+export const VECTOR_AWS_CONFIG = FQN.of('VectorAwsConfig');
 
 /**
  * The options of an S3 Vectors store: the region and the credentials of `@leyyo/cloud-aws` (keys,

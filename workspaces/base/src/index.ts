@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 import './literals.ts';
 
 export { vectorDriverTool, type VectorDriverTool } from './driver-tool.ts';

@@ -1,8 +1,9 @@
 import { Config, Field, Sealed } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorFaissConfig`, its token in `.configure(...)`. */
-export const VECTOR_FAISS_CONFIG = 'leyyo.vector.faiss.VectorFaissConfig';
+export const VECTOR_FAISS_CONFIG = FQN.of('VectorFaissConfig');
 
 /** The options of a Faiss store. */
 export interface VectorFaissOptions extends VectorOptions {

@@ -1,9 +1,10 @@
 import { Config, Field } from '@leyyo/core';
 import { DocumentCouchbaseConfig, type DocumentCouchbaseOptions } from '@leyyo/document-couchbase';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorCouchbaseConfig`, its token in `.configure(...)`. */
-export const VECTOR_COUCHBASE_CONFIG = 'leyyo.vector.couchbase.VectorCouchbaseConfig';
+export const VECTOR_COUCHBASE_CONFIG = FQN.of('VectorCouchbaseConfig');
 
 /**
  * The options of a Couchbase vector store: those of the store of `@leyyo/document-couchbase` it

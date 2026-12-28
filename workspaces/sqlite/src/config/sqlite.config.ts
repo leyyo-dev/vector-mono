@@ -1,9 +1,10 @@
 import { Config, Field } from '@leyyo/core';
 import { SqlSqliteConfig, type SqlSqliteOptions } from '@leyyo/sql-sqlite';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorSqliteConfig`, its token in `.configure(...)`. */
-export const VECTOR_SQLITE_CONFIG = 'leyyo.vector.sqlite.VectorSqliteConfig';
+export const VECTOR_SQLITE_CONFIG = FQN.of('VectorSqliteConfig');
 
 /** The options of a SQLite vector store: those of the connection of `@leyyo/sql-sqlite` it runs on. */
 export interface VectorSqliteOptions extends SqlSqliteOptions, VectorOptions {}

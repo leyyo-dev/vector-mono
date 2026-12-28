@@ -1,7 +1,8 @@
 import { Config, Field } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorConfig`. */
-export const VECTOR_CONFIG = 'leyyo.vector.VectorConfig';
+export const VECTOR_CONFIG = FQN.of('VectorConfig');
 
 /**
  * The settings of every vector store of the process, `VECTOR_*`: operations force the open at

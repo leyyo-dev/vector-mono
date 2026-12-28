@@ -1,5 +1,5 @@
 import { ErrorDef, TooManyRequestsError } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 import { VECTOR_INTERNAL_PARAMS } from './internal-params.ts';
 
 /** A rate limit, a quota or a size limit of the store stopped the call; retrying later may help. */

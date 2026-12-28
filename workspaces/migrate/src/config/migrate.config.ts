@@ -1,10 +1,11 @@
 import { Config, Field } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorMigrateConfig`. */
-export const VECTOR_MIGRATE_CONFIG = 'leyyo.vector.migrate.VectorMigrateConfig';
+export const VECTOR_MIGRATE_CONFIG = FQN.of('VectorMigrateConfig');
 
 /** The FQN of `VectorSeedConfig`. */
-export const VECTOR_SEED_CONFIG = 'leyyo.vector.migrate.VectorSeedConfig';
+export const VECTOR_SEED_CONFIG = FQN.of('VectorSeedConfig');
 
 /** Whether the migrations of the vector stores run at start, `VECTOR_MIGRATE_*`. */
 @Config(VECTOR_MIGRATE_CONFIG, { prefix: 'VECTOR_MIGRATE' })

@@ -1,9 +1,10 @@
 import { Config, Field } from '@leyyo/core';
 import { DocumentMongodbConfig, type DocumentMongodbOptions } from '@leyyo/document-mongodb';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorMongoConfig`, its token in `.configure(...)`. */
-export const VECTOR_MONGO_CONFIG = 'leyyo.vector.mongo.VectorMongoConfig';
+export const VECTOR_MONGO_CONFIG = FQN.of('VectorMongoConfig');
 
 /**
  * The options of a MongoDB vector store: those of the store of `@leyyo/document-mongodb` it runs

@@ -2,7 +2,7 @@ import { config, developerWarnings, Injectable, OnBootstrap, OnVerify } from '@l
 import { VectorHost, vectors } from '@leyyo/vector';
 import { createStartRuns, migrateHooks } from '@leyyo/migrate';
 import { vectorArea } from './area.ts';
-import { VectorMigrateConfig, VectorSeedConfig } from './config.ts';
+import { VectorMigrateConfig, VectorSeedConfig } from './config/migrate.config.ts';
 
 /** The longest timeout a Node.js timer takes: the hooks wait as long as the steps take. */
 const MAX_TIMER_MS = 2_147_483_647;

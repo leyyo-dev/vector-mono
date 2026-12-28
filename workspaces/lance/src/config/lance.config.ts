@@ -7,9 +7,10 @@ import {
   type TransportInsecure,
 } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorLanceConfig`, its token in `.configure(...)`. */
-export const VECTOR_LANCE_CONFIG = 'leyyo.vector.lance.VectorLanceConfig';
+export const VECTOR_LANCE_CONFIG = FQN.of('VectorLanceConfig');
 
 /**
  * The options of a LanceDB store. The other options of LanceDB's `connect` (storage options, the

@@ -5,8 +5,9 @@ import { VectorConnectionScopeItems } from './vector-connection-scope.ts';
 import { VectorFieldTypeItems } from './vector-field-type.ts';
 import { VectorFilterOpItems } from './vector-filter-op.ts';
 import { VectorMetricItems } from './vector-metric.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(VectorConnectionScopeItems, 'leyyo.vector.VectorConnectionScope');
-defineLiteral(VectorFieldTypeItems, 'leyyo.vector.VectorFieldType');
-defineLiteral(VectorFilterOpItems, 'leyyo.vector.VectorFilterOp');
-defineLiteral(VectorMetricItems, 'leyyo.vector.VectorMetric');
+defineLiteral(VectorConnectionScopeItems, FQN.of('VectorConnectionScope'));
+defineLiteral(VectorFieldTypeItems, FQN.of('VectorFieldType'));
+defineLiteral(VectorFilterOpItems, FQN.of('VectorFilterOp'));
+defineLiteral(VectorMetricItems, FQN.of('VectorMetric'));

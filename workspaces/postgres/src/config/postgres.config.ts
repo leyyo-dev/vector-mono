@@ -1,9 +1,10 @@
 import { Config, Field, Sealed } from '@leyyo/core';
 import { SqlPostgresConfig, type SqlPostgresOptions } from '@leyyo/sql-postgres';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorPostgresConfig`, its token in `.configure(...)`. */
-export const VECTOR_POSTGRES_CONFIG = 'leyyo.vector.postgres.VectorPostgresConfig';
+export const VECTOR_POSTGRES_CONFIG = FQN.of('VectorPostgresConfig');
 
 /**
  * The options of a PostgreSQL vector store: those of the connection of `@leyyo/sql-postgres` it

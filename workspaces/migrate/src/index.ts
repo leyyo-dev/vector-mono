@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export {
   vectorArea,
@@ -12,7 +12,7 @@ export {
   VECTOR_SEED_CONFIG,
   VectorMigrateConfig,
   VectorSeedConfig,
-} from './config.ts';
+} from './config/migrate.config.ts';
 export {
   VECTOR_MIGRATE_HISTORY_KEY,
   VECTOR_MIGRATE_COLLECTION,

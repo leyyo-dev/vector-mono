@@ -8,9 +8,10 @@ import {
   type TransportInsecure,
 } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorChromaConfig`, its token in `.configure(...)`. */
-export const VECTOR_CHROMA_CONFIG = 'leyyo.vector.chroma.VectorChromaConfig';
+export const VECTOR_CHROMA_CONFIG = FQN.of('VectorChromaConfig');
 
 /**
  * The options of a Chroma store. The other options of the client (headers, fetch options) go to

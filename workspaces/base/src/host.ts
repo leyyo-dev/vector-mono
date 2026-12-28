@@ -15,11 +15,12 @@ import {
 import type { VectorBase } from './base.ts';
 import { VectorUnavailableError } from './vector-unavailable.error.ts';
 import { vectors } from './pool.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The watch of the pool (`@leyyo/core`): tells of a late attach and keeps the work it began. */
 const watch = vectors.$leyyo.watch;
 
-const log = logger.named('leyyo.vector.VectorHost');
+const log = logger.named(FQN.of('VectorHost'));
 const DEFAULT_SHUTDOWN_MS = 10_000;
 
 // The pool with the methods the package uses itself.

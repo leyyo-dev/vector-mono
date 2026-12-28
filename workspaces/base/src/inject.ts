@@ -1,6 +1,7 @@
 import { builtin, connections, registry } from '@leyyo/core';
 import type { VectorBase } from './base.ts';
 import { vectors, type VectorBaseClass } from './pool.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** What `@InjectVector` was given. */
 interface InjectVectorOptions {
@@ -8,9 +9,9 @@ interface InjectVectorOptions {
   readonly name?: string;
 }
 
-const injectVectorDef = builtin('leyyo.vector.InjectVector', () =>
+const injectVectorDef = builtin(FQN.of('InjectVector'), () =>
   registry.define<InjectVectorOptions, 'accessor'>({
-    fqn: 'leyyo.vector.InjectVector',
+    fqn: FQN.of('InjectVector'),
     targets: ['accessor'],
     category: 'di',
     tags: ['vector'],

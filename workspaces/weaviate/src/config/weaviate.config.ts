@@ -7,9 +7,10 @@ import {
   type TransportInsecure,
 } from '@leyyo/core';
 import type { VectorOptions } from '@leyyo/vector';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `VectorWeaviateConfig`, its token in `.configure(...)`. */
-export const VECTOR_WEAVIATE_CONFIG = 'leyyo.vector.weaviate.VectorWeaviateConfig';
+export const VECTOR_WEAVIATE_CONFIG = FQN.of('VectorWeaviateConfig');
 
 /**
  * The options of a Weaviate store: the HTTP and the gRPC address and the API key. The other
