@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.29 (2026-12-28)
+
+raise the floors of the leyyo ranges to the versions the code needs
+
 ## 2.0.28 (2026-12-28)
 
 a server that is away fails connect with the error of the area, not of the cache; leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)
