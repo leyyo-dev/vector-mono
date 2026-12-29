@@ -18,6 +18,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Adapters for loading, querying, and finding similar vectors in vector databases._
+
 🟩 leyyo
 🟩 monorepo
 
